@@ -1,0 +1,109 @@
+package	source_path	line	class	text_at_7485b60
+RT-001	core/runtime/bootstrap.py	15	E-1 import	from core.runtime.exceptions import RuntimeDependencyError
+RT-001	core/runtime/bootstrap.py	16	E-1 import	from core.runtime.lifecycle import LifecycleManager, LifecycleState
+RT-001	core/runtime/bootstrap.py	17	E-1 import	from core.runtime.runtime import Runtime
+RT-001	core/runtime/health.py	12	E-1 import	from core.runtime.models import (
+RT-001	core/runtime/lifecycle.py	11	E-1 import	from core.runtime.exceptions import RuntimeLifecycleError
+RT-001	core/runtime/runtime.py	15	E-1 import	from core.runtime.exceptions import (
+RT-001	core/runtime/runtime.py	20	E-1 import	from core.runtime.health import HealthService
+RT-001	core/runtime/runtime.py	21	E-1 import	from core.runtime.interfaces import RuntimeMember
+RT-001	core/runtime/runtime.py	22	E-1 import	from core.runtime.lifecycle import LifecycleManager, LifecycleState
+RT-001	core/runtime/runtime.py	23	E-1 import	from core.runtime.models import HealthReport, MemberStatus, RuntimeStateSnapshot
+RT-001	core/application_context.py	21	E-1 import	from core.managers.config_manager import ConfigManager
+RT-001	core/application_context.py	22	E-1 import	from core.managers.log_manager import LogManager
+RT-001	core/application_context.py	23	E-1 import	from core.runtime.interfaces import RuntimeMember
+RT-001	core/application_context.py	24	E-1 import	from core.runtime.lifecycle import LifecycleManager
+RT-001	core/application_context.py	25	E-1 import	from core.service_container import ServiceContainer
+RT-001	core/application_context.py	26	E-1 import	from core.shutdown.shutdown_manager import ShutdownManager
+RT-001	core/managers/config_manager.py	57	E-2 candidate	root = Path(__file__).resolve().parents[2]
+RT-001	tests/runtime/factory.py	12	E-1 import	from core.runtime.bootstrap import RuntimeBootstrap
+RT-001	tests/runtime/factory.py	13	E-1 import	from core.runtime.interfaces import RuntimeMember
+RT-001	tests/runtime/factory.py	14	E-1 import	from core.runtime.lifecycle import LifecycleManager
+RT-001	tests/runtime/factory.py	15	E-1 import	from core.runtime.runtime import Runtime
+RT-001	tests/runtime/test_lifecycle_manager.py	9	E-1 import	from core.runtime.exceptions import RuntimeLifecycleError
+RT-001	tests/runtime/test_lifecycle_manager.py	10	E-1 import	from core.runtime.lifecycle import LifecycleManager, LifecycleState
+RT-001	tests/runtime/test_runtime.py	11	E-1 import	from core.managers.log_manager import LogManager
+RT-001	tests/runtime/test_runtime.py	12	E-1 import	from core.runtime.exceptions import (
+RT-001	tests/runtime/test_runtime.py	17	E-1 import	from core.runtime.lifecycle import LifecycleManager, LifecycleState
+RT-001	tests/runtime/test_runtime.py	18	E-1 import	from core.runtime.runtime import Runtime
+RT-001	tests/runtime/test_runtime.py	19	E-1 import	from core.service_container import ServiceContainer
+RT-001	tests/runtime/test_runtime.py	20	E-1 import	from tests.runtime.support import EqualProbeMember, ProbeMember
+RT-001	tests/runtime/test_runtime.py	312	E-2 candidate	with caplog.at_level(logging.ERROR, logger="core.runtime"):
+RT-001	tests/runtime/test_runtime.py	377	E-2 candidate	with caplog.at_level(logging.WARNING, logger="core.runtime"):
+RT-001	tests/runtime/test_runtime.py	411	E-2 candidate	logger_name="core.runtime.test_t010",
+RT-001	tests/runtime/test_runtime.py	415	E-2 candidate	member_logger = logging.getLogger("core.runtime.test_t010.member")
+RT-001	tests/runtime/test_runtime_bootstrap.py	10	E-1 import	import core.runtime.bootstrap as bootstrap_module
+RT-001	tests/runtime/test_runtime_bootstrap.py	11	E-1 import	from core.managers.config_manager import ConfigManager
+RT-001	tests/runtime/test_runtime_bootstrap.py	12	E-1 import	from core.managers.log_manager import LogManager
+RT-001	tests/runtime/test_runtime_bootstrap.py	13	E-1 import	from core.runtime.bootstrap import RuntimeBootstrap
+RT-001	tests/runtime/test_runtime_bootstrap.py	14	E-1 import	from core.runtime.exceptions import RuntimeDependencyError
+RT-001	tests/runtime/test_runtime_bootstrap.py	15	E-1 import	from core.runtime.lifecycle import LifecycleManager, LifecycleState
+RT-001	tests/runtime/test_runtime_bootstrap.py	16	E-1 import	from core.runtime.runtime import Runtime
+RT-001	tests/runtime/test_runtime_bootstrap.py	17	E-1 import	from core.service_container import ServiceContainer
+RT-001	tests/runtime/test_runtime_bootstrap.py	18	E-1 import	from tests.runtime.factory import build_test_runtime
+RT-001	tests/runtime/test_runtime_bootstrap.py	19	E-1 import	from tests.runtime.support import ProbeMember
+RT-001	tests/runtime/test_runtime_bootstrap.py	191	E-2 candidate	assert build_test_runtime.__module__ == "tests.runtime.factory"
+RT-001	tests/runtime/test_runtime_boundaries.py	12	E-1 import	import core.runtime.exceptions as runtime_exceptions
+RT-001	tests/runtime/test_runtime_boundaries.py	13	E-1 import	from core.runtime.exceptions import (
+RT-001	tests/runtime/test_runtime_boundaries.py	19	E-1 import	from core.runtime.interfaces import RuntimeMember
+RT-001	tests/runtime/test_runtime_boundaries.py	21	E-2 candidate	RUNTIME_PACKAGE = Path(__file__).resolve().parents[2] / "core" / "runtime"
+RT-001	tests/runtime/test_runtime_boundaries.py	37	E-2 candidate	assert sources, "core/runtime has no source files"
+RT-001	tests/runtime/test_runtime_boundaries.py	45	E-2 candidate	allowed = module.startswith("core.runtime") or top in sys.stdlib_module_names
+RT-001	tests/runtime/test_runtime_boundaries.py	48	E-2 candidate	assert module != "core.application_context"
+RT-001	tests/runtime/test_runtime_boundaries.py	54	E-2 candidate	assert error.__module__ == "core.runtime.exceptions"
+RT-001	tests/runtime/test_runtime_health.py	9	E-1 import	from core.runtime.lifecycle import LifecycleManager
+RT-001	tests/runtime/test_runtime_health.py	10	E-1 import	from core.runtime.models import HealthReport, MemberStatus, OverallStatus
+RT-001	tests/runtime/test_runtime_health.py	11	E-1 import	from core.runtime.runtime import Runtime
+RT-001	tests/runtime/test_runtime_health.py	12	E-1 import	from core.service_container import ServiceContainer
+RT-001	tests/runtime/test_runtime_health.py	13	E-1 import	from tests.runtime.support import ProbeMember
+RT-001	tests/test_application_context.py	14	E-1 import	from core.application_context import (
+RT-001	tests/test_application_context.py	19	E-1 import	from core.managers.config_manager import ConfigManager
+RT-001	tests/test_application_context.py	20	E-1 import	from core.managers.log_manager import LogManager
+RT-001	tests/test_application_context.py	21	E-1 import	from core.runtime.exceptions import RuntimeLifecycleError
+RT-001	tests/test_application_context.py	22	E-1 import	from core.runtime.lifecycle import LifecycleManager, LifecycleState
+RT-001	tests/test_application_context.py	23	E-1 import	from core.service_container import ServiceContainer, ServiceNotFoundError
+RT-001	tests/test_application_context.py	24	E-1 import	from core.shutdown.shutdown_manager import ShutdownManager
+RT-001	tests/test_application_context.py	25	E-1 import	from tests.qt_app import APPLICATION
+RT-001	tests/test_application_context.py	241	E-2 candidate	with caplog.at_level(logging.ERROR, logger="core.application_context"):
+RT-001	tests/test_application_context.py	253	E-2 candidate	with caplog.at_level(logging.ERROR, logger="core.application_context"):
+RT-001	tests/test_log_manager.py	15	E-1 import	from core.managers.log_manager import (
+RT-001	tests/test_service_container.py	7	E-1 import	from core.service_container import (
+RT-001	tests/test_service_container.py	123	E-2 candidate	assert DuplicateServiceError.__module__ == "core.service_container"
+RT-001	tests/test_service_container.py	124	E-2 candidate	assert ServiceNotFoundError.__module__ == "core.service_container"
+RT-001	tests/test_shutdown_manager.py	11	E-1 import	from core.managers.log_manager import LOG_FILE_NAME, LogManager
+RT-001	tests/test_shutdown_manager.py	12	E-1 import	from core.runtime.exceptions import RuntimeStopError
+RT-001	tests/test_shutdown_manager.py	13	E-1 import	from core.runtime.lifecycle import LifecycleManager, LifecycleState
+RT-001	tests/test_shutdown_manager.py	14	E-1 import	from core.runtime.runtime import Runtime
+RT-001	tests/test_shutdown_manager.py	15	E-1 import	from core.shutdown.shutdown_manager import ShutdownInProgressError, ShutdownManager
+RT-001	tests/test_shutdown_manager.py	16	E-1 import	from tests.runtime.support import ProbeMember
+RT-001	tests/test_shutdown_manager.py	122	E-2 candidate	with caplog.at_level(logging.ERROR, logger="core.shutdown"):
+RT-001	tests/test_shutdown_manager.py	238	E-2 candidate	assert ShutdownInProgressError.__module__ == "core.shutdown.shutdown_manager"
+RT-001	tests/test_shutdown_manager.py	248	E-2 candidate	logger_name="core.shutdown.test_t024",
+RT-001	tests/test_shutdown_manager.py	252	E-2 candidate	logger = logging.getLogger("core.shutdown.test_t024.cleanup")
+RT-001	tests/test_config_manager.py	10	E-1 import	from core.managers.config_manager import (
+RT-004 (proposed, D-2)	core/startup/startup_manager.py	22	E-1 import	from core.application_context import ApplicationContext
+RT-004 (proposed, D-2)	core/startup/startup_manager.py	23	E-1 import	from core.managers.config_manager import ConfigManager
+RT-004 (proposed, D-2)	core/startup/startup_manager.py	24	E-1 import	from core.managers.theme_manager import ThemeManager
+RT-004 (proposed, D-2)	core/startup/startup_manager.py	25	E-1 import	from core.managers.window_manager import WindowManager
+RT-004 (proposed, D-2)	core/startup/startup_manager.py	26	E-1 import	from core.runtime.bootstrap import RuntimeBootstrap
+RT-004 (proposed, D-2)	core/startup/startup_manager.py	27	E-1 import	from core.runtime.runtime import Runtime
+RT-004 (proposed, D-2)	main.py	22	E-1 import	from core.application_context import ApplicationContext
+RT-004 (proposed, D-2)	main.py	23	E-1 import	from core.startup.startup_manager import ApplicationStartupError, StartupManager
+RT-004 (proposed, D-2)	tests/startup_support.py	10	E-1 import	from core.application_context import ApplicationContext
+RT-004 (proposed, D-2)	tests/startup_support.py	11	E-1 import	from core.managers.config_manager import ConfigManager
+RT-004 (proposed, D-2)	tests/startup_support.py	12	E-1 import	from core.managers.log_manager import LogManager
+RT-004 (proposed, D-2)	tests/test_startup_manager.py	10	E-1 import	from core.application_context import ApplicationContext
+RT-004 (proposed, D-2)	tests/test_startup_manager.py	11	E-1 import	from core.runtime.lifecycle import LifecycleState
+RT-004 (proposed, D-2)	tests/test_startup_manager.py	12	E-1 import	from core.startup.startup_manager import ApplicationStartupError, StartupManager
+RT-004 (proposed, D-2)	tests/test_startup_manager.py	13	E-1 import	from tests.startup_support import (
+RT-004 (proposed, D-2)	tests/test_startup_manager.py	162	E-2 candidate	with caplog.at_level(logging.ERROR, logger="core.startup"):
+RT-004 (proposed, D-2)	tests/test_startup_manager.py	223	E-1 import	import core.startup.startup_manager as module
+RT-004 (proposed, D-2)	tests/test_startup_manager.py	250	E-2 candidate	assert ApplicationStartupError.__module__ == "core.startup.startup_manager"
+RT-004 (proposed, D-2)	tests/test_application_bootstrap.py	9	E-1 import	import main as main_module
+RT-004 (proposed, D-2)	tests/test_application_bootstrap.py	10	E-1 import	from core.application_context import ApplicationContext
+RT-004 (proposed, D-2)	tests/test_application_bootstrap.py	11	E-1 import	from core.managers.theme_manager import ThemeManager
+RT-004 (proposed, D-2)	tests/test_application_bootstrap.py	12	E-1 import	from core.managers.window_manager import WindowManager
+RT-004 (proposed, D-2)	tests/test_application_bootstrap.py	13	E-1 import	from core.runtime.lifecycle import LifecycleState
+RT-004 (proposed, D-2)	tests/test_application_bootstrap.py	14	E-1 import	from core.startup.startup_manager import ApplicationStartupError, StartupManager
+RT-004 (proposed, D-2)	tests/test_application_bootstrap.py	15	E-1 import	from tests.qt_app import APPLICATION
+RT-004 (proposed, D-2)	tests/test_application_bootstrap.py	16	E-1 import	from tests.startup_support import FakeApp, make_context
