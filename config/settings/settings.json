@@ -1,0 +1,17 @@
+{
+    "application_name": "KYRON",
+    "version": "0.0.2",
+    "window": {
+        "title": "KYRON",
+        "width": 1400,
+        "height": 850,
+        "maximize": false
+    },
+    "theme": {
+        "name": "Cyberpunk Neon",
+        "mode": "Dark"
+    },
+    "startup": {
+        "show_splash": true
+    }
+}

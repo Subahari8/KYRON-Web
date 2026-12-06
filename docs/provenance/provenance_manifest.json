@@ -1,5 +1,354 @@
 {
   "format": "kyron-provenance-manifest",
   "format_version": 1,
-  "entries": []
+  "entries": [
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/runtime/__init__.py",
+      "source_sha256": "86666cc31b5a066160ca3fc8bdd7df28f1dd3672b358be86bfe37ef0c244e22f",
+      "destinations": [
+        "desktop/system/runtime/__init__.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/runtime/bootstrap.py",
+      "source_sha256": "077a46629d6e2fd051c18373cd2b98e5067b30a91d0e0ad10f366778e5a3c04b",
+      "destinations": [
+        "desktop/system/runtime/bootstrap.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/runtime/exceptions/__init__.py",
+      "source_sha256": "6cb5a4cc0b840539c9ae0cc880f94f590b88f9763dc2f4cd706d996eae6a02e3",
+      "destinations": [
+        "desktop/system/runtime/exceptions/__init__.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/runtime/health.py",
+      "source_sha256": "f244df0d0eaec1e95b4c0780cc59248161339e5d5b8e9e1eb9812b911d1d1f92",
+      "destinations": [
+        "desktop/system/runtime/health.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/runtime/interfaces/__init__.py",
+      "source_sha256": "375c72a54bb167b3887b6b224ca24cc4258b844126ffa21a02d7f451adc3d3fc",
+      "destinations": [
+        "desktop/system/runtime/interfaces/__init__.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/runtime/lifecycle.py",
+      "source_sha256": "716fdbb0db85791534ec1ae62ffc325d6769481e76aea8b82a939f4be7814a1c",
+      "destinations": [
+        "desktop/system/runtime/lifecycle.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/runtime/models/__init__.py",
+      "source_sha256": "2bd1cca4f6eb87a4b4a6e10b48e128e2ed7265e95bb689001e9666fa6bde3061",
+      "destinations": [
+        "desktop/system/runtime/models/__init__.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/runtime/runtime.py",
+      "source_sha256": "1330f172254d4e5e20d89448824ff2aa554c432b536f3775de7a996cd92d1c8a",
+      "destinations": [
+        "desktop/system/runtime/runtime.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/application_context.py",
+      "source_sha256": "7479ec0251c42a725bd948af5aadbf0d38acb47f7ee6d8d6f851ee55ab8681ca",
+      "destinations": [
+        "desktop/system/application_context.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/service_container.py",
+      "source_sha256": "3cde7e2a932febd0b1b5281196e92c95db433040f720e03fd4b47fb975f6ec00",
+      "destinations": [
+        "desktop/system/service_container.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/shutdown/shutdown_manager.py",
+      "source_sha256": "cde7a0b703cd7123679be716a36e1df816755df13e37d9e45a807503d27c6919",
+      "destinations": [
+        "desktop/system/shutdown_manager.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/managers/log_manager.py",
+      "source_sha256": "d24138eeb19c37bc51ad84cfcd6d63889f1b74714f071c545d6c96c14254dc77",
+      "destinations": [
+        "desktop/system/log_manager.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/managers/config_manager.py",
+      "source_sha256": "38a357d17a5d5af150fbc5e35a039b8621b3c7832667a24c95c6e739b69d594f",
+      "destinations": [
+        "shared/configuration/config_manager.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "config/settings/settings.json",
+      "source_sha256": "4c5785b730c7c2d40f472717fc2965139e1114fa5990429a505ff85623f0d36a",
+      "destinations": [
+        "config/settings/settings.json"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/__init__.py",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "destinations": [
+        "tests/__init__.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/qt_app.py",
+      "source_sha256": "efa6e5ef0c13f8414b176953dc2812dbc772d3fd862a4bada0fe2c3e3378e113",
+      "destinations": [
+        "tests/qt_app.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/runtime/__init__.py",
+      "source_sha256": "9b58280d82243b4035ef25d6d676e0d57e111b5aac08def03e95d5e328df1227",
+      "destinations": [
+        "tests/desktop/system/runtime/__init__.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/runtime/factory.py",
+      "source_sha256": "d7267d0bc917959af13fa9d5ba51cbec4b69f199654a4a7dec2d1da44445ce93",
+      "destinations": [
+        "tests/desktop/system/runtime/factory.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/runtime/support.py",
+      "source_sha256": "b6bad985992378a45af7ffbf7ee90fe7afa1437e005b578a7db255b0df6194e7",
+      "destinations": [
+        "tests/desktop/system/runtime/support.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/runtime/test_lifecycle_manager.py",
+      "source_sha256": "2304f895e322f6900baaf30b8caef6a6f548703a0d09b2d6730ff1abe07114a9",
+      "destinations": [
+        "tests/desktop/system/runtime/test_lifecycle_manager.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/runtime/test_runtime.py",
+      "source_sha256": "fea53a4d711e48149fd0d63a0f070286dfe2178320cb28b8a19ea5b70c2e29fc",
+      "destinations": [
+        "tests/desktop/system/runtime/test_runtime.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/runtime/test_runtime_bootstrap.py",
+      "source_sha256": "890cb6654a389e974db1e07f46706f58b081f9c6e2a34523cad585b1c86686b5",
+      "destinations": [
+        "tests/desktop/system/runtime/test_runtime_bootstrap.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/runtime/test_runtime_boundaries.py",
+      "source_sha256": "8566a845203b084eb5626d7dd4f8f5f933a17a2b27a84807e331101e8b18ba05",
+      "destinations": [
+        "tests/desktop/system/runtime/test_runtime_boundaries.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/runtime/test_runtime_health.py",
+      "source_sha256": "5584c3a28aeccf9557cba2da2bdc4d271aa3cc9aa80fb41de7c205346375a95e",
+      "destinations": [
+        "tests/desktop/system/runtime/test_runtime_health.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_application_context.py",
+      "source_sha256": "f3b24d45d20e26e2793385a4d9603107eb9eb2f41f7bad2746a6629e4c4ef39d",
+      "destinations": [
+        "tests/desktop/system/test_application_context.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_log_manager.py",
+      "source_sha256": "6ab46e236e8fc0132050a3d3bb91a97ff9a813b50130ba485c6a57c7d75599b8",
+      "destinations": [
+        "tests/desktop/system/test_log_manager.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_service_container.py",
+      "source_sha256": "71e85fec0d6c4ccda9af78ea14892227a5eda334dafb561d4118954cc4b07de9",
+      "destinations": [
+        "tests/desktop/system/test_service_container.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_shutdown_manager.py",
+      "source_sha256": "eb53601e7669d27f45f7e272aa0810addd6dd03714069ce06c2d14b1aee212b6",
+      "destinations": [
+        "tests/desktop/system/test_shutdown_manager.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-001.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_config_manager.py",
+      "source_sha256": "072ea88b01df8c97c220218cb3e27c50a2245e982fc1e20c963105d6d98daa21",
+      "destinations": [
+        "tests/shared/configuration/test_config_manager.py"
+      ],
+      "action": "reuse"
+    }
+  ]
 }
