@@ -1,0 +1,25 @@
+# Bytecode
+__pycache__/
+*.py[cod]
+
+# Virtual environment (created inside the repository in step 0.6)
+.venv/
+
+# Test and tool caches
+.pytest_cache/
+
+# Runtime data. KYRON keeps runtime data in %LOCALAPPDATA%\KYRON (ADR-011 D9);
+# these patterns guard against local leftovers, such as test databases or logs.
+*.log
+*.sqlite3
+*.db
+
+# Local secrets. Secrets come only from the environment (ADR-011 D6).
+.env
+.env.*
+
+# Editor and operating-system files
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
