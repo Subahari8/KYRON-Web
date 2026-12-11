@@ -7,7 +7,8 @@ and fails if any value differs. Standard library only.
 
 from __future__ import annotations
 
-CONTRACT_VERSION = "1"
+CONTRACT_VERSION = "2"
+UNDO_UNAVAILABLE = "Undo may not be available for this command."
 OPERATIONS = ("CREATE",)
 PRIMITIVES = ("CUBE", "SPHERE", "CYLINDER", "CONE", "PLANE")
 COLORS = ("RED", "GREEN", "BLUE", "BLACK", "WHITE", "YELLOW", "ORANGE", "PURPLE", "PINK", "GRAY", "BROWN")

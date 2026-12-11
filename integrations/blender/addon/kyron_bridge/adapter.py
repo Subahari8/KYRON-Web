@@ -1,13 +1,16 @@
-"""Adapter: turn one approved KYRON command into Blender work and an r9 result (M6).
+"""Adapter: turn one approved KYRON command into Blender work and a result (M6; ADR-005 r9, r11).
 
-Order (ADR-005 r9 §4.6 items 1-4, §4.7, §4.8):
+Order (ADR-005 r11 §4.6 items 1-4, §4.7, §4.8):
 
 1. validate the whole command before any change; a problem gives ``rejected``
    with a ``reason_code`` (row A-2);
-2. take the before-snapshot and push one undo step; a failure gives
-   ``rejected`` / ``precheck_failed`` (PC-3);
+2. take the before-snapshot; a failure gives ``rejected`` / ``precheck_failed``
+   (PC-3 as corrected by r11 CR-2);
 3. dispatch through a fixed table to the executor (no ``eval``);
-4. take the after-snapshot (the post-check), compare identities, and report
+4. (r11 CR-2, CL-1) if at least one scene-changing call was made, including when
+   the executor failed after a change, push one undo step; a failed push only
+   adds "Undo may not be available for this command." to the message;
+5. take the after-snapshot (the post-check), compare identities, and report
    the row the evidence supports (A-1, A-3, A-4 or A-5).
 
 An error in the add-on's own code before the first scene-changing call has no
@@ -22,7 +25,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from .contract import CONTRACT_VERSION, OPERATIONS, create_parameters_problem
+from .contract import CONTRACT_VERSION, OPERATIONS, UNDO_UNAVAILABLE, create_parameters_problem
 from .executors.create import BlenderCallError, Creator
 
 UNDO_MESSAGE = "KYRON: CREATE"
@@ -107,7 +110,7 @@ def _e_f1(params: dict, post: dict) -> bool:
 
 
 def push_undo(bpy) -> None:
-    """Push one undo step before the first change (r9 §4.6 item 2)."""
+    """Push one undo step after the command's scene changes (r11 §4.6 item 2, CL-1)."""
     manager = getattr(bpy.context, "window_manager", None)
     windows = list(manager.windows) if manager is not None else []
     if windows:
@@ -117,8 +120,22 @@ def push_undo(bpy) -> None:
         bpy.ops.ed.undo_push(message=UNDO_MESSAGE)
 
 
+def _undo_step(bpy) -> bool:
+    """Push the command's undo step; ``False`` if the push failed (it never changes the outcome)."""
+    try:
+        push_undo(bpy)
+    except Exception:  # noqa: BLE001 - r11 §4.6 item 2: a failed push is reported as information only
+        return False
+    return True
+
+
 def handle(command: dict, *, bpy, bmesh, now: datetime | None = None) -> dict | None:
-    """Run one claimed command and return its result, or ``None`` when no result may be written."""
+    """Run one claimed command and return its result, or ``None`` when no result may be written.
+
+    r11 CL-1: the undo step is pushed in every path in which at least one
+    scene-changing call was made, including a failure after a change, and always
+    before the post-check; with no scene-changing call, no undo step is pushed.
+    """
     if command["contract_version"] != CONTRACT_VERSION:
         return rejected(command, "unsupported_version", "Unsupported KYRON contract version.")
     if command["operation"] not in OPERATIONS:
@@ -136,8 +153,7 @@ def handle(command: dict, *, bpy, bmesh, now: datetime | None = None) -> dict | 
         return rejected(command, "invalid_parameters", "The command parameters are not valid.")
     try:
         before = snapshot(bpy)
-        push_undo(bpy)
-    except Exception:  # noqa: BLE001 - r9 PC-3: a failed precheck changes nothing
+    except Exception:  # noqa: BLE001 - r11 PC-3: a failed before-snapshot changes nothing
         return rejected(command, "precheck_failed", "Blender could not prepare the command.")
 
     creator = EXECUTORS[command["operation"]](bpy, bmesh)
@@ -150,7 +166,15 @@ def handle(command: dict, *, bpy, bmesh, now: datetime | None = None) -> dict | 
         error_code = "internal_error"
     if creator.scene_changing_calls == 0:
         return None  # r9 CC-12: an own-code error before any change has no reason code; write no result
+    undo_pushed = _undo_step(bpy)  # r11 CL-1: after the last change, before the post-check
+    result = _after_changes(command, params, before, creator, error_code, bpy)
+    if not undo_pushed:  # informational only: the outcome and partial stay as the evidence shows
+        result["message"] = f"{result['message']} {UNDO_UNAVAILABLE}"
+    return result
 
+
+def _after_changes(command: dict, params: dict, before: dict, creator: Creator, error_code: str | None, bpy) -> dict:
+    """Run the post-check and build the result row (r9 §4.8 A-1, A-3 to A-5)."""
     try:
         post = compare(before, snapshot(bpy), creator)
     except Exception:  # noqa: BLE001 - the post-check could not finish

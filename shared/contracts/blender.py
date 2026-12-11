@@ -1,4 +1,4 @@
-"""Blender command and result contract (M6; ADR-005 r9 §4.5, §4.7, §4.8).
+"""Blender command and result contract (M6; ADR-005 r9 §4.5, §4.7, §4.8; r11 CR-1/CR-2).
 
 One JSON file per command (r9 §4.5, Owner decision OD-1 A) and one JSON file
 per result. This module defines both shapes, the fixed value lists and the
@@ -13,6 +13,10 @@ two-stage result classification (r9 R-13):
 Standard library only (validator rule V-5). The Blender add-on cannot import
 KYRON, so it carries its own copy of the constants; a drift test keeps the
 two identical.
+
+r11: contract version "2" (the owner-marker claim/withdraw protocol is not
+compatible with version 1), and the fixed undo notice the add-on adds to a
+result's message when its after-change undo push failed (§4.6 item 2, CL-1).
 """
 
 from __future__ import annotations
@@ -23,7 +27,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 
-CONTRACT_VERSION = "1"
+CONTRACT_VERSION = "2"  # r11 CR-1: owner-marker protocol
+UNDO_UNAVAILABLE = "Undo may not be available for this command."  # r11 §4.6 item 2: informational only
 OPERATIONS = ("CREATE",)
 PRIMITIVES = ("CUBE", "SPHERE", "CYLINDER", "CONE", "PLANE")
 COLORS = ("RED", "GREEN", "BLUE", "BLACK", "WHITE", "YELLOW", "ORANGE", "PURPLE", "PINK", "GRAY", "BROWN")

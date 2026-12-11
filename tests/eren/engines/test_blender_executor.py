@@ -1,4 +1,4 @@
-"""M6 phase 5: the Blender executor (r9 outcomes and messages) and end-to-end missions through the queue.
+"""M6 phase 5: the Blender executor (r9 outcomes and messages, with r11) and end-to-end missions through the queue.
 
 End to end: Mission Manager -> BlenderExecutor -> Queue Client -> real queue folders -> a simulated
 Bridge Server thread (the add-on's ``process_one`` with a fake bpy). No Blender is started.
@@ -28,6 +28,7 @@ from eren.planning.plan import Action, Plan, Step
 from integrations.blender.addon.kyron_bridge import bridge_server
 from integrations.blender.queue_client import BlenderQueueClient, Delivery, DeliveryKind
 from tests.eren.execution.support import wait_for
+from shared.contracts.blender import UNDO_UNAVAILABLE
 from tests.integrations.fake_blender import FakeBmesh, FakeBpy
 
 RED_CUBES = Action("BLENDER", "CREATE", (("quantity", 2), ("color", "RED"), ("object", "CUBE")))
@@ -83,7 +84,7 @@ def _result(row: str, **extra) -> Delivery:
     (_result("A-4", applied=["KYRON Cube"]), ActionOutcome.FAILED, PartialChanges.YES, "may remove them"),
     (_result("A-5"), ActionOutcome.FAILED, PartialChanges.UNKNOWN, "may remain"),
     (Delivery(DeliveryKind.INCONSISTENT), ActionOutcome.OUTCOME_UNKNOWN, PartialChanges.UNKNOWN, INCONSISTENT),
-    (Delivery(DeliveryKind.WITHDRAWN), ActionOutcome.OUTCOME_UNKNOWN, PartialChanges.UNKNOWN, WITHDRAWN),
+    (Delivery(DeliveryKind.WITHDRAWN), ActionOutcome.REFUSED, PartialChanges.NO, WITHDRAWN),  # r11 B-5
     (Delivery(DeliveryKind.CLAIM_OBSERVED), ActionOutcome.OUTCOME_UNKNOWN, PartialChanges.UNKNOWN, CLAIM_OBSERVED),
     (Delivery(DeliveryKind.UNRESOLVED), ActionOutcome.OUTCOME_UNKNOWN, PartialChanges.UNKNOWN, UNRESOLVED),
     (Delivery(DeliveryKind.NOT_PUBLISHED), ActionOutcome.REFUSED, PartialChanges.NO, "nothing was changed"),
@@ -96,9 +97,26 @@ def test_evidence_maps_to_r9_outcomes(delivery, outcome, partial, text):
     assert result.is_allowed()
 
 
-def test_withdrawal_is_never_reported_as_nothing_changed():  # interim rule OD-10
+def test_withdrawal_backed_by_kyrons_marker_is_refused_nothing_changed():  # r11 test 2 (B-5; ends OD-10)
     result = BlenderExecutor(FakeClient(Delivery(DeliveryKind.WITHDRAWN))).execute(RED_CUBES)  # type: ignore[arg-type]
-    assert result.outcome is ActionOutcome.OUTCOME_UNKNOWN and "nothing was changed" not in result.message
+    assert (result.outcome, result.partial) == (ActionOutcome.REFUSED, PartialChanges.NO)
+    assert "nothing was changed" in result.message
+
+
+def test_claim_observed_uses_the_cl2_wording():  # r11 D-4 with CL-2
+    result = BlenderExecutor(FakeClient(Delivery(DeliveryKind.CLAIM_OBSERVED))).execute(RED_CUBES)  # type: ignore[arg-type]
+    assert result.message.startswith("Blender may have taken the command but did not answer within 15 seconds.")
+
+
+@pytest.mark.parametrize("row, outcome", [("A-1", ActionOutcome.COMPLETED), ("A-3", ActionOutcome.FAILED),
+                                          ("A-4", ActionOutcome.FAILED), ("A-5", ActionOutcome.FAILED)])
+def test_undo_notice_is_informational_only(row, outcome):  # r11 §4.6 item 2; AA: not an error_code
+    plain = BlenderExecutor(FakeClient(_result(row, applied=["KYRON Cube"]))).execute(RED_CUBES)  # type: ignore[arg-type]
+    noted = BlenderExecutor(FakeClient(_result(row, applied=["KYRON Cube"], message="x " + UNDO_UNAVAILABLE))).execute(
+        RED_CUBES)  # type: ignore[arg-type]
+    assert (noted.outcome, noted.partial, noted.applied) == (plain.outcome, plain.partial, plain.applied)
+    assert noted.outcome is outcome and noted.message == f"{plain.message} {UNDO_UNAVAILABLE}"
+    assert UNDO_UNAVAILABLE not in plain.message
 
 
 def test_shutdown_is_passed_to_the_client():
@@ -150,8 +168,9 @@ def test_end_to_end_create_two_red_cubes(tmp_path):
         assert list((tmp_path / "blender" / folder).glob("*.json")) == []
 
 
-def test_end_to_end_without_blender_is_outcome_unknown(tmp_path):
+def test_end_to_end_without_blender_is_refused_nothing_changed(tmp_path):  # r11 B-5
     mission, _ = _mission(tmp_path, RED_CUBES, bridge=False)
     assert mission.status is MissionStatus.FAILED
-    assert (mission.actions[0].outcome, mission.actions[0].partial) == ("outcome_unknown", "unknown")
+    assert (mission.actions[0].outcome, mission.actions[0].partial) == ("refused", "no")
+    assert "nothing was changed" in mission.actions[0].message
     assert len(list((tmp_path / "blender" / "withdrawn").glob("*.json"))) == 1

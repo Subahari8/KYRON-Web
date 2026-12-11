@@ -48,11 +48,27 @@ Source SHA-256 is the snapshot file's SHA-256, equal to the S-ERN-1 manifest val
 ## What changed in the rework
 
 - **Queue Client:** the shared `Bridge/command_queue.json` inside the repository, read-modified-written by both sides without a lock, became one file per command under `%LOCALAPPDATA%` (ADR-011 D9). Publication is atomic, with the publication record (r9 G-1); a nonce, an expiry and a deadline procedure were added (D-1 to D-6, T-1 to T-5).
-- **Bridge Server:** the sources' "pop first, execute, rewrite the list" became: claim by rename; exactly one atomic result per command; never overwrite; no result for an unreadable command.
-- **Adapter (`command_executor.py`):** the thirteen-action `if` chain became a one-entry table (CREATE only). Whole-command validation happens before any change. The before-snapshot and one undo step come before the first change, the post-check after it, and the result is classified into r9 rows.
+- **Bridge Server:** the sources' "pop first, execute, rewrite the list" became: claim by rename (since r11: only after creating the owner marker exclusively); exactly one atomic result per command; never overwrite; no result for an unreadable command.
+- **Adapter (`command_executor.py`):** the thirteen-action `if` chain became a one-entry table (CREATE only). Whole-command validation happens before any change. The before-snapshot comes before the first change; one undo step (since r11: after the last change, before the post-check) and the post-check after it; the result is classified into r9 rows.
 - **Executors:** `bpy.ops` primitive operators and name-based lookups became data-API creation (`bmesh` primitives, `bpy.data` objects and materials) with identities (`ID.session_uid`).
 - **EREN side (`blender_adapter.py`):** the EREN-side "adapter" that wrote to the queue became the r9 executor `eren/engines/blender.py`, which uses the Queue Client.
 - **Excluded:** delete, duplicate, hide, unhide, select, camera, light, modifier, move, rotate, scale, transform, bridge client and the Utils helpers. These are deferred or not carried forward (OD-3, OD-9).
+
+## r11 migration (2026-12-11, uncommitted)
+
+| Field | Value |
+|---|---|
+| Authorization | ADR-005 r11 adopted by the Architecture Authority with CL-1 and CL-2, informational undo-push-failure reporting and contract version "2" (`KYRON_AA_DISPOSITION_M6_2026-12-11.md`, SHA-256 `aea56ad2299b927a071a872723200540af33ef2868d36a8b13fcae7952c07c1b`). Approved by the Project Owner, who authorized implementation under the experimental bypass on `experimental/m1-m6`, uncommitted (instruction to Claude, 2026-12-11). Not G1 or G2; not production routing |
+| Baseline | `experimental/m1-m6` at `c2779a5` (926 tests passed) |
+| Sources | None new. The changes are KYRON's own; no snapshot file is added, so the manifest is unchanged |
+
+- **CR-1 owner markers (M-1 to M-8):**
+  - `integrations/blender/queue_client.py`: D-2/D-3/D-4 and the shutdown withdrawal create `inbox\<id>.owner` exclusively. Ownership is held in this process's memory. A withdrawal counts only with the command still in the inbox (M-3). Stale markers are removed at the next `submit`, command file first (M-5 to M-7).
+  - `integrations/blender/addon/kyron_bridge/bridge_server.py`: the claim needs the add-on's own marker from the current session. It never reads or removes a marker.
+- **CR-2 undo (CL-1):** `adapter.py` pushes the undo step after the executor in every path with a scene-changing call, before the post-check. A failed push only adds "Undo may not be available for this command." to the message.
+- **Outcomes:** `eren/engines/blender.py` maps a withdrawal to `REFUSED`/`NO` (B-5; ends interim rule OD-10), uses the CL-2 message for D-4 and carries the undo notice as information.
+- **Contract version "2"** in `shared/contracts/blender.py` and the add-on's `contract.py` (with `UNDO_UNAVAILABLE`, kept identical by the drift test).
+- **Tests:** `tests/integrations/test_blender_owner_markers.py` (new; tests 1, 2, 4, 5, 10 to 15, 17 to 19); updated `test_blender_queue_client.py` (tests 3, 16), `test_blender_addon.py` (tests 6, 7), `test_blender_executor.py` and `tests/shared/test_blender_contract.py`. A separate two-process race of 2,000 rounds gave exactly one owner in every round.
 
 ## M4 alignment with ADR-005 r9 (same module)
 

@@ -18,6 +18,13 @@ from integrations.blender.addon.kyron_bridge import contract as addon_contract
 from shared.contracts import blender as kyron_contract
 from tests.integrations.fake_blender import FakeBmesh, FakeBpy
 
+
+@pytest.fixture(autouse=True)
+def _fresh_bridge_session():
+    bridge_server._owned.clear()  # each test is a fresh Blender session (r11 M-1)
+    yield
+    bridge_server._owned.clear()
+
 ADDON = Path(adapter.__file__).resolve().parent
 NOW = datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc)
 
@@ -53,7 +60,7 @@ def test_existing_kyron_material_is_reused_not_duplicated():
 
 
 @pytest.mark.parametrize("cmd, reason", [
-    (command(contract_version="2"), "unsupported_version"),
+    (command(contract_version="1"), "unsupported_version"),  # r11 test 6: the pre-marker protocol
     (command(operation="DELETE"), "unsupported_operation"),
     (command({"primitive": "CAMERA", "quantity": 1}), "invalid_parameters"),
     (command({"primitive": "CUBE", "quantity": 99}), "invalid_parameters"),
@@ -64,7 +71,7 @@ def test_rejections_change_nothing(cmd, reason):
     result, k = run(bpy, cmd)
     assert result["status"] == "rejected" and result["reason_code"] == reason
     assert list(bpy.data.objects) == [] and bpy.undo_pushes == []
-    if cmd.contract_version == "1" and cmd.operation == "CREATE":
+    if cmd.contract_version == kyron_contract.CONTRACT_VERSION and cmd.operation == "CREATE":
         assert k.row == "A-2"
 
 
@@ -75,11 +82,24 @@ def test_expired_command_is_rejected():
     assert list(bpy.data.objects) == []
 
 
-def test_failed_undo_push_is_precheck_failed():
+def test_failed_undo_push_keeps_the_outcome_and_adds_the_notice():  # r11 test 7 (CR-2; AA: informational)
     bpy = FakeBpy()
     bpy.undo_fails = True
     result, k = run(bpy, command())
-    assert (result["reason_code"], k.row) == ("precheck_failed", "A-2")
+    assert k.row == "A-1" and len(bpy.data.objects) == 2
+    assert result["message"] == "Created 2 objects. " + kyron_contract.UNDO_UNAVAILABLE
+    assert "error_code" not in result
+
+
+def test_failed_before_snapshot_is_precheck_failed_and_pushes_nothing():  # r11 PC-3
+    bpy = FakeBpy()
+    real = adapter.snapshot
+    adapter.snapshot = lambda b: (_ for _ in ()).throw(RuntimeError("snapshot failed"))
+    try:
+        result, k = run(bpy, command())
+    finally:
+        adapter.snapshot = real
+    assert (result["reason_code"], k.row) == ("precheck_failed", "A-2") and bpy.undo_pushes == []
 
 
 def test_error_on_the_second_object_is_failed_yes():
@@ -153,7 +173,9 @@ def test_bridge_claims_one_command_writes_one_result_and_cleans_up(tmp_path):
     assert bridge_server.process_one(tmp_path, bpy, FakeBmesh(bpy.failures), now=NOW) == cmd.id
     result = json.loads((tmp_path / "outbox" / f"{cmd.id}.json").read_text(encoding="utf-8"))
     assert kyron_contract.classify_result(cmd, result).row == "A-1"
-    assert list((tmp_path / "inbox").iterdir()) == [] and list((tmp_path / "processing").iterdir()) == []
+    assert [p.name for p in (tmp_path / "inbox").iterdir()] == [f"{cmd.id}.owner"]  # r11 M-5: never removed by the add-on
+    assert (tmp_path / "inbox" / f"{cmd.id}.owner").read_bytes() == b"bridge"
+    assert list((tmp_path / "processing").iterdir()) == []
     assert bridge_server.process_one(tmp_path, bpy, FakeBmesh(bpy.failures), now=NOW) is None
 
 
@@ -218,7 +240,7 @@ def test_addon_imports_nothing_from_kyron():
 def test_drift_addon_contract_equals_kyron_contract():
     tree = ast.parse((ADDON / "contract.py").read_text(encoding="utf-8"))
     values = {t.id: ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) for t in n.targets}
-    for name in ("CONTRACT_VERSION", "OPERATIONS", "PRIMITIVES", "COLORS", "MATERIAL_KINDS", "MAX_QUANTITY",
+    for name in ("CONTRACT_VERSION", "UNDO_UNAVAILABLE", "OPERATIONS", "PRIMITIVES", "COLORS", "MATERIAL_KINDS", "MAX_QUANTITY",
                  "REASON_CODES", "ERROR_CODES", "UNKNOWN_REASONS"):
         assert values[name] == getattr(kyron_contract, name), name
     for params in ({"primitive": "CUBE", "quantity": 1, "material": "RED_METAL"}, {"primitive": "CONE", "quantity": 0}):

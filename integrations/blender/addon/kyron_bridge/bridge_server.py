@@ -1,13 +1,21 @@
-"""Bridge Server: the Blender side of the command queue (M6; ADR-005 r9 §4.5, §4.7).
+"""Bridge Server: the Blender side of the command queue (M6; ADR-005 r9 §4.5, §4.7; r11 CR-1).
 
 A ``bpy.app.timers`` callback, about every 0.5 s, claims one command from
-``%LOCALAPPDATA%\\KYRON\\blender\\inbox`` by renaming it to ``processing``,
-hands it to the Adapter, writes exactly one result atomically to ``outbox``
-and only then removes its ``processing`` file.
+``%LOCALAPPDATA%\\KYRON\\blender\\inbox``, hands it to the Adapter, writes
+exactly one result atomically to ``outbox`` and only then removes its
+``processing`` file.
+
+Claim (r11 CR-1): first create the owner marker ``inbox\\<id>.owner``
+exclusively, then rename the command to ``processing``. Ownership comes only
+from this Blender session's own successful creation, held in memory (M-1): a
+marker created by KYRON, or in an earlier session, means the command is never
+processed, read or answered. The add-on never reads or removes a marker (M-5).
 
 Rules (r9 §4.7): at most one result per command id, never overwritten (rule 0);
 only files named exactly ``<id>.json`` are claimed, never ``*.tmp`` (rule 0a);
-a command whose identifiers cannot be read gets no result (rule 0b).
+a command whose identifiers cannot be read gets no result (rule 0b);
+claim only after creating the owner marker; never touch ``*.owner`` files
+otherwise (rule 0a, r11).
 
 Reworked from ErenAI ``Engines/BlenderBridge/bridge_server.py`` (snapshot
 S-ERN-1): the shared ``command_queue.json`` read-modify-write, the queue inside
@@ -30,6 +38,10 @@ _LOGGER = logging.getLogger("kyron_bridge")
 INTERVAL_SECONDS = 0.5
 COMMAND_NAME = re.compile(r"^[0-9a-f]{32}\.json$")
 IDENTIFIERS = ("contract_version", "id", "nonce", "operation")
+OWNER_SUFFIX = ".owner"
+OWNER_IDENTITY = b"bridge"  # diagnostic only (r11 M-2)
+
+_owned: set[str] = set()  # r11 M-1: markers this session created and has not yet claimed through
 
 
 def queue_root() -> Path:
@@ -48,6 +60,21 @@ def _write_result(outbox: Path, command_id: str, result: dict) -> None:
     os.replace(temporary, outbox / f"{command_id}.json")
 
 
+def _create_marker(path: Path) -> bool:
+    """Create the owner marker exclusively; ``False`` if it exists or creation failed (r11 M-1, M-4)."""
+    try:
+        handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0))
+    except OSError:
+        return False  # exists (not ours), or failed: treated as not created
+    try:
+        os.write(handle, OWNER_IDENTITY)
+    except OSError:
+        pass  # M-2: the identity is diagnostic only; the creation established ownership
+    finally:
+        os.close(handle)
+    return True
+
+
 def process_one(root: Path, bpy, bmesh, now: datetime | None = None) -> str | None:
     """Claim and handle at most one command; return its id, or ``None`` when nothing was claimed."""
     inbox, processing, outbox = root / "inbox", root / "processing", root / "outbox"
@@ -57,11 +84,19 @@ def process_one(root: Path, bpy, bmesh, now: datetime | None = None) -> str | No
         processing.mkdir(parents=True, exist_ok=True)
         outbox.mkdir(parents=True, exist_ok=True)
         claimed = processing / name
-        try:
-            os.replace(inbox / name, claimed)  # the claim (r9 §4.5 step 2)
-        except OSError:
-            continue  # withdrawn by KYRON or locked: try the next command
         command_id = name[:-5]
+        if command_id not in _owned:
+            if not _create_marker(inbox / f"{command_id}{OWNER_SUFFIX}"):
+                continue  # owned by KYRON or an earlier session, or not created: never processed
+            _owned.add(command_id)
+        try:
+            os.replace(inbox / name, claimed)  # the claim (r11 §4.5 step 2), only as the owner
+        except FileNotFoundError:
+            _owned.discard(command_id)  # gone from the inbox: nothing to claim
+            continue
+        except OSError:
+            continue  # locked: still ours, retried at the next tick
+        _owned.discard(command_id)
         try:
             command = json.loads(claimed.read_text(encoding="utf-8"))
             if not all(isinstance(command.get(key), str) for key in IDENTIFIERS) or command["id"] != command_id:

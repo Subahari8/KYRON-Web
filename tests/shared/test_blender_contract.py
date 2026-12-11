@@ -28,7 +28,7 @@ def post(objects=(), *, performed=True, calls=4, modified=(), data=None) -> dict
 
 
 def result(status: str, phase: str, partial: str, postconditions: dict, **extra) -> dict:
-    base = {"contract_version": "1", "id": CMD.id, "nonce": CMD.nonce, "operation": "CREATE", "status": status,
+    base = {"contract_version": c.CONTRACT_VERSION, "id": CMD.id, "nonce": CMD.nonce, "operation": "CREATE", "status": status,
             "phase": phase, "partial": partial, "message": "m", "postconditions": postconditions}
     base.update(extra)
     return base
@@ -41,7 +41,7 @@ def completed() -> dict:
 
 def test_command_json_round_trip_and_expiry():
     data = json.loads(CMD.to_json())
-    assert data["contract_version"] == "1" and data["id"] == "a" * 32 and data["operation"] == "CREATE"
+    assert data["contract_version"] == "2" and data["id"] == "a" * 32 and data["operation"] == "CREATE"
     assert data["expires_at"] == "2026-12-11T00:00:15+00:00"
     assert data["parameters"] == {"primitive": "CUBE", "quantity": 2, "material": "RED"}
 
@@ -67,7 +67,7 @@ def test_valid_completed_is_row_a1():
     assert (k.kind, k.row) == (c.ResultClass.VALID, "A-1")
 
 
-@pytest.mark.parametrize("field, value", [("contract_version", "2"), ("id", "b" * 32), ("nonce", "x"), ("operation", "MOVE")])
+@pytest.mark.parametrize("field, value", [("contract_version", "1"), ("id", "b" * 32), ("nonce", "x"), ("operation", "MOVE")])
 def test_stage1_mismatch_is_non_matching(field, value):
     data = completed()
     data[field] = value
