@@ -17,8 +17,10 @@ from eren.brain.thought import Thought
 from eren.brain.validation import MISSING_ACTION, VALID, validate_thought
 
 # SHA-256 of the ErenAI 3509a41 Knowledge files (byte-identical copies).
+# M7 (Owner decision M7-D2) changed brain_commands: "run" moved from OPEN to a new RUN action with "play".
+SOURCE_BRAIN_COMMANDS = "955a775ee0fb8ad0ff409003129694ff505214645068ce336ca604a4b6e73b59"
+M7_BRAIN_COMMANDS = "0bae2ab1e6e340f118b018fae80e7a579b98b670b92b1b1c9d064b91a86d25de"
 SOURCE_HASHES = {
-    "brain_commands": "955a775ee0fb8ad0ff409003129694ff505214645068ce336ca604a4b6e73b59",
     "language": "bccb382a342f4f7ad6898cc639ae890e7ddc12aea8838f0d1ca6d690cb2b0058",
     "engines": "59f7658cb91d8fa2b4774c43f8446b0d802d99f6c3dd46ab291a5687f37208ba",
     "objects": "2b0374eac6d15124b1541cd630b7d05fdcf5dfd8246d7020f09b990eb116ca63",
@@ -38,10 +40,19 @@ def test_knowledge_files_are_the_source_files(name: str, digest: str) -> None:
     assert hashlib.sha256((KNOWLEDGE_DIRECTORY / f"{name}.json").read_bytes()).hexdigest() == digest
 
 
+def test_brain_commands_is_the_source_with_only_the_m7_run_action() -> None:
+    path = KNOWLEDGE_DIRECTORY / "brain_commands.json"
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == M7_BRAIN_COMMANDS != SOURCE_BRAIN_COMMANDS
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["actions"]["OPEN"] == ["open", "launch", "start"]  # source: also "run"
+    assert data["actions"]["RUN"] == ["run", "play"]  # new in M7
+    assert data["actions"]["CLOSE"] == ["close", "exit", "quit", "stop"]
+
+
 def test_knowledge_loads_read_only_tables_in_source_order() -> None:
     knowledge = KnowledgeBase()
 
-    assert tuple(knowledge.actions) == ("OPEN", "CLOSE", "UPDATE", "SEARCH", "CREATE")
+    assert tuple(knowledge.actions) == ("OPEN", "RUN", "CLOSE", "UPDATE", "SEARCH", "CREATE")  # RUN: M7-D2
     assert tuple(knowledge.targets) == ("FILES", "BLENDER", "GODOT", "OBS", "YOUTUBE", "GOOGLE")
     assert "please" in knowledge.ignore_words and "eren" in knowledge.ignore_words
     assert set(knowledge.categories) == set(CATEGORY_TABLES)

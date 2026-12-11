@@ -16,6 +16,7 @@ from eren.brain.thought import Thought
 REQUIRED_FIELDS = MappingProxyType(
     {
         "OPEN": ("target",),
+        "RUN": ("target",),  # M7-D2: added for "run" / "play" (not in the source)
         "CLOSE": ("target",),
         "CREATE": ("target", "object"),
         "DELETE": ("target",),

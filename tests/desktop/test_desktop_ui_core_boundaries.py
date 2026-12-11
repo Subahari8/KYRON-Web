@@ -158,6 +158,7 @@ def test_mission_manager_and_integrations_stay_empty() -> None:
     # M3 removed "eren" from this list: M3 adds eren/core, eren/brain and eren/conversation.
     # M4 removed "desktop/mission_manager": it now holds the Missions panel (presentation only).
     # M6 narrowed "integrations" to the applications other than Blender (integrations/blender is M6).
-    for folder in ("integrations/obs", "integrations/godot", "integrations/video_editing"):
+    # M7 removed integrations/godot: it holds the Godot launcher (experimental bypass M7-D1).
+    for folder in ("integrations/obs", "integrations/video_editing"):
         files = [p for p in (REPO_ROOT / folder).rglob("*") if p.is_file() and "__pycache__" not in p.parts]
         assert all(p.name == "__init__.py" and p.read_bytes().strip() == b"" for p in files), folder

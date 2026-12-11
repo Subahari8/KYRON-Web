@@ -600,7 +600,7 @@
       "destinations": [
         "eren/brain/knowledge/brain_commands.json"
       ],
-      "action": "reuse"
+      "action": "rewrite"
     },
     {
       "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
@@ -1813,6 +1813,19 @@
       "source_sha256": "455673272182b400015cfd6a64309f9c8688b26103ec3b73425364b4e129594e",
       "destinations": [],
       "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M7-GODOT-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/development_engine.py",
+      "source_sha256": "966f7e46702d76d897b6d06f0d91f474864831bf49ed1fd950d496a93f249667",
+      "destinations": [
+        "integrations/godot/launcher.py",
+        "eren/engines/godot.py"
+      ],
+      "action": "rewrite"
     }
   ]
 }

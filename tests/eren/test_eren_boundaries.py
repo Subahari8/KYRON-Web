@@ -24,7 +24,9 @@ FORBIDDEN_ROOTS = {
 }
 # M6 (ADR-011 D11, experimental bypass OD-8): the Blender executor may use its integrations adapter,
 # the Queue Client, and nothing else from integrations (never the add-on, never bpy).
-ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender.queue_client"}}
+# M7 (experimental bypass M7-D1): the Godot executor may use only its launcher.
+ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender.queue_client"},
+                               "eren/engines/godot.py": {"integrations.godot.launcher"}}
 # M4 added eren/planning and eren/execution; M5 added eren/files.
 EMPTY_PACKAGES = ("ai", "memory", "voice", "vision")  # M6 adds eren/engines/blender.py
 
@@ -75,7 +77,8 @@ def test_eren_imports_without_qt_or_desktop() -> None:
     script = (
         "import sys\n"
         "import eren.core.facade, eren.core.contracts\n"
-        "allowed = {'integrations', 'integrations.blender', 'integrations.blender.queue_client'}\n"
+        "allowed = {'integrations', 'integrations.blender', 'integrations.blender.queue_client',"
+        " 'integrations.godot', 'integrations.godot.launcher'}\n"
         "loaded = [m for m in sys.modules if m.split('.')[0] in "
         "('PyQt6', 'desktop', 'integrations', 'bpy', 'bmesh') and m not in allowed]\n"
         "assert loaded == [], loaded\n"

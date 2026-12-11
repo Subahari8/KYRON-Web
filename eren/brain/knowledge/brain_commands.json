@@ -3,8 +3,11 @@
         "OPEN": [
             "open",
             "launch",
-            "start",
-            "run"
+            "start"
+        ],
+        "RUN": [
+            "run",
+            "play"
         ],
         "CLOSE": [
             "close",

@@ -17,7 +17,7 @@ Source SHA-256 = SHA-256 of the `3509a41` blob, computed at implementation.
 
 | Source path | Source SHA-256 | Destination | Action |
 |---|---|---|---|
-| `Knowledge/brain_commands.json` | `955a775ee0fb8ad0ff409003129694ff505214645068ce336ca604a4b6e73b59` | `eren/brain/knowledge/brain_commands.json` | Reuse |
+| `Knowledge/brain_commands.json` | `955a775ee0fb8ad0ff409003129694ff505214645068ce336ca604a4b6e73b59` | `eren/brain/knowledge/brain_commands.json` | Reuse in M3; **rewrite since M7** (RUN action, Owner decision M7-D2; see `M7-GODOT-INTEGRATION.md`) |
 | `Knowledge/language.json` | `bccb382a342f4f7ad6898cc639ae890e7ddc12aea8838f0d1ca6d690cb2b0058` | `eren/brain/knowledge/language.json` | Reuse |
 | `Knowledge/engines.json` | `59f7658cb91d8fa2b4774c43f8446b0d802d99f6c3dd46ab291a5687f37208ba` | `eren/brain/knowledge/engines.json` | Reuse |
 | `Knowledge/objects.json` | `2b0374eac6d15124b1541cd630b7d05fdcf5dfd8246d7020f09b990eb116ca63` | `eren/brain/knowledge/objects.json` | Reuse |
