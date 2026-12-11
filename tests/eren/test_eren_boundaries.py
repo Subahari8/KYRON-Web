@@ -1,0 +1,87 @@
+"""EREN layer boundaries for M3 (ADR-011 D4, D7, D15, D16).
+
+Parsed with ``ast`` and never executed, except the fresh-interpreter import
+check. EREN imports no Qt, no desktop, no integrations, no Blender module, no
+network or process library and no AI or voice package; only standard-library
+threading; it logs through named loggers and never configures logging.
+"""
+
+from __future__ import annotations
+
+import ast
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+EREN_FILES = sorted((REPO_ROOT / "eren").rglob("*.py"))
+FORBIDDEN_ROOTS = {
+    "PyQt6", "PyQt5", "PySide6", "PySide2", "desktop", "integrations", "bpy", "bmesh", "mathutils",
+    "subprocess", "multiprocessing", "socket", "urllib", "http", "requests", "ollama",
+    "speech_recognition", "pyttsx3", "edge_tts", "pyautogui", "PIL", "asyncio", "concurrent",
+}
+# M4 added eren/planning and eren/execution; M5 added eren/files.
+EMPTY_PACKAGES = ("ai", "memory", "voice", "vision", "engines")
+
+
+def _relative(path: Path) -> str:
+    return path.relative_to(REPO_ROOT).as_posix()
+
+
+def _imports(tree: ast.Module) -> list[str]:
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            found.append(node.module)
+    return found
+
+
+@pytest.mark.parametrize("path", EREN_FILES, ids=_relative)
+def test_eren_imports_stay_inside_its_layer(path: Path) -> None:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+
+    bad = [m for m in _imports(tree) if m.split(".")[0] in FORBIDDEN_ROOTS]
+    relative = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.level > 0]
+
+    assert bad == [] and relative == []
+
+
+@pytest.mark.parametrize("path", EREN_FILES, ids=_relative)
+def test_eren_never_configures_logging(path: Path) -> None:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    forbidden = {"basicConfig", "addHandler", "removeHandler", "setLevel", "setFormatter", "LogManager"}
+
+    names = [getattr(n, "attr", None) or getattr(n, "id", None) for n in ast.walk(tree)]
+
+    assert forbidden.isdisjoint(names)
+
+
+def test_later_eren_packages_are_still_empty() -> None:
+    for package in EMPTY_PACKAGES:
+        files = [p for p in (REPO_ROOT / "eren" / package).rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+        assert [p.name for p in files] == ["__init__.py"], package
+        assert files[0].read_bytes().strip() == b""
+
+
+def test_eren_imports_without_qt_or_desktop() -> None:
+    script = (
+        "import sys\n"
+        "import eren.core.facade, eren.core.contracts\n"
+        "loaded = [m for m in sys.modules if m.split('.')[0] in "
+        "('PyQt6', 'desktop', 'integrations')]\n"
+        "assert loaded == [], loaded\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", script],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr

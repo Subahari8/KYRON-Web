@@ -1,0 +1,896 @@
+[
+ {
+  "input": "Open Blender",
+  "tokens": [
+   "open",
+   "blender"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "BLENDER",
+   "action": "OPEN",
+   "target": "BLENDER",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "Create 10 red metal cubes in Blender",
+  "tokens": [
+   "create",
+   "10",
+   "red",
+   "metal",
+   "cubes",
+   "in",
+   "blender"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "BLENDER",
+   "action": "CREATE",
+   "target": "BLENDER",
+   "object": "CUBE",
+   "quantity": 10,
+   "color": "RED",
+   "material": "METAL",
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "Search Google",
+  "tokens": [
+   "search",
+   "google"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "WEB",
+   "action": "SEARCH",
+   "target": "GOOGLE",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "Update files",
+  "tokens": [
+   "update",
+   "files"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "FILE",
+   "action": "UPDATE",
+   "target": "FILES",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "Open",
+  "tokens": [
+   "open"
+  ],
+  "success": false,
+  "reason": "Missing target.",
+  "thought": {
+   "engine": null,
+   "action": "OPEN",
+   "target": null,
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "update files",
+  "tokens": [
+   "update",
+   "files"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "FILE",
+   "action": "UPDATE",
+   "target": "FILES",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "please update my files",
+  "tokens": [
+   "update",
+   "files"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "FILE",
+   "action": "UPDATE",
+   "target": "FILES",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "could you refresh files",
+  "tokens": [
+   "refresh",
+   "files"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "FILE",
+   "action": "UPDATE",
+   "target": "FILES",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "scan my files",
+  "tokens": [
+   "scan",
+   "files"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "FILE",
+   "action": "UPDATE",
+   "target": "FILES",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "launch blender",
+  "tokens": [
+   "launch",
+   "blender"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "BLENDER",
+   "action": "OPEN",
+   "target": "BLENDER",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "can you launch blender",
+  "tokens": [
+   "launch",
+   "blender"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "BLENDER",
+   "action": "OPEN",
+   "target": "BLENDER",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "please start blender",
+  "tokens": [
+   "start",
+   "blender"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "BLENDER",
+   "action": "OPEN",
+   "target": "BLENDER",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "would you open blender",
+  "tokens": [
+   "open",
+   "blender"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "BLENDER",
+   "action": "OPEN",
+   "target": "BLENDER",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "search google",
+  "tokens": [
+   "search",
+   "google"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "WEB",
+   "action": "SEARCH",
+   "target": "GOOGLE",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "could you search google",
+  "tokens": [
+   "search",
+   "google"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "WEB",
+   "action": "SEARCH",
+   "target": "GOOGLE",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "find youtube",
+  "tokens": [
+   "find",
+   "youtube"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "WEB",
+   "action": "SEARCH",
+   "target": "YOUTUBE",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "please find youtube",
+  "tokens": [
+   "find",
+   "youtube"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "WEB",
+   "action": "SEARCH",
+   "target": "YOUTUBE",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "close obs",
+  "tokens": [
+   "close",
+   "obs"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "OBS",
+   "action": "CLOSE",
+   "target": "OBS",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "Hey Eren, could you please launch Godot for me?",
+  "tokens": [
+   "launch",
+   "godot"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "DEVELOPMENT",
+   "action": "OPEN",
+   "target": "GODOT",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "create a sphere",
+  "tokens": [
+   "create",
+   "sphere"
+  ],
+  "success": false,
+  "reason": "Missing target.",
+  "thought": {
+   "engine": "BLENDER",
+   "action": "CREATE",
+   "target": null,
+   "object": "SPHERE",
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "create blender",
+  "tokens": [
+   "create",
+   "blender"
+  ],
+  "success": false,
+  "reason": "Missing object.",
+  "thought": {
+   "engine": "BLENDER",
+   "action": "CREATE",
+   "target": "BLENDER",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "make five blue glass spheres in blender",
+  "tokens": [
+   "make",
+   "five",
+   "blue",
+   "glass",
+   "spheres",
+   "in",
+   "blender"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "BLENDER",
+   "action": "CREATE",
+   "target": "BLENDER",
+   "object": "SPHERE",
+   "quantity": 5,
+   "color": "BLUE",
+   "material": "GLASS",
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "build a game",
+  "tokens": [
+   "build",
+   "game"
+  ],
+  "success": false,
+  "reason": "Missing target.",
+  "thought": {
+   "engine": "DEVELOPMENT",
+   "action": "CREATE",
+   "target": null,
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": "GAME"
+  }
+ },
+ {
+  "input": "hello there",
+  "tokens": [
+   "hello",
+   "there"
+  ],
+  "success": false,
+  "reason": "Missing action.",
+  "thought": {
+   "engine": null,
+   "action": null,
+   "target": null,
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "",
+  "tokens": [],
+  "success": false,
+  "reason": "Missing action.",
+  "thought": {
+   "engine": null,
+   "action": null,
+   "target": null,
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "   ",
+  "tokens": [],
+  "success": false,
+  "reason": "Missing action.",
+  "thought": {
+   "engine": null,
+   "action": null,
+   "target": null,
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "look for my files",
+  "tokens": [
+   "look",
+   "files"
+  ],
+  "success": false,
+  "reason": "Missing action.",
+  "thought": {
+   "engine": "FILE",
+   "action": null,
+   "target": "FILES",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "open obs studio",
+  "tokens": [
+   "open",
+   "obs",
+   "studio"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "OBS",
+   "action": "OPEN",
+   "target": "OBS",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "close blender and open godot",
+  "tokens": [
+   "close",
+   "blender",
+   "and",
+   "open",
+   "godot"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "BLENDER",
+   "action": "OPEN",
+   "target": "BLENDER",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "search google and youtube",
+  "tokens": [
+   "search",
+   "google",
+   "and",
+   "youtube"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "WEB",
+   "action": "SEARCH",
+   "target": "YOUTUBE",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "find the latest video file",
+  "tokens": [
+   "find",
+   "latest",
+   "video",
+   "file"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "FILE",
+   "action": "SEARCH",
+   "target": "FILES",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": "LATEST",
+   "direction": null,
+   "unit": null,
+   "file_type": "VIDEO",
+   "project_type": null
+  }
+ },
+ {
+  "input": "move the cube left 2 meters",
+  "tokens": [
+   "move",
+   "cube",
+   "left",
+   "2",
+   "meters"
+  ],
+  "success": false,
+  "reason": "Missing action.",
+  "thought": {
+   "engine": "BLENDER",
+   "action": null,
+   "target": null,
+   "object": "CUBE",
+   "quantity": 2,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": "LEFT",
+   "unit": "METER",
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "open my eren project",
+  "tokens": [
+   "open",
+   "project"
+  ],
+  "success": false,
+  "reason": "Missing target.",
+  "thought": {
+   "engine": "DEVELOPMENT",
+   "action": "OPEN",
+   "target": null,
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "OPEN BLENDER!!!",
+  "tokens": [
+   "open",
+   "blender"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "BLENDER",
+   "action": "OPEN",
+   "target": "BLENDER",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "don't close blender",
+  "tokens": [
+   "don't",
+   "close",
+   "blender"
+  ],
+  "success": true,
+  "reason": "Thought is valid.",
+  "thought": {
+   "engine": "BLENDER",
+   "action": "CLOSE",
+   "target": "BLENDER",
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "create twenty wooden boxes",
+  "tokens": [
+   "create",
+   "twenty",
+   "wooden",
+   "boxes"
+  ],
+  "success": false,
+  "reason": "Missing target.",
+  "thought": {
+   "engine": null,
+   "action": "CREATE",
+   "target": null,
+   "object": "CUBE",
+   "quantity": 20,
+   "color": null,
+   "material": "WOOD",
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "open the task manager",
+  "tokens": [
+   "open",
+   "task",
+   "manager"
+  ],
+  "success": false,
+  "reason": "Missing target.",
+  "thought": {
+   "engine": null,
+   "action": "OPEN",
+   "target": null,
+   "object": null,
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": null,
+   "project_type": null
+  }
+ },
+ {
+  "input": "record a clip with the camera",
+  "tokens": [
+   "record",
+   "clip",
+   "with",
+   "camera"
+  ],
+  "success": false,
+  "reason": "Missing action.",
+  "thought": {
+   "engine": "BLENDER",
+   "action": null,
+   "target": null,
+   "object": "CAMERA",
+   "quantity": null,
+   "color": null,
+   "material": null,
+   "modifier": null,
+   "direction": null,
+   "unit": null,
+   "file_type": "VIDEO",
+   "project_type": null
+  }
+ }
+]

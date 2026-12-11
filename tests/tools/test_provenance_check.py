@@ -172,4 +172,4 @@ def test_exit_codes(tmp_path, capsys):
 def test_real_repository_passes():
     findings, stats = pc.check(REPO_ROOT, REPO_ROOT / "docs" / "provenance" / "sources.json", False)
     assert findings == []
-    assert stats["entries"] == 29
+    assert stats["entries"] == 130

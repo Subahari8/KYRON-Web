@@ -1,0 +1,36 @@
+{
+    "CUBE": [
+        "cube",
+        "cubes",
+        "box",
+        "boxes"
+    ],
+    "SPHERE": [
+        "sphere",
+        "spheres",
+        "ball",
+        "balls"
+    ],
+    "CYLINDER": [
+        "cylinder",
+        "cylinders"
+    ],
+    "CONE": [
+        "cone",
+        "cones"
+    ],
+    "CAMERA": [
+        "camera",
+        "cameras"
+    ],
+    "LIGHT": [
+        "light",
+        "lights",
+        "lamp",
+        "lamps"
+    ],
+    "PLANE": [
+        "plane",
+        "planes"
+    ]
+}

@@ -349,6 +349,1184 @@
         "tests/shared/configuration/test_config_manager.py"
       ],
       "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-004.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/startup/startup_manager.py",
+      "source_sha256": "7ff511b19f7b12507083e15da86626800ac7ad56547ceb608f85690b5153a4ea",
+      "destinations": [
+        "desktop/system/startup_manager.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-004.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "main.py",
+      "source_sha256": "74af544bf2eceb506d7b48b1fcf3e932ba3073bff2af2105e8b899982d153424",
+      "destinations": [
+        "main.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-004.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/startup_support.py",
+      "source_sha256": "d35c618f08ee05d08e15b52ec8401ceefbd525a121bff9ad5e3be5e2eba78504",
+      "destinations": [
+        "tests/desktop/system/startup_support.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-004.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_startup_manager.py",
+      "source_sha256": "a5f08e7e517f0cdb583d60f3bffe9e614d226834fa3d54d547d31ce8fa39a4e7",
+      "destinations": [
+        "tests/desktop/system/test_startup_manager.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-004.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_application_bootstrap.py",
+      "source_sha256": "1813a80d79ffa9b058cd889e36c695ac4a88b37315218e17441e90b0e2a9d2ec",
+      "destinations": [
+        "tests/desktop/system/test_application_bootstrap.py"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/RT-004.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/managers/theme_manager.py",
+      "source_sha256": "d924c55388a9aad849f67f918a781d40c08f045edd9d4d8765b17f119689fb6f",
+      "destinations": [
+        "desktop/ui/theme_manager.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/RT-004.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/managers/window_manager.py",
+      "source_sha256": "64c3c29f52f69ebd82762dcd75fc4652804c348dad9eff7a125e8ce07208f214",
+      "destinations": [
+        "desktop/ui/window_manager.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/RT-004.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "ui/windows/main_window.py",
+      "source_sha256": "a4c25e3ecbff180ff78f018b22901e47323e3c099c2edd2af16d28c5bca5aa5d",
+      "destinations": [
+        "desktop/ui/main_window.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/RT-004.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_theme_manager.py",
+      "source_sha256": "b1c7a91a7dbb498d29030e56fc80c4c38e2aece83a9864216643144390b93c46",
+      "destinations": [
+        "tests/desktop/ui/test_theme_manager.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/RT-004.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_main_window.py",
+      "source_sha256": "607db8ce312eee3a91f419481c3ad3101b941498a6527955fa796752fd8827a2",
+      "destinations": [
+        "tests/desktop/ui/test_main_window.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M2-DESKTOP-UI-CORE.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "assets/icons/eren/eren_core_emblem.svg",
+      "source_sha256": "f8213448f9858a0d7b238f2230dbf65878f0c54409c81dce9a417bf86e15076a",
+      "destinations": [
+        "assets/icons/eren/eren_core_emblem.svg"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/M2-DESKTOP-UI-CORE.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/constants/design_tokens.py",
+      "source_sha256": "935e0c0947a0026d3285bb1b17cb2410a0372b6a4ff78f448dec16cb3b3ebe68",
+      "destinations": [
+        "desktop/ui/theme_tokens.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M2-DESKTOP-UI-CORE.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "ui/themes/stylesheet.py",
+      "source_sha256": "70ba7e95540f57f2408f9cf1abb41d7d487e9cddd827949f5295e711a4e8a8de",
+      "destinations": [
+        "desktop/ui/stylesheet.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M2-DESKTOP-UI-CORE.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "ui/widgets/sidebar.py",
+      "source_sha256": "ba24d508a9dd617f297162a211b10b5cb0e758c01bb473518e5adf470e637bef",
+      "destinations": [
+        "desktop/ui/navigation.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M2-DESKTOP-UI-CORE.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "ui/widgets/sidebar_item.py",
+      "source_sha256": "b5b5adc23438b706b15f49f3e8bf509c3f0d0a2f61e52a7028dac9fc92a74eb4",
+      "destinations": [
+        "desktop/ui/navigation.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M2-DESKTOP-UI-CORE.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "ui/widgets/eren_core.py",
+      "source_sha256": "0c1c5e37348493aa4cd975e6919e82c91dd0f175c5e18ad54171c43fde1d3511",
+      "destinations": [
+        "desktop/ui/ai_core.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M2-DESKTOP-UI-CORE.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "ui/icons/icon_manager.py",
+      "source_sha256": "bbdaa3ec6c76cedc9dd2676f97903af57812f66aa48221fecac5da7d577c8fef",
+      "destinations": [
+        "desktop/ui/ai_core.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M2-DESKTOP-UI-CORE.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "ui/widgets/unified_input.py",
+      "source_sha256": "8d03003d9ff5a7eeb4511788f46042f69a34fe43fc292798414ceb237d4a8277",
+      "destinations": [
+        "desktop/ui/unified_input.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M2-DESKTOP-UI-CORE.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "core/constants/workspace_names.py",
+      "source_sha256": "28db18298bc9bda2b2d43d71b5bd22aee32a326b13a30ea9a2be433e73f3a563",
+      "destinations": [
+        "desktop/workspaces/names.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M2-DESKTOP-UI-CORE.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "workspace/placeholder_workspace.py",
+      "source_sha256": "1d7971302a82bcc19e367bc1c514d718d5435d84728936c1e0e3f062702cfc58",
+      "destinations": [
+        "desktop/workspaces/placeholder.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Knowledge/brain_commands.json",
+      "source_sha256": "955a775ee0fb8ad0ff409003129694ff505214645068ce336ca604a4b6e73b59",
+      "destinations": [
+        "eren/brain/knowledge/brain_commands.json"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Knowledge/language.json",
+      "source_sha256": "bccb382a342f4f7ad6898cc639ae890e7ddc12aea8838f0d1ca6d690cb2b0058",
+      "destinations": [
+        "eren/brain/knowledge/language.json"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Knowledge/engines.json",
+      "source_sha256": "59f7658cb91d8fa2b4774c43f8446b0d802d99f6c3dd46ab291a5687f37208ba",
+      "destinations": [
+        "eren/brain/knowledge/engines.json"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Knowledge/objects.json",
+      "source_sha256": "2b0374eac6d15124b1541cd630b7d05fdcf5dfd8246d7020f09b990eb116ca63",
+      "destinations": [
+        "eren/brain/knowledge/objects.json"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Knowledge/colors.json",
+      "source_sha256": "9c80cb4e7008d715254b38ebfc1f9831faf0db2c3a3ba77085e726c0a67ba9f7",
+      "destinations": [
+        "eren/brain/knowledge/colors.json"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Knowledge/materials.json",
+      "source_sha256": "7580bc87904abefcc7da5e775a27743b78b31e327a2ac37ab063e0770395cbab",
+      "destinations": [
+        "eren/brain/knowledge/materials.json"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Knowledge/modifiers.json",
+      "source_sha256": "3ccbf106d8173b747733e73cc865a4e0b36e5d2a68cf85220cdff1d0e2c3955e",
+      "destinations": [
+        "eren/brain/knowledge/modifiers.json"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Knowledge/directions.json",
+      "source_sha256": "0dfb106fd290b88e728604e7f0727115ea0b84bf602883cd1426b4117f0d5e7f",
+      "destinations": [
+        "eren/brain/knowledge/directions.json"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Knowledge/units.json",
+      "source_sha256": "d6fad30486dfd93964aa6c7d3e20afbb26a47edb618a777aa347ded4d8a37044",
+      "destinations": [
+        "eren/brain/knowledge/units.json"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Knowledge/file_types.json",
+      "source_sha256": "c84697ad0a4d146d6c7115613b49e77e30df32e909d1bc18bdf46c29f0da91a7",
+      "destinations": [
+        "eren/brain/knowledge/file_types.json"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Knowledge/project_types.json",
+      "source_sha256": "2b819898d25e6c48491d49568ad2dbaffdce40ff2c71510446c6bd0932970667",
+      "destinations": [
+        "eren/brain/knowledge/project_types.json"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Knowledge/numbers.json",
+      "source_sha256": "b5e1585075e53dd7c62721d8c0f5e37e01b3aefe0f2bdf38e5c284db3e266653",
+      "destinations": [
+        "eren/brain/knowledge/numbers.json"
+      ],
+      "action": "reuse"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/tokenizer.py",
+      "source_sha256": "c63e3c392c87de290235b3fe0175487b0c0d1b906f482ff9704924a90d638945",
+      "destinations": [
+        "eren/brain/text.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/normalizer.py",
+      "source_sha256": "00db579e801bc61de54aa19bbd5498e5ea13ad9a7dbcbc37f0b2db18406c7584",
+      "destinations": [
+        "eren/brain/text.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/classifier.py",
+      "source_sha256": "b569d00787649dde09861113740d32ae157df3cf15ddc7cf1c73bd45d34d5ebf",
+      "destinations": [
+        "eren/brain/extraction.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/entity_extractor.py",
+      "source_sha256": "bca6e4f913101084d583180495f46e1343c456c859ec100966c81e1439db5fdc",
+      "destinations": [
+        "eren/brain/extraction.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/engine_extractor.py",
+      "source_sha256": "de6ab2c127ab3468f32e0a8c87a64027fd9c45b3f9307714cd62bfced1cec96f",
+      "destinations": [
+        "eren/brain/extraction.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/object_extractor.py",
+      "source_sha256": "c02f9912400b1430de15695093cfe2e56db92205a95bb4cba3a511ac48856622",
+      "destinations": [
+        "eren/brain/extraction.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/quantity_extractor.py",
+      "source_sha256": "a6164df95164ac2ec738059212a24d1f2b6a3276497c354e43785be1ca487c2c",
+      "destinations": [
+        "eren/brain/extraction.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/color_extractor.py",
+      "source_sha256": "12ce5d6e18b054b44c39f1c84f4a83d091be47a12507f2242ae1005abe4e195b",
+      "destinations": [
+        "eren/brain/extraction.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/material_extractor.py",
+      "source_sha256": "97c09ec3d8547027ebdf41f43bca034e88c03faed0cb4cda9ffd1b1b3433db3f",
+      "destinations": [
+        "eren/brain/extraction.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/modifier_extractor.py",
+      "source_sha256": "80fe2441f84b728057b9acce84e3e1f9aaac0e8ec71218f7ec98ffb9a9a2d612",
+      "destinations": [
+        "eren/brain/extraction.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/direction_extractor.py",
+      "source_sha256": "07fffbd5d96e19343644392dea81dbc4a02f23e03bfc18bc5dd67a0f18719d4e",
+      "destinations": [
+        "eren/brain/extraction.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/unit_extractor.py",
+      "source_sha256": "22eb63d578a4de4a5bda84fe609e07660dabde571ca330c7fabe81ec74d23b8e",
+      "destinations": [
+        "eren/brain/extraction.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/file_type_extractor.py",
+      "source_sha256": "8e546f233c1aafd4feb87378e6842e94e200c048b519c266208d4d8f2fb4f47c",
+      "destinations": [
+        "eren/brain/extraction.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/project_type_extractor.py",
+      "source_sha256": "87f8715a8d5bf391e25501987cc3c12cd511184f8fce4d0255137c18a8355e08",
+      "destinations": [
+        "eren/brain/extraction.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/semantic_engine.py",
+      "source_sha256": "cf291fc01aed5eaa529a30943fcf132dd01e0a2ae8d9f5e3ff24996eac2717f6",
+      "destinations": [
+        "eren/brain/thought.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/thought_validator.py",
+      "source_sha256": "bc6d6b4de3b17f8069f9a4696209ae14d090959e360ce3f9196993928c92c758",
+      "destinations": [
+        "eren/brain/validation.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/brain_engine.py",
+      "source_sha256": "2c243c9c80b03ffc416302ed0108c845b0945587815686d2564769e3ae93731d",
+      "destinations": [
+        "eren/brain/brain.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Managers/knowledge_manager.py",
+      "source_sha256": "05152bd85760b6278826a74da92b854e6f911f8913d420b53be6c9e0e3fb6aa0",
+      "destinations": [
+        "eren/brain/knowledge.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/confidence.py",
+      "source_sha256": "6ae269e0e7e74bd28fe9ac7a5f741fbbd61d61f66ab43b0b6db4636f43e35b12",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M3-EREN-CORE-FACADE.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/Brain/validator.py",
+      "source_sha256": "b8a509a4ab4ecfa6e53eda435c46c6c0bfefc817cdc856b3efbaa00c43a8c8d4",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/application/models/mission_status.py",
+      "source_sha256": "23b93ce6b8f799c811dc534347dbd0ac25835cbf3f4ea787eb3ba454231b95a1",
+      "destinations": [
+        "eren/execution/models.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/application/models/mission.py",
+      "source_sha256": "9dd028cfd39d443513e2b4d3b50f931dbdee3135130041cf93da7fbc46e38933",
+      "destinations": [
+        "eren/execution/models.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/application/mission_service.py",
+      "source_sha256": "2b718653dc491bd150ba643b501d5c2488ecb6436f50a0e1ab259a0b33409342",
+      "destinations": [
+        "eren/execution/mission_manager.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/execution/mission_executor.py",
+      "source_sha256": "ede7af5f54b5550b40d88e5cb770e8b5033d3ff005557b5ed8df1178efe94a1b",
+      "destinations": [
+        "eren/execution/mission_manager.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/execution/executor_registry.py",
+      "source_sha256": "91829f9cec36aa29747becd311662a8e2d0f135eca0c4637ef0773533161be76",
+      "destinations": [
+        "eren/execution/registry.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/execution/base_executor.py",
+      "source_sha256": "323961e9ba182a3b14e81c101799085bd342e46d3852c0bee98c13488758149c",
+      "destinations": [
+        "eren/execution/registry.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/execution/execution_result.py",
+      "source_sha256": "0bcef1d6321f492c14330d4a5fab2f0eb2f278e2ad927b32abf845fe636e73ce",
+      "destinations": [
+        "eren/execution/registry.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/execution/execution_context.py",
+      "source_sha256": "f651ba4cd09d1839f5cbf146b437153c238cbe22757e852be3f8be4ff06086a5",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "ui/widgets/mission_panel.py",
+      "source_sha256": "29367445599df6fa35eb28fccf73c7e919cd7aec412c52505d42696ab0e31411",
+      "destinations": [
+        "desktop/mission_manager/mission_view.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_mission_service.py",
+      "source_sha256": "5df8ede56424b11490cc67fe5849eb0fc6ca4ed549debf459ff0720386a1e90e",
+      "destinations": [
+        "tests/eren/execution/test_mission_manager.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_mission_executor.py",
+      "source_sha256": "e48417804e365d63cd718f8350eed104ea2a0008cbf76fe3ac4cc09402f8a4a4",
+      "destinations": [
+        "tests/eren/execution/test_mission_manager.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_executor_registry.py",
+      "source_sha256": "ebc9f056f922d7871615294f90ac5a5d7f2e16d2292ba73a186e1e007ab720a6",
+      "destinations": [
+        "tests/eren/execution/test_models_registry_history.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_mission_model.py",
+      "source_sha256": "1a4848f4441417a0597360e14b54a8771a1bbb1cd77d91b18a429ab190e8edb7",
+      "destinations": [
+        "tests/eren/execution/test_models_registry_history.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_execution_models.py",
+      "source_sha256": "f8f6d33a688de806fc3c5a7aae1dda6b44235a2cfaea7585da4e6a563ed52374",
+      "destinations": [
+        "tests/eren/execution/test_models_registry_history.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Managers/task_manager.py",
+      "source_sha256": "5101def9eb04f94b2fa2f631395139c2694ae80b30bee4e1f643c9b07c4fb5bb",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Managers/task_executor.py",
+      "source_sha256": "907a4099a963f30bd9368f6ba739be0f96499e489ecf23bcc71792509d531f9d",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Managers/project_executor.py",
+      "source_sha256": "50389d16b6ad0aa9df19a349e59422de9d4f01b4a941be28b22e1faa522908d2",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Planning/planner.py",
+      "source_sha256": "9dc657815c94b5e3c5a85231efbdc3396eae597392c3a63a8fd8275441e984e0",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Planning/planning_engine.py",
+      "source_sha256": "6c13d14787fc7a82141cf3cfb3e808241cf64d18b8c82a2cfff5117a714fb7de",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Planning/task_decomposer.py",
+      "source_sha256": "68a6bb00c85842fb32fceb8978032d2a391030f4cd6ace633a3ee4ec6ee05724",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Planning/goal_manager.py",
+      "source_sha256": "835bbb261c188679fbde8ff7b23b6cf99246c3daf57574c16b840453ab680b50",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M4-MISSION-MANAGER.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Planning/project_memory.py",
+      "source_sha256": "f2ba339edbfd03556a37ec0e52bb1321312a3c92888d055cc12d7afe416960e0",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/file_intelligence/metadata.py",
+      "source_sha256": "4dd72b236747f9ce3baf9034f5d8e2aa6ccbf8d30ed3b0500f1ee2a579fea8a2",
+      "destinations": [
+        "shared/contracts/files.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/file_intelligence/scanner.py",
+      "source_sha256": "6feb960e47490868b777525254867e95fe1c1969428a2e4abfbeb270311a824b",
+      "destinations": [
+        "eren/files/scanner.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/file_intelligence/indexer.py",
+      "source_sha256": "8b08802cb1bff1fee74182fa243466cc77e614589b797de586e8a16858ea42a5",
+      "destinations": [
+        "eren/files/service.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/file_intelligence/index_manager.py",
+      "source_sha256": "a9ff390979e659467c2b8ce1fcefbb5857bd388be3729cbd69e8839ad6886eac",
+      "destinations": [
+        "eren/files/service.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/file_intelligence/search_engine.py",
+      "source_sha256": "7e717300ee31ba0d897cc333987c5d71209dfa530798259186edd3fb889e6cee",
+      "destinations": [
+        "eren/files/service.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/application/search_service.py",
+      "source_sha256": "c37d74cec68f380cf4db0dda513794a14d29ab8f34046075b0b63d9fd2c31536",
+      "destinations": [
+        "eren/files/service.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/file_intelligence/providers/__init__.py",
+      "source_sha256": "e72dfbb8b8b3882d92abdc666615fefe03d26ea7458341641733202bac6a7198",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/file_intelligence/providers/base_provider.py",
+      "source_sha256": "70de00d99d2bcbddf4544008edb521cd02e6061aaf2e8de495cb2bfc111e0867",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/file_intelligence/providers/local_provider.py",
+      "source_sha256": "27061fa3aace442f13c469f9c5575f916812f76003a0da52cb7886aa19a8f706",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "storage/database/sqlite_database.py",
+      "source_sha256": "14b4bc9163b45ca4754b5b1dee92e6f08bd0fb2c59b573c81fa4774df6784986",
+      "destinations": [
+        "shared/storage/file_index.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "storage/database/file_database.py",
+      "source_sha256": "8f91cce455b94e780c47b4bb91fb24b5681e5fbd6bf71f9c6964d334eba670dc",
+      "destinations": [
+        "shared/storage/file_index.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "storage/kyron_files.sqlite3",
+      "source_sha256": "cbe1d77bea83a94898b41b67acf6b7ec4a4954cf67e3b838ed2cf12c732b2231",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "ui/widgets/search_bar.py",
+      "source_sha256": "965b18bd06b9d02a099557a2e384c0e1ceb09d586bfd8bfb1ac8b54239c3f31c",
+      "destinations": [
+        "desktop/ui/file_search.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "ui/widgets/search_results.py",
+      "source_sha256": "e514855dda07c83cd38073612704329a62e204f5fea6cf9c9dba91746b160aea",
+      "destinations": [
+        "desktop/ui/file_search.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "ui/widgets/status_panel.py",
+      "source_sha256": "5df138a4c57596133055df0deaf70ebb0437ec65f2b8c8aa74ee277a75b73156",
+      "destinations": [
+        "desktop/ui/file_search.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_scanner.py",
+      "source_sha256": "58c006725432c5dfaaa83feef6931b5ca7601eadbd6ec1fd2358bdfdfb3b5eaa",
+      "destinations": [
+        "tests/eren/files/test_scanner_and_folders.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_indexer.py",
+      "source_sha256": "b1b1bd0475c5c18a254ba61ef9e0e089abeabd12466e3ef17221cd5c3ce8340a",
+      "destinations": [
+        "tests/eren/files/test_service.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_index_manager.py",
+      "source_sha256": "05732705841b1d9f64d9ead72a42a49dc6de9218de5fca422be9fa2a78ded0b7",
+      "destinations": [
+        "tests/eren/files/test_service.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_search.py",
+      "source_sha256": "6868476d0301c773159030a3a8813a5e572c8e91b03e531eff6e5dae8f87f93b",
+      "destinations": [
+        "tests/eren/files/test_service.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_search_service.py",
+      "source_sha256": "30e975aa5b96c97c7ee7f1c7906d858e5010f73e2469211193e45ad1db514da8",
+      "destinations": [
+        "tests/eren/files/test_service.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_local_provider.py",
+      "source_sha256": "afdc7f1f8633692434a463e8a145cf2f6623b9ff48a4fb738f71939ed2047e9f",
+      "destinations": [
+        "tests/eren/files/test_service.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_base_provider.py",
+      "source_sha256": "5fcb048a1ef82dbcc92876e8d159c4c4977e327b62285312ce1f4455131702f1",
+      "destinations": [
+        "tests/eren/files/test_service.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_sqlite_database.py",
+      "source_sha256": "50cd5c6a2b24e956e4a3d080ea30ee77d3468c3275d9f05f7f8559f60ca5e627",
+      "destinations": [
+        "tests/shared/storage/test_file_index.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_search_bar.py",
+      "source_sha256": "1c7a592712621729ad9d7881786c760dc521ac1af4cda616e3b90b1f3edcbeb1",
+      "destinations": [
+        "tests/desktop/ui/test_file_search.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_search_results.py",
+      "source_sha256": "b326b72bb2bda327fc8881eb7489da13c6b3f0a54e620393df5248dc44b0888a",
+      "destinations": [
+        "tests/desktop/ui/test_file_search.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/file_engine.py",
+      "source_sha256": "80547461b27033317073fddc80a1db2ec43a0d72ce70fe39fd2f31649095bfbe",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M5-FILE-DISCOVERY.md",
+      "repository": "ErenAI",
+      "source_kind": "commit",
+      "commit": "3509a41dfe7874fb3d045192ed797df45c000f57",
+      "source_path": "Engines/system_engine.py",
+      "source_sha256": "12bfdf099ce7027065894b2e2baad5c7b8590567bf4faf4017696f48b74bfc3e",
+      "destinations": [],
+      "action": "exclude"
     }
   ]
 }

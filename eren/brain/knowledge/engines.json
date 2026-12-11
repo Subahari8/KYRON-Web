@@ -1,0 +1,67 @@
+{
+    "WEB": [
+        "google",
+        "youtube",
+        "chatgpt",
+        "gmail",
+        "facebook",
+        "instagram",
+        "website",
+        "browser"
+    ],
+    "SYSTEM": [
+        "windows",
+        "settings",
+        "task manager",
+        "control panel",
+        "file explorer",
+        "explorer",
+        "desktop",
+        "recycle bin",
+        "calculator",
+        "notepad",
+        "paint"
+    ],
+    "BLENDER": [
+        "blender",
+        "cube",
+        "sphere",
+        "plane",
+        "cone",
+        "camera",
+        "light",
+        "material",
+        "mesh",
+        "scene"
+    ],
+    "OBS": [
+        "obs",
+        "record",
+        "recording",
+        "stream",
+        "clip",
+        "camera"
+    ],
+    "FILE": [
+        "file",
+        "files",
+        "folder",
+        "folders",
+        "copy",
+        "move",
+        "rename",
+        "delete",
+        "backup",
+        "update"
+    ],
+    "DEVELOPMENT": [
+        "godot",
+        "python",
+        "code",
+        "script",
+        "project",
+        "game",
+        "compile",
+        "build"
+    ]
+}

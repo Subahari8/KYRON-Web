@@ -1,0 +1,19 @@
+{
+    "ignore_words": [
+        "please",
+        "can",
+        "could",
+        "would",
+        "you",
+        "me",
+        "my",
+        "for",
+        "the",
+        "a",
+        "an",
+        "to",
+        "kindly",
+        "hey",
+        "eren"
+    ]
+}

@@ -1,0 +1,437 @@
+"""The EREN facade: KYRON Desktop's single entry point to EREN (ADR-011 D5, D15).
+
+``submit`` validates the request, queues it and returns its identifier
+immediately. One standard-library worker thread handles requests one at a
+time, in arrival order, with the injected handler, and reports status and
+results to the registered observers on that worker thread. Observer errors
+are logged and isolated. ``stop`` is the one cleanup EREN gives RT-001's
+ShutdownManager: it stops accepting requests, lets the current request
+finish within a bound, and never raises.
+
+Logs name the request identifier, kind and outcome only, never the text (D16).
+
+M4: the facade classifies requests (ADR-011 D10). An understood command on a
+host application (Blender, Godot, OBS) becomes a mission with a one-action
+plan, handed to the Mission Manager; the answer says a mission was created.
+Every other request stays a direct request, as in M3. The facade also exposes
+the mission view and pause/resume/cancel, and its ``stop`` applies D15 rule 8:
+stop accepting requests, let the current one finish, then the D10 mission
+shutdown rule, each within its bound.
+
+M5: read-only file discovery. Folder changes and re-indexing are handed to
+the indexing thread; a search is queued on the request worker and its result
+is delivered to file observers. ``stop`` ends the indexing thread last, within
+its bound. Search text is never logged.
+"""
+
+from __future__ import annotations
+
+import itertools
+import logging
+import queue
+import threading
+from pathlib import Path
+from typing import Protocol
+
+from eren.brain.brain import Brain, BrainResult
+from eren.brain.knowledge import KnowledgeBase
+from eren.conversation.handler import Outcome, OutcomeKind, RequestHandler
+from eren.core.contracts import (
+    ErenObserver,
+    ErenRequest,
+    ErenResult,
+    ErenUnavailableError,
+    FacadeState,
+    FacadeStatus,
+    MAX_REQUEST_LENGTH as MAX_SEARCH_LENGTH,
+    InvalidRequestError,
+    MissionObserver,
+    MissionsView,
+    ResultStatus,
+)
+from eren.execution.history import MissionStore
+from eren.execution.mission_manager import MissionManager, MissionUnavailableError
+from eren.execution.registry import ExecutorRegistry
+from eren.files.folders import FolderStore, default_files_root
+from eren.files.service import FileDiscovery, FileObserver
+from eren.planning.plan import is_mission_request, plan_from_thought
+from shared.contracts.files import IndexState, IndexStatus, SearchResult
+from shared.storage.file_index import FileIndex, FileIndexError
+
+_LOGGER = logging.getLogger(__name__)
+
+DEFAULT_STOP_TIMEOUT = 2.0
+ERROR_MESSAGE = "EREN could not handle that request. The problem has been logged."
+MISSION_CREATED = "Mission created: {title}. Follow it in the Missions panel on Home."
+MISSIONS_UNAVAILABLE = "Missions are not available right now, so no mission was created."
+SEARCH_FAILED = "The search could not be completed. The problem has been logged."
+WORKER_NAME = "eren-request-worker"
+
+_STATUS_BY_KIND = {
+    OutcomeKind.UNDERSTOOD: ResultStatus.COMPLETED,
+    OutcomeKind.INCOMPLETE: ResultStatus.UNSUPPORTED,
+    OutcomeKind.AMBIGUOUS: ResultStatus.UNSUPPORTED,
+    OutcomeKind.NOT_UNDERSTOOD: ResultStatus.UNSUPPORTED,
+}
+
+
+class _Handler(Protocol):
+    def handle(self, text: str) -> Outcome: ...
+
+
+class _Stop:
+    """Queue sentinel that ends the worker loop."""
+
+
+class _Search:
+    """A file search queued on the request worker (M5)."""
+
+    def __init__(self, search_id: int, query: str) -> None:
+        self.search_id = search_id
+        self.query = query
+
+
+class ErenFacade:
+    """Accept typed requests and answer them on one EREN worker thread."""
+
+    def __init__(
+        self,
+        handler: _Handler,
+        *,
+        stop_timeout: float = DEFAULT_STOP_TIMEOUT,
+        missions: MissionManager | None = None,
+        files: FileDiscovery | None = None,
+    ) -> None:
+        """Prepare the facade; no thread starts until ``start()``.
+
+        Args:
+            handler: Turns request text into an Outcome; injected.
+            stop_timeout: Seconds ``stop()`` waits for the request worker.
+            missions: The Mission Manager (M4); ``None`` keeps M3 behaviour,
+                where every request is a direct request.
+            files: Read-only file discovery (M5); ``None`` disables it.
+
+        Raises:
+            ValueError: If ``stop_timeout`` is not positive.
+        """
+        if stop_timeout <= 0:
+            raise ValueError("stop_timeout must be positive.")
+        self._handler = handler
+        self._missions = missions
+        self._files = files
+        self._search_ids = itertools.count(1)
+        self._stop_timeout = stop_timeout
+        self._queue: queue.Queue[tuple[int, ErenRequest] | _Search | _Stop] = queue.Queue()
+        self._ids = itertools.count(1)
+        self._lock = threading.Lock()
+        self._observers: list[ErenObserver] = []
+        self._state = FacadeState.NOT_STARTED
+        self._pending = 0
+        self._current: int | None = None
+        self._thread: threading.Thread | None = None
+
+    # -- desktop-facing calls: all return immediately ------------------------
+
+    def add_observer(self, observer: ErenObserver) -> None:
+        """Register ``observer`` for status and result updates."""
+        with self._lock:
+            if observer not in self._observers:
+                self._observers.append(observer)
+
+    def remove_observer(self, observer: ErenObserver) -> None:
+        """Unregister ``observer``; unknown observers are ignored."""
+        with self._lock:
+            if observer in self._observers:
+                self._observers.remove(observer)
+
+    def status(self) -> FacadeStatus:
+        """Return the current status snapshot."""
+        with self._lock:
+            return FacadeStatus(self._state, self._pending, self._current)
+
+    def submit(self, request: ErenRequest) -> int:
+        """Queue ``request`` and return its identifier without waiting.
+
+        Raises:
+            InvalidRequestError: If ``request`` is not an ``ErenRequest``.
+            ErenUnavailableError: If the facade is not running.
+        """
+        if not isinstance(request, ErenRequest):
+            raise InvalidRequestError("submit() expects an ErenRequest.")
+        with self._lock:
+            if self._state not in (FacadeState.IDLE, FacadeState.PROCESSING):
+                raise ErenUnavailableError(f"EREN is {self._state.value.replace('_', ' ')}.")
+            request_id = next(self._ids)
+            self._pending += 1
+            self._queue.put((request_id, request))
+        _LOGGER.info("EREN request %d accepted (%s).", request_id, request.source.value)
+        return request_id
+
+    # -- missions (M4): all return immediately ---------------------------------
+
+    def add_mission_observer(self, observer: MissionObserver) -> None:
+        """Register ``observer`` for mission snapshots (called on the mission worker)."""
+        if self._missions is not None:
+            self._missions.add_observer(observer)
+
+    def missions(self) -> MissionsView:
+        """Return the current mission view (empty without a Mission Manager)."""
+        return self._missions.view() if self._missions is not None else MissionsView()
+
+    def pause_mission(self, mission_id: str) -> bool:
+        """Request a pause of the active mission between actions."""
+        return self._missions is not None and self._missions.pause(mission_id)
+
+    def resume_mission(self, mission_id: str) -> bool:
+        """Resume a paused mission."""
+        return self._missions is not None and self._missions.resume(mission_id)
+
+    def cancel_mission(self, mission_id: str) -> bool:
+        """Cancel a queued mission, or the active one between actions."""
+        return self._missions is not None and self._missions.cancel(mission_id)
+
+    # -- file discovery (M5): all return immediately ---------------------------
+
+    def add_file_observer(self, observer: FileObserver) -> None:
+        """Register ``observer`` for index status and search results (called on EREN threads)."""
+        if self._files is not None:
+            self._files.add_observer(observer)
+
+    def file_status(self) -> IndexStatus:
+        """Return the index status (``NOT_STARTED`` without file discovery)."""
+        return self._files.status() if self._files is not None else IndexStatus(IndexState.NOT_STARTED)
+
+    def add_index_folder(self, folder: str) -> bool:
+        """Ask EREN to add ``folder`` to the folders to index."""
+        return self._files is not None and self._files.add_folder(folder)
+
+    def remove_index_folder(self, folder: str) -> bool:
+        """Ask EREN to remove ``folder`` and its entries from the index."""
+        return self._files is not None and self._files.remove_folder(folder)
+
+    def reindex_files(self) -> bool:
+        """Ask EREN to rebuild the index from the chosen folders."""
+        return self._files is not None and self._files.reindex()
+
+    def search_files(self, query: str) -> int:
+        """Queue a search of indexed names; the result arrives on file observers.
+
+        Raises:
+            InvalidRequestError: If ``query`` is blank or too long.
+            ErenUnavailableError: If EREN or file discovery is not running.
+        """
+        if not isinstance(query, str) or not query.strip():
+            raise InvalidRequestError("Search text is empty.")
+        if len(query.strip()) > MAX_SEARCH_LENGTH:
+            raise InvalidRequestError("Search text is too long.")
+        with self._lock:
+            if self._files is None or self._state not in (FacadeState.IDLE, FacadeState.PROCESSING):
+                raise ErenUnavailableError("File search is not available.")
+            search_id = next(self._search_ids)
+            self._queue.put(_Search(search_id, query.strip()))
+        _LOGGER.info("File search %d accepted.", search_id)
+        return search_id
+
+    # -- lifecycle ------------------------------------------------------------
+
+    def start(self) -> None:
+        """Start the Mission Manager (recording missions left by a crash), then the request worker.
+
+        Raises:
+            RuntimeError: If the facade was already started or stopped.
+        """
+        with self._lock:
+            if self._state is not FacadeState.NOT_STARTED:
+                raise RuntimeError(f"EREN facade cannot start from state {self._state.value}.")
+        if self._missions is not None:
+            self._missions.start()  # before EREN accepts requests (D10 recovery)
+        if self._files is not None:
+            self._files.start()
+        with self._lock:
+            self._thread = threading.Thread(target=self._run, name=WORKER_NAME, daemon=True)
+            self._state = FacadeState.IDLE
+        self._thread.start()
+        _LOGGER.info("EREN facade started.")
+        self._notify_status()
+
+    def stop(self) -> None:
+        """Stop accepting requests and end the worker within the bound; never raises."""
+        with self._lock:
+            if self._state is FacadeState.STOPPED:
+                return
+            was_started = self._thread is not None
+            self._state = FacadeState.STOPPED
+        try:
+            if was_started and self._thread is not None:
+                self._queue.put(_Stop())
+                self._thread.join(self._stop_timeout)
+                if self._thread.is_alive():
+                    _LOGGER.warning(
+                        "EREN worker did not stop within %.1f s; left as a daemon thread.",
+                        self._stop_timeout,
+                    )
+        except Exception:  # noqa: BLE001 - shutdown records failures, never raises (SM-6)
+            _LOGGER.exception("EREN facade stop failed.")
+        if self._missions is not None:
+            self._missions.stop()  # D15 rule 8 (c): the D10 mission shutdown rule; never raises
+        if self._files is not None:
+            self._files.stop()  # D15 rule 8 (d): the indexing thread, within its bound; never raises
+        _LOGGER.info("EREN facade stopped.")
+        self._notify_status()
+
+    # -- worker ---------------------------------------------------------------
+
+    def _run(self) -> None:
+        while True:
+            item = self._queue.get()
+            if isinstance(item, _Stop):
+                return
+            if isinstance(item, _Search):
+                self._run_search(item)
+                continue
+            request_id, request = item
+            with self._lock:
+                self._pending -= 1
+                if self._state is FacadeState.STOPPED:
+                    _LOGGER.info("EREN request %d dropped at shutdown.", request_id)
+                    continue
+                self._current = request_id
+                self._state = FacadeState.PROCESSING
+            self._notify_status()
+            result = self._answer(request_id, request)
+            with self._lock:
+                self._current = None
+                if self._state is not FacadeState.STOPPED:
+                    self._state = FacadeState.PROCESSING if self._pending else FacadeState.IDLE
+            self._notify_result(result)
+            self._notify_status()
+
+    def _answer(self, request_id: int, request: ErenRequest) -> ErenResult:
+        try:
+            outcome = self._handler.handle(request.text)
+        except Exception as error:  # noqa: BLE001 - every failure becomes an error result
+            _LOGGER.error(
+                "EREN request %d failed: %s.",
+                request_id,
+                type(error).__name__,
+                exc_info=error,
+            )
+            return ErenResult(
+                request_id=request_id,
+                status=ResultStatus.ERROR,
+                kind="error",
+                message=ERROR_MESSAGE,
+                reason=type(error).__name__,
+                error=type(error).__name__,
+            )
+        if (
+            self._missions is not None
+            and outcome.kind is OutcomeKind.UNDERSTOOD
+            and is_mission_request(outcome.thought)
+        ):
+            return self._create_mission(request_id, outcome)
+        status = _STATUS_BY_KIND[outcome.kind]
+        _LOGGER.info("EREN request %d %s (%s).", request_id, status.value, outcome.kind.value)
+        return ErenResult(
+            request_id=request_id,
+            status=status,
+            kind=outcome.kind.value,
+            message=outcome.message,
+            reason=outcome.reason,
+            thought=outcome.thought,
+        )
+
+    def _run_search(self, job: _Search) -> None:
+        """Search on the request worker and deliver the result; never logs the text."""
+        files = self._files
+        with self._lock:
+            stopped = self._state is FacadeState.STOPPED
+        if files is None or stopped:
+            return
+        try:
+            result = files.search(job.search_id, job.query)
+            _LOGGER.info("File search %d: %d match(es).", job.search_id, result.total)
+        except FileIndexError as error:
+            _LOGGER.error("File search %d failed: %s.", job.search_id, type(error).__name__, exc_info=error)
+            result = SearchResult(search_id=job.search_id, records=(), total=0, error=SEARCH_FAILED)
+        files.notify_search(result)
+
+    def _create_mission(self, request_id: int, outcome: Outcome) -> ErenResult:
+        """Hand an understood host-application command to the Mission Manager (D10)."""
+        plan = plan_from_thought(outcome.thought)
+        try:
+            if self._missions is None:
+                raise MissionUnavailableError("No Mission Manager is composed.")
+            mission_id = self._missions.submit(plan)
+        except MissionUnavailableError:
+            _LOGGER.warning("EREN request %d: Mission Manager unavailable.", request_id)
+            return ErenResult(
+                request_id=request_id,
+                status=ResultStatus.ERROR,
+                kind="error",
+                message=MISSIONS_UNAVAILABLE,
+                reason="MissionUnavailableError",
+                thought=outcome.thought,
+                error="MissionUnavailableError",
+            )
+        _LOGGER.info("EREN request %d created mission %s.", request_id, mission_id)
+        return ErenResult(
+            request_id=request_id,
+            status=ResultStatus.COMPLETED,
+            kind="mission_created",
+            message=MISSION_CREATED.format(title=plan.goal),
+            reason=outcome.reason,
+            thought=outcome.thought,
+            mission_id=mission_id,
+        )
+
+    def _observers_snapshot(self) -> tuple[ErenObserver, ...]:
+        with self._lock:
+            return tuple(self._observers)
+
+    def _notify_status(self) -> None:
+        status = self.status()
+        for observer in self._observers_snapshot():
+            try:
+                observer.on_status(status)
+            except Exception:  # noqa: BLE001 - listener errors are isolated (D15 rule 3)
+                _LOGGER.exception("EREN observer failed in on_status.")
+
+    def _notify_result(self, result: ErenResult) -> None:
+        for observer in self._observers_snapshot():
+            try:
+                observer.on_result(result)
+            except Exception:  # noqa: BLE001 - listener errors are isolated (D15 rule 3)
+                _LOGGER.exception("EREN observer failed in on_result.")
+
+
+class _LazyBrain:
+    """Load the knowledge tables on first use, on the worker thread, not at startup."""
+
+    def __init__(self) -> None:
+        self._brain: Brain | None = None
+
+    def think(self, sentence: str) -> BrainResult:
+        if self._brain is None:
+            self._brain = Brain(KnowledgeBase())
+        return self._brain.think(sentence)
+
+
+def create_default_facade(
+    *,
+    stop_timeout: float = DEFAULT_STOP_TIMEOUT,
+    mission_store: MissionStore | None = None,
+    files_root: Path | None = None,
+) -> ErenFacade:
+    """Compose the facade: Brain -> RequestHandler -> ErenFacade + Mission Manager + file discovery.
+
+    The executor registry is empty in M4 (Owner decision D-4): every mission
+    fails with "no executor available yet". The mission file, the folder list
+    and the file index default to the per-user data folder
+    (``%LOCALAPPDATA%\\KYRON``). Construction performs no I/O and starts no
+    thread.
+    """
+    missions = MissionManager(ExecutorRegistry(), mission_store or MissionStore())
+    root = files_root if files_root is not None else default_files_root()
+    files = FileDiscovery(FileIndex(root / "index.sqlite3"), FolderStore(root / "folders.json"))
+    return ErenFacade(RequestHandler(_LazyBrain()), stop_timeout=stop_timeout, missions=missions, files=files)

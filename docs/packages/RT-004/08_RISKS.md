@@ -1,0 +1,94 @@
+# RT-004 (Proposed) - Risks and Dependencies
+
+**Status:** DRAFT - FOR ARCHITECTURE AUTHORITY SPECIFICATION REVIEW. Not approved. No implementation authorized.
+**Version:** 1.0.3 (ODR-alignment draft)
+**Date:** 2026-12-10 (revision of the 2026-12-10 1.0.2 draft)
+
+---
+
+## 1. Risks
+
+| ID | Risk | Assessment | Mitigation |
+|---|---|---|---|
+| `R-1` | **Reference source divergence.** The original repository's working tree has a different `startup_manager.py` and `main.py` from the approved baseline. | High if the wrong source is used. | Use only the `7485b60` blobs with the SHA-256 values in `03_FILE_STRUCTURE.md`. Stop on a hash mismatch. |
+| `R-2` | **Full-shell closure.** The baseline `ui/windows/main_window.py` directly imports 16 project modules (workspace names, navigation, workspace manager/service, six UI widgets/containers, and six workspace classes), plus PyQt6; those modules in turn pull the wider shell. The transitive closure is not quantified in this package. | High if copied. | Use the minimal `MainWindow` placeholder. The full shell remains for a later V1 desktop-shell package. |
+| `R-3` | **Design-system dependency.** The baseline `ThemeManager` imports `core.constants.design_tokens` and the full stylesheet system. | Medium. | Implement only the validation/alias adapter and the single baseline `surface.background` design-token value `#000109`. Record the design-system exclusion in provenance. The value and its wording are Architecture Authority review item AA-1. |
+| `R-4` | **Shipped settings differ from defaults.** The shipped file uses `Cyberpunk Neon`, version `0.0.2`, and omits `organization_name` and `logging`; the defaults use `KYRON Dark`, `0.0.0`, and include them. | Low. Existing `ConfigManager` merges defaults; the theme alias is documented. | Do not edit either file. The theme adapter normalizes the alias; metadata uses the merged values. |
+| `R-5` | **Splash setting is true but unimplemented.** `7485b60` has no splash implementation; `git grep -i splash` finds the token only in `config/settings/settings.json` and `core/managers/config_manager.py`. | Low; already decided by the Owner. | Do not implement or remove it. Document it as validated-but-inert. Do not change `settings.json`. Deferral removes no source behaviour, so no Functionality Register entry is triggered unless the Owner later moves splash to V2; in that case rule 12 requires an entry and a `docs/governance/**` carve-out. |
+| `R-6` | **Coding Standard finalization is ambiguous for a second V1 package (OD-2).** A-4 R6 §4.2 says coding standards are "not finalized - must be finalized before Phase 2"; §4.5 requires a "finalized standard from Phase 2 onward". Coding Standard v0.3.5 is approved by record at SHA-256 `22491999...`, but its §12.1 finalization policy is proposed and not applied, the approval record says it does not close CS items or apply §12.1, and the standard itself says the definition of "finalized" is not fixed. | Potentially blocking at G2. | Record for Owner decision before G2; specification preparation and review may proceed. The Owner must choose: **Option A** - declare that the recorded v0.3.5 approval at the recorded SHA-256 constitutes "finalized" for A-4 R6 §4.2/§4.5 and the V1 Freeze 1.4.0 requirement; or **Option B** - state which CS items / §12.1 steps remain and complete or expressly defer them before G2. Do not decide this for the Owner. |
+| `R-7` | **Package identity and gate sequencing.** `RT-004` is a working label, not an assigned ID. The package spans the deferred RT startup scope and a minimal UI surface; area-2 Desktop Foundation packages take the `UIK-<NNN>` prefix (AA-09, Owner-approved). This specification was prepared before any G1 was recorded, although A-4 R6 §4.5 places specification preparation after G1. | Medium; governance conflict (`OD-1`, `OD-3`). | `RT-004` is a proposal only. The Owner assigns the ID at G1 after AA review (`RT-004`, a `UIK-<NNN>` ID, or a split). The ID must be listed in the in-effect Package Index before G1 (A-4 R6 §4.5), which requires a Package Index revision approved under the Constitution. Keep one package per cycle. Do not implement before G2. |
+| `R-8` | **A-4 R6 and ADR-011 file banners.** Both files still carry "PROPOSED - NOT IN EFFECT" banners, although the recorded approvals make them effective. | Low; documentation inconsistency. | Cite the recorded approvals (ED-013; Owner decision A-3; Decision Log 1.7.0) and the Coding Standard §13.1 status table. Do not treat the banners as a reason to bypass review. Record the inconsistency; do not create a new approval request. |
+| `R-9` | **Provenance count changes and the DV-1 literal.** Adding entries changes the checker's expected count. | Medium if the literal is stale. | Add the planned 10 entries; update **line 175 only** of `tests/tools/test_provenance_check.py` from `29` to `39` in the same change, citing DV-1 §4 item 4. Do not change line 71 (`== 0`), which is a temporary-fixture assertion. Stop if the count cannot be reconciled. |
+| `R-10` | **Codex final audit and V1 Freeze sign-off.** Codex's V1-wide sign-off remains pending, and the final audit is mandatory after reconstruction. | Process risk, not a Module 1 code risk. | Do not claim Codex approval. The audit remains after the whole reconstruction. The package can be prepared for G1 without it; merge and release remain gated. |
+| `R-11` | **Untracked Master Context and governance drafts.** `docs/KYRON_V1_MASTER_CONTEXT.md` and `docs/governance/drafts/` are untracked. | Low. | Do not modify, absorb, or cite them as authority. Leave them untouched. |
+| `R-12` | **No CI, Windows/offscreen environment, and an external provenance worktree.** Tests rely on the local venv and offscreen Qt; no CI configuration exists. The provenance checker resolves `7485b60` blobs through `sources.json` `git_worktree` = `C:/Users/Admin/Documents/Desktop  KYRON/KYRON-main-integration-20261204` (note the double space), an external read-only worktree. | Medium for reproducibility. | Record the exact commands, versions, and outputs in G2 evidence. Use `tmp_path` for logs and settings. Do not write to `%LOCALAPPDATA%` in tests. If the worktree is absent at G2, use the checker's `--sources` fallback and record that the hashes were verified against the approved source. |
+| `R-13` | **`window.maximize` is configured but not applied.** | Low. | Document the deferral. The desktop-shell package may apply it. Do not add it silently. |
+| `R-14` | **Minimal UI is not the final design.** The placeholder window does not implement the design system. | Expected; accepted by the Owner's minimal-UI decision. | State it in the package and in the review evidence. Do not present it as the final shell. |
+| `R-15` | **`ApplicationContext` fault adapter is unused by this package.** | Low. | Leave it unchanged. It remains for future members. No new wiring is added. |
+| `R-16` | **Second entry point or startup path drift.** A future package could add another entry or bypass `StartupManager`. | Medium over time. | Keep `main.py` and `StartupManager` as the only production path. The boundary tests and review checklist guard against a second path. |
+| `R-17` | **Test-count expectation can drift.** The plan defines 36 test IDs; `M1-T-BND-004` is a command, and some IDs may be parameterized. | Low. | `M1-T-BND-001` is an existing test (no new function), so 34 new pytest functions are planned. State at least 240 pytest tests as the expected floor, and record the exact count at G2. Do not claim a count that was not run. |
+| `R-18` | **Reused test needs two non-import edits.** The approved RT-001 edit inventory marks two `E-2 required` literals in `7485b60:tests/test_startup_manager.py`: line 162, the `caplog` logger `core.startup` (row 98), and line 250, the `__module__` assertion (row 100, `M1-T-009`). | Low, but it contradicts "import-path edits only" if hidden; versions 1.0.1–1.0.2 omitted row 98. | Declare both edits in the reuse inventory and the provenance record. If the AA defines `reuse` as byte-identical apart from imports, reclassify the manifest entry for source `7485b60:tests/test_startup_manager.py` (destination `tests/desktop/system/test_startup_manager.py`) as `rewrite`; the total stays 39. |
+| `R-19` | **Gate-model wording conflict outside the repository.** The supplied Handoff and Detailed Blueprint (not in the repository) call G1 the implementation authorization and G2 a post-implementation review; A-4 R6 §4.5 (in effect, ED-013) makes G1 the specification authorization and G2 the implementation authorization. | Medium; a "G1" grant could be misread as permission to implement. | Apply A-4 R6 §4.5. Implementation needs the recorded G1, AA specification review, Owner specification approval (version + SHA-256), AA gate verification, and a G2 naming the package ID and approved version. Owner decision `OD-4`. |
+
+## 2. Dependencies
+
+| Dependency | Required state | Evidence |
+|---|---|---|
+| RT-001 foundation | Implemented and tested at the foundation commit `839095ae6968edb98b9924abf56b2712593d6e5c`; verified on the current G1 baseline `5b1221bab81bc7dac1c6b821626825add25a3ebc` | 206 tests pass |
+| `ApplicationContext` and runtime collaborators | Unmodified and behaving as approved | Existing tests |
+| `ConfigManager` | Unmodified; load/validate/merge | Existing tests |
+| `LogManager` | Unmodified; two-stage setup | Existing tests |
+| `Runtime`, `RuntimeBootstrap`, `LifecycleManager`, `HealthService` | Unmodified | Existing tests |
+| PyQt6 | Installed, 6.12.1 | `pip show` / venv |
+| Python | 3.12.10 | venv |
+| pytest | 8.4.2 | venv |
+| Architecture validator | 0 findings on the baseline | Tool run |
+| Provenance checker | 0 findings; 29 entries | Tool run |
+| Snapshot sources | 1,397 files verified | `--verify-snapshots` |
+
+No dependency on EREN, integrations, workspaces, missions, the full design system, a database, a network service, or an external application.
+
+## 3. Unresolved conflicts and Owner decisions
+
+Only genuine open items are listed. The Owner's 2026-12-09 scope decisions (minimal UI, EREN excluded, splash deferred) are not re-opened. The "one package" decision is not re-opened either, but it is not yet recorded and conflicts with in-effect governance records; that is `OD-3`.
+
+| ID | Item | Why it is unresolved | Needed from |
+|---|---|---|---|
+| `OD-1` | **G1 preparation authorization, package ID, and specification approval.** | `RT-004` is a proposal. The four-step sequence in A-4 R6 §4.5 has not been recorded. The 2026-12-09 Module 1 direction may be the G1 preparation authorization if the Owner so decides; the Owner confirmed on 2026-12-10 that it is the same direction as the one captured in the draft Owner Decision Record (ODR §1C). G1 readiness requires the ID to be listed in the in-effect Package Index (depends on `OD-3`). The specification was prepared before a recorded G1. | Project Owner: record G1 (including whether it covers the preparation already done), name the ID, and later approve the specification with version + SHA-256 |
+| `OD-2` | **Coding Standard finalization for the second V1 package.** | A-4 R6 §4.2/§4.5 require a finalized standard from Phase 2 onward; v0.3.5 is approved by SHA-256, but the approval record says it does not apply §12.1 or close CS items, and "finalized" is undefined. | Project Owner, before G2: Option A (record that v0.3.5 as approved is "finalized") or Option B (complete/defer the remaining CS/§12.1 items) |
+| `OD-3` | **Package structure and ID versus in-effect governance.** | Package Index R2 §3 (in effect), RT-001 G1 record D-2, and Decision Log 1.7.0 ED-017 place the startup package after a separate `desktop/ui` package; the 2026-12-09 direction (confirmed 2026-12-10 as the same direction) combines them and is captured in the draft Owner Decision Record — Module 1 Package Boundary (pending AA review and OD-D), with draft reconciliations for OD-E (Package Index R3, a proposed Decision Log entry, Blueprint R2.4). *(Corrected in 1.0.3: it is not recorded in the Master Context.)* AA-09 (Owner-approved) gives area-2 Desktop Foundation packages the `UIK-<NNN>` prefix. | Architecture Authority review, then Project Owner: record the package-structure decision; choose `RT-004`, a `UIK-<NNN>` ID, or a split; approve the matching Package Index revision. This specification decides none of these |
+| `OD-4` | **Gate-model wording.** | The supplied Handoff and Detailed Blueprint describe G1 as implementation authorization and G2 as post-implementation review, contrary to A-4 R6 §4.5 (`R-19`). | Project Owner: correct the planning documents, or amend A-4 R6 under the Constitution (AA review + Owner approval). Until then A-4 R6 §4.5 governs |
+| `AA-1` | **Minimal theme background value.** | Module 1 uses the baseline `surface.background` design-token value `#000109` as a temporary single adapter value. The full design system is out of scope. The wording is "baseline design-token value", not "approved design system". | Architecture Authority review; if treated as a design decision, Project Owner |
+| `AA-2` | **Provenance action classification and count.** | The plan proposes 5 reuse and 5 rewrite entries (39 total). The reuse inventory includes import-line edits and two declared E-2 literal edits (inventory rows 98 and 100; `M1-T-009`). The AA may classify the UI files or the edited test differently. | Architecture Authority review; record the import/edit inventory in the provenance record |
+| `AA-3` | **`window.maximize` deferral.** | The setting is validated but unused. The baseline does not apply it; no approved requirement says Module 1 must. `M1-T-UI-010` proves a `maximize=True` config is not applied. | Architecture Authority review; no Owner decision unless the AA disagrees |
+| `AA-5` | **Residual `AC-2` ordering evidence.** | `M1-T-001` journals six steps but not `RuntimeBootstrap` construction or `Runtime.start()`; `RUNNING` at metadata and `M1-T-008` cover them except for the position of bootstrap construction relative to `log.apply_settings`. The reused code is ported unchanged apart from imports. | Architecture Authority review: accept the residual (source review of the reused file) or request an added journal assertion in `M1-T-015`; no test is added without that decision |
+| `AA-6` | **Boundary-test file location and `M1-T-BND-003` criteria.** | 1.0.2 places `M1-T-UI-013`, `M1-T-BND-002`, `M1-T-BND-003`, and `M1-T-BND-005` in `tests/desktop/test_boot_foundation_boundaries.py` and defines `C-1` to `C-7` (`06_TEST_PLAN.md` §8.1). | Architecture Authority review |
+| `AA-4` | **Splash guard automation.** | `M1-T-UI-013` is specified as an automated AST/source scan of `main.py`, `startup_manager.py`, and `desktop/ui/**`, plus `M1-T-BND-005` for the shipped settings. | Architecture Authority review |
+
+## 4. Items explicitly not open
+
+- Splash inclusion: deferred by the Owner; no splash implementation.
+- EREN initialization: excluded by the Owner; no facade or worker.
+- Workspaces, sidebar, chat, mission UI, notifications, tray: excluded by the Owner's minimal-UI decision.
+- Architecture changes: none proposed; A-4 R6, Freeze 1.4.0, ADR-011, and RT-001 remain controlling.
+- Scope expansion: none; new feature requests go to the V2 backlog or a separate approved package.
+- Commit, merge, push: not authorized.
+
+### 4.1 Package-structure conflict with in-effect governance (not a silent resolution)
+
+`docs/governance/PACKAGE_INDEX_R2.md` is **in effect** since 2026-12-06 (`docs/governance/records/OWNER_APPROVAL_RECORD_RT-001_GOVERNANCE_RECORDS_2026-12-06.md` §3 item 2; SHA-256 `d849c54d...` matches; the file's "DRAFT - NOT EFFECTIVE" banner is retained by design and the record governs). Versions 1.0.0 and 1.0.1 of this package called it a non-effective draft; that was incorrect.
+
+Package Index R2 §3, the RT-001 G1 decision record (D-2), and Decision Log 1.7.0 ED-017 (summarized in ED-018) all plan `desktop/ui` as a prerequisite package and the deferred startup package after it. The Owner's 2026-12-09 Module 1 direction combines boot/foundation and the minimal shell into one package; the Owner confirmed on 2026-12-10 that it is the same direction now captured in the draft Owner Decision Record — Module 1 Package Boundary (pending OD-D). *(Corrected in 1.0.3: versions 1.0.2 and earlier said it is recorded in the Master Context; it is not.)* AA-09 (Owner-approved) assigns the `UIK-<NNN>` prefix to area-2 Desktop Foundation packages. This specification follows the combined scope as the Owner's latest direction, but it is a conflict with approved records, not a divergence from a draft. It is recorded as `OD-3`. The index is not edited, no ID is chosen, and no split or merge is decided here; if the Owner prefers the two-package split, the scope is re-cut at G1 rather than during implementation.
+
+### 4.2 Functionality Register (A-4 R6 rule 12)
+
+`docs/governance/FUNCTIONALITY_REGISTER.md` is **in effect** (Phase 0 step 0.4 approval record §2 item 4; SHA-256 `7cdfb8d7...` matches; the file keeps its draft banner and the record governs). Versions 1.0.0 and 1.0.1 called it a non-effective draft; that was incorrect. The register's current entries (R-01 to R-17) contain no splash, theme, or main-window entry. Rule 12 requires an entry, with Owner approval, for every source behaviour not carried over into **V1**. This package does not remove a V1 capability:
+
+- the full shell, workspaces, sidebar, chat, mission UI, notifications, tray, and design system are later **V1** packages, not V1 removals;
+- splash has no implementation in `7485b60`; only the configuration key exists, and it remains validated and inert.
+
+No rule-12 entry is therefore triggered by this package. If any excluded behaviour is later moved to **V2**, the package or decision record that does so must update the Functionality Register with Owner approval; `docs/governance/**` is protected by `03_FILE_STRUCTURE.md` §4, so that update needs an explicit carve-out. The provenance record must state this analysis rather than silently omitting the register.
+
+## 5. G2 readiness impact
+
+`OD-1` and `OD-3` (recorded G1, package ID listed in the Package Index, package structure) must be resolved before G1 is complete and therefore before specification approval and G2. `OD-4` (gate-model wording) must be resolved, or A-4 R6 §4.5 confirmed, so that no authorization is misread. `R-6` / `OD-2` (coding standard finalization) can block G2 independently of the implementation and must be resolved by the Owner before G2 is requested. None of these is a reason to withhold the Architecture Authority's specification review. The other risks are mitigated by the specification, the tests, or the review checklist. `R-8` is a documentation-status note, not a gate. `R-18` is a documentation/classification item for AA-2, not a gate.

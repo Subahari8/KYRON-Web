@@ -1,0 +1,27 @@
+{
+    "METER": [
+        "meter",
+        "meters",
+        "m"
+    ],
+    "CENTIMETER": [
+        "centimeter",
+        "centimeters",
+        "cm"
+    ],
+    "MILLIMETER": [
+        "millimeter",
+        "millimeters",
+        "mm"
+    ],
+    "KILOMETER": [
+        "kilometer",
+        "kilometers",
+        "km"
+    ],
+    "PIXEL": [
+        "pixel",
+        "pixels",
+        "px"
+    ]
+}

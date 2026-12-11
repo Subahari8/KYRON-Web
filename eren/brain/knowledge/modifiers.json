@@ -1,0 +1,39 @@
+{
+    "LATEST": [
+        "latest",
+        "newest",
+        "recent"
+    ],
+    "FIRST": [
+        "first"
+    ],
+    "LAST": [
+        "last"
+    ],
+    "ALL": [
+        "all",
+        "everything"
+    ],
+    "BIGGEST": [
+        "biggest",
+        "largest"
+    ],
+    "SMALLEST": [
+        "smallest",
+        "tiny"
+    ],
+    "FINAL": [
+        "final",
+        "finished"
+    ],
+    "CURRENT": [
+        "current"
+    ],
+    "NEXT": [
+        "next"
+    ],
+    "PREVIOUS": [
+        "previous",
+        "before"
+    ]
+}

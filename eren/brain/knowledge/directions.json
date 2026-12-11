@@ -1,0 +1,24 @@
+{
+    "LEFT": [
+        "left"
+    ],
+    "RIGHT": [
+        "right"
+    ],
+    "UP": [
+        "up",
+        "above"
+    ],
+    "DOWN": [
+        "down",
+        "below"
+    ],
+    "FRONT": [
+        "front",
+        "forward"
+    ],
+    "BACK": [
+        "back",
+        "behind"
+    ]
+}

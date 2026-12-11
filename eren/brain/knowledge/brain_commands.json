@@ -1,0 +1,56 @@
+{
+    "actions": {
+        "OPEN": [
+            "open",
+            "launch",
+            "start",
+            "run"
+        ],
+        "CLOSE": [
+            "close",
+            "exit",
+            "quit",
+            "stop"
+        ],
+        "UPDATE": [
+            "update",
+            "refresh",
+            "scan",
+            "index"
+        ],
+        "SEARCH": [
+            "search",
+            "find",
+            "look for"
+        ],
+        "CREATE": [
+            "create",
+            "make",
+            "build",
+            "generate"
+        ]
+    },
+    "targets": {
+        "FILES": [
+            "files",
+            "file",
+            "file index"
+        ],
+        "BLENDER": [
+            "blender"
+        ],
+        "GODOT": [
+            "godot"
+        ],
+        "OBS": [
+            "obs",
+            "obs studio"
+        ],
+        "YOUTUBE": [
+            "youtube"
+        ],
+        "GOOGLE": [
+            "google"
+        ]
+    }
+}

@@ -1,0 +1,37 @@
+{
+    "METAL": [
+        "metal",
+        "metallic",
+        "steel",
+        "iron"
+    ],
+    "WOOD": [
+        "wood",
+        "wooden"
+    ],
+    "GLASS": [
+        "glass"
+    ],
+    "PLASTIC": [
+        "plastic"
+    ],
+    "RUBBER": [
+        "rubber"
+    ],
+    "STONE": [
+        "stone",
+        "rock"
+    ],
+    "CONCRETE": [
+        "concrete"
+    ],
+    "MARBLE": [
+        "marble"
+    ],
+    "GOLD": [
+        "gold"
+    ],
+    "SILVER": [
+        "silver"
+    ]
+}

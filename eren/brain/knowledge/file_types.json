@@ -1,0 +1,30 @@
+{
+    "IMAGE": [
+        "image",
+        "photo",
+        "picture"
+    ],
+    "VIDEO": [
+        "video",
+        "movie",
+        "clip"
+    ],
+    "AUDIO": [
+        "audio",
+        "music",
+        "sound"
+    ],
+    "DOCUMENT": [
+        "document",
+        "pdf",
+        "word"
+    ],
+    "PYTHON": [
+        "python",
+        "py"
+    ],
+    "BLEND": [
+        "blend",
+        "blend file"
+    ]
+}
