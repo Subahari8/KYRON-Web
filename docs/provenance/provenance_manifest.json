@@ -1527,6 +1527,292 @@
       "source_sha256": "12bfdf099ce7027065894b2e2baad5c7b8590567bf4faf4017696f48b74bfc3e",
       "destinations": [],
       "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Executors/__init__.py",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Executors/camera_executor.py",
+      "source_sha256": "b2fc62ac6aae2584772513082595eb17df84b9f33dc0cdd783a90769d49a5a7e",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Executors/create_executor.py",
+      "source_sha256": "c044f40e0c3f2c0c5392f422705068200ba5e5402ebc3dc8a9e891abfc1caddf",
+      "destinations": [
+        "integrations/blender/addon/kyron_bridge/executors/create.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Executors/delete_executor.py",
+      "source_sha256": "af358a7ff0fe4abe9811f73a91a18d18df93c3c437ed8800336bcff38f86f6ac",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Executors/duplicate_executor.py",
+      "source_sha256": "b1724785bd38611cef297ebb1029afd0112924bcc4a790b94c385fe1bb51d74f",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Executors/hide_executor.py",
+      "source_sha256": "be54049c1893da0d5a2d455c0db2febe20bf0b483c711231c6043f251f5c2616",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Executors/light_executor.py",
+      "source_sha256": "8b96ea35468bc3415a19a909120a38cd79c6e7aebc9ac6130a70084023cea3ab",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Executors/material_executor.py",
+      "source_sha256": "d2724149586d4945d1b185643c50b8dc7688dfe133cf8b926895c5792c45f91c",
+      "destinations": [
+        "integrations/blender/addon/kyron_bridge/executors/create.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Executors/modifier_executor.py",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Executors/move_executor.py",
+      "source_sha256": "de56540a71311cbfff9400fec58495bee3dd352203ba182358faa6af45d813df",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Executors/rotate_executor.py",
+      "source_sha256": "c61cb9cea2660d8ebc4d62428cd2455bb73602d3d00651d8959e7d2e4b8346c1",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Executors/scale_executor.py",
+      "source_sha256": "e67e979ece54c9cfc79a326be2693ada16bf345739a5c014f9297f49ed05a58a",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Executors/select_executor.py",
+      "source_sha256": "be56bb2777b21ece714e849f876236a81bfd845c13e89ec3458626dd56576c8a",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Executors/unhide_executor.py",
+      "source_sha256": "20c50dc1221651ed77ec3e7dc7935277e1a68c5ff6e897cf63831db418fa6fe7",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Utils/__init__.py",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Utils/material_loader.py",
+      "source_sha256": "ae737142b2b021ed2b84ee961f569d415b95161104216d30e1342e12f094c6bb",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Utils/naming.py",
+      "source_sha256": "fec99cce452169ebfe0a2a19ed10bbffdd3e217ed00dd273e359c458968e7dc2",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Utils/object_finder.py",
+      "source_sha256": "5ae83f8c0c6eb79e498406c90bf69ca4b92e8b186274f5dbe0ac487c30c0479b",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/Utils/selection.py",
+      "source_sha256": "823574497cc62e92471ec65bd26eec13c13a3a83186bf7c5dd741785aafbef1a",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/__init__.py",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/blender_adapter.py",
+      "source_sha256": "35a70c5c02f76d5ce85faf2b3178bf3b1dc9e46b4bb7ac65450f90c68c25bd81",
+      "destinations": [
+        "eren/engines/blender.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/bridge_client.py",
+      "source_sha256": "195dab0867a86a3fe86631f35fefe94930c587623f5679eb84f9f57d5a771943",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/bridge_server.py",
+      "source_sha256": "6bab33681b679b956360dac35c3c7d8cdf68864ce2d631f6418f56b4371aa7a4",
+      "destinations": [
+        "integrations/blender/addon/kyron_bridge/bridge_server.py",
+        "integrations/blender/addon/kyron_bridge/__init__.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/command_executor.py",
+      "source_sha256": "667c3e8e55d067c956f7901b05f0730f985909ddd3d8878e7aa773360b9fdca2",
+      "destinations": [
+        "integrations/blender/addon/kyron_bridge/adapter.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/message_protocol.py",
+      "source_sha256": "73ff6cce5dd9acdd1442e151ec0ee789375ce68888486d622cf20a96b697157d",
+      "destinations": [
+        "shared/contracts/blender.py",
+        "integrations/blender/addon/kyron_bridge/contract.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/queue_client.py",
+      "source_sha256": "42e00046598dcdc60135c657a46f7e17ad7c624efcfff8b861eb2efb7a28dea0",
+      "destinations": [
+        "integrations/blender/queue_client.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M6-BLENDER-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/BlenderBridge/transform_executor.py",
+      "source_sha256": "455673272182b400015cfd6a64309f9c8688b26103ec3b73425364b4e129594e",
+      "destinations": [],
+      "action": "exclude"
     }
   ]
 }

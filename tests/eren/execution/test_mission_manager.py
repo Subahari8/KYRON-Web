@@ -21,6 +21,7 @@ from eren.execution.mission_manager import (
     WORKER_NAME,
     MissionManager,
     MissionUnavailableError,
+    executor_error_message,
     no_executor_message,
 )
 from eren.execution.models import INTERRUPTED_NOTE, ActionStatus, MissionStatus
@@ -113,7 +114,10 @@ def test_executor_exception_fails_the_mission_and_the_worker_continues(
     second = manager.submit(plan("FINE"))
 
     assert wait_for(lambda: _status_of(manager, second) is MissionStatus.COMPLETED)
-    assert _finished(manager, first).failure == "The CRASH executor failed (RuntimeError)."  # type: ignore[attr-defined]
+    crashed = _finished(manager, first)
+    # r9 R-8 / row B-9: an escaping exception is OUTCOME_UNKNOWN, never FAILED.
+    assert crashed.failure == executor_error_message("CRASH", RuntimeError()) + f" ({INTERRUPTED_NOTE})"  # type: ignore[attr-defined]
+    assert (crashed.actions[0].outcome, crashed.actions[0].partial) == ("outcome_unknown", "unknown")  # type: ignore[attr-defined]
 
 
 def test_one_active_mission_and_fifo_queue(tmp_path: Path, managers: list[MissionManager]) -> None:

@@ -27,7 +27,8 @@ STARTUP_PATH_FILES = (
 # desktop/workspaces was excluded in M1; M2 (Desktop UI Core) adds the workspace pages there.
 # eren was excluded in M1 and M2; M3 (EREN Core / Facade) adds eren/core, eren/brain, eren/conversation.
 # desktop/mission_manager was excluded until M3; M4 (Mission Manager) adds the Missions panel there.
-EXCLUDED_FOLDERS = ("integrations",)
+# integrations was excluded until M5; M6 (Blender, experimental bypass OD-8) adds integrations/blender only.
+EXCLUDED_FOLDERS = ("integrations/obs", "integrations/godot", "integrations/video_editing")
 NEW_MODULES = (
     "desktop.ui.theme_manager",
     "desktop.ui.main_window",
@@ -255,10 +256,14 @@ def test_new_modules_import_cleanly_in_a_fresh_interpreter(order: tuple[str, ...
         "    importlib.import_module(name)\n"
         # M3: the facade brings in eren.core, eren.brain and eren.conversation only.
         # M4: the facade also brings in eren.execution and eren.planning (missions); M5: eren.files.
-        "allowed = ('eren', 'eren.core', 'eren.brain', 'eren.conversation', 'eren.execution', 'eren.planning', 'eren.files')\n"
+        # M6: eren.engines (the Blender executor) and, through it, only the Blender Queue Client.
+        "allowed = ('eren', 'eren.core', 'eren.brain', 'eren.conversation', 'eren.execution', 'eren.planning', 'eren.files',"
+        " 'eren.engines')\n"
         "eren = [m for m in sys.modules if m == 'eren' or m.startswith('eren.')]\n"
         "assert all(m in allowed or m.startswith(tuple(a + '.' for a in allowed[1:])) for m in eren), eren\n"
-        "assert not any(m == 'integrations' or m.startswith('integrations.') for m in sys.modules)\n"
+        "queue = {'integrations', 'integrations.blender', 'integrations.blender.queue_client'}\n"
+        "assert not any((m == 'integrations' or m.startswith('integrations.')) and m not in queue for m in sys.modules)\n"
+        "assert 'bpy' not in sys.modules and 'bmesh' not in sys.modules\n"
         "print('ok')\n"
     )
     result = subprocess.run(

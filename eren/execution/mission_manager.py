@@ -47,7 +47,14 @@ from eren.execution.models import (
     MissionStatus,
     MissionsView,
 )
-from eren.execution.registry import ActionResult, ExecutorRegistry
+from eren.execution.registry import (
+    ActionOutcome,
+    ActionResult,
+    ExecutorRegistry,
+    PartialChanges,
+    no_executor_message,
+    outcome_unknown,
+)
 from eren.planning.plan import Plan
 
 _LOGGER = logging.getLogger(__name__)
@@ -73,9 +80,15 @@ class MissionObserver(Protocol):
     def on_missions(self, view: MissionsView) -> None: ...
 
 
-def no_executor_message(engine: str) -> str:
-    """Return the failure text for an engine without an executor."""
-    return f"No executor for {engine} is available yet, so nothing was run."
+def executor_error_message(engine: str, error: BaseException) -> str:
+    """Return the text for an exception escaping an executor (r9 R-8: outcome unknown, never FAILED)."""
+    return (f"The {engine} executor stopped unexpectedly ({type(error).__name__}). The outcome is unknown: "
+            f"some changes may remain in {engine}. Please check it.")
+
+
+def contract_violation_message(engine: str) -> str:
+    """Return the text for a result whose outcome/partial pair is not allowed (r9 §4.8 B-11)."""
+    return f"The {engine} executor reported an invalid result. The outcome is unknown: please check {engine}."
 
 
 def _utc_now() -> datetime:
@@ -91,7 +104,9 @@ def _with_action(mission: MissionSnapshot, index: int, record: ActionRecord) -> 
 def interrupt(mission: MissionSnapshot, when: datetime, note: str) -> MissionSnapshot:
     """Return ``mission`` recorded failed (interrupted); a running action becomes failed, outcome unknown."""
     actions = tuple(
-        replace(r, status=ActionStatus.FAILED, message=INTERRUPTED_NOTE) if r.status is ActionStatus.RUNNING else r
+        replace(r, status=ActionStatus.FAILED, message=INTERRUPTED_NOTE, outcome=ActionOutcome.OUTCOME_UNKNOWN.value,
+                partial=PartialChanges.UNKNOWN.value)
+        if r.status is ActionStatus.RUNNING else r
         for r in mission.actions
     )
     return replace(
@@ -225,9 +240,10 @@ class MissionManager:
                 return True
             else:
                 return False
-        # Show the cancellation now without file I/O on the caller (which may be the Qt
-        # thread); the mission worker or the next submit persists it (it stays dirty).
-        self._notify(self.view())
+        # M6 (Owner decision OD-6, former H-8): persist the cancellation now, as submit() does,
+        # so it is on disk even while the mission worker is blocked in an action. One small
+        # atomic write of the mission file; the store lock serialises it with the worker.
+        self._commit()  # also notifies observers
         return True
 
     # -- lifecycle ----------------------------------------------------------------
@@ -275,6 +291,7 @@ class MissionManager:
             with self._lock:
                 self._state = "stopped"
             self._commit()
+            self._registry.shutdown_all()  # r9 R-11: after the Mission Manager has stopped; never raises
             _LOGGER.info("Mission Manager stopped.")
         except Exception:  # noqa: BLE001 - shutdown records failures, never raises (SM-6)
             _LOGGER.exception("Mission Manager stop failed.")
@@ -336,15 +353,19 @@ class MissionManager:
             with self._lock:
                 if self._abandoned or self._active != mission_id:
                     return  # stop() already recorded the interruption
-                status = ActionStatus.COMPLETED if result.success else ActionStatus.FAILED
-                mission = _with_action(self._missions[mission_id], index, replace(record, status=status,
-                                                                                  message=result.message))
+                status = ActionStatus.COMPLETED if result.completed else ActionStatus.FAILED
+                finished = replace(record, status=status, message=result.message, outcome=result.outcome.value,
+                                   partial=result.partial.value, applied=result.applied)
+                mission = _with_action(self._missions[mission_id], index, finished)
                 self._missions[mission_id] = mission
-                if not result.success:
-                    self._finish_locked(mission_id, MissionStatus.FAILED, result.message)
+                if not result.completed:
+                    failure = result.message
+                    if result.outcome is ActionOutcome.OUTCOME_UNKNOWN and INTERRUPTED_NOTE not in failure.lower():
+                        failure = f"{failure} ({INTERRUPTED_NOTE})"
+                    self._finish_locked(mission_id, MissionStatus.FAILED, failure)
                 self._dirty = True
             self._commit()
-            if not result.success:
+            if not result.completed:
                 _LOGGER.info("Mission %s failed.", mission_id)
                 return
         if self._checkpoint(mission_id):
@@ -384,14 +405,20 @@ class MissionManager:
 
     def _execute(self, record: ActionRecord) -> ActionResult:
         engine = record.action.engine
+        refusal = self._registry.refusal_for(record.action)  # r9 R-3, row B-1: before execute
+        if refusal is not None:
+            return refusal
         executor = self._registry.executor_for(engine)
-        if executor is None:
-            return ActionResult(False, no_executor_message(engine))
+        assert executor is not None
         try:
-            return executor.execute(record.action)
-        except Exception as error:  # noqa: BLE001 - an executor failure fails the mission
-            _LOGGER.error("Executor for %s failed: %s.", engine, type(error).__name__, exc_info=error)
-            return ActionResult(False, f"The {engine} executor failed ({type(error).__name__}).")
+            result = executor.execute(record.action)
+        except Exception as error:  # noqa: BLE001 - r9 R-8, row B-9: never FAILED, outcome unknown
+            _LOGGER.error("Executor for %s raised %s.", engine, type(error).__name__, exc_info=error)
+            return outcome_unknown(executor_error_message(engine, error))
+        if not isinstance(result, ActionResult) or not result.is_allowed():  # r9 row B-11
+            _LOGGER.error("Executor for %s returned a result that is not allowed.", engine)
+            return outcome_unknown(contract_violation_message(engine))
+        return result
 
     # -- shared helpers -----------------------------------------------------------------
 

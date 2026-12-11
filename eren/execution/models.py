@@ -50,6 +50,9 @@ class ActionRecord:
     action: Action
     status: ActionStatus = ActionStatus.PENDING
     message: str = ""
+    outcome: str | None = None  # r9 ActionOutcome value once the action has finished (M6)
+    partial: str | None = None  # r9 PartialChanges value once the action has finished (M6)
+    applied: tuple[str, ...] = ()  # what the application reported as applied (r9 §4.4)
 
 
 @dataclass(frozen=True)

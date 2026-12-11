@@ -55,7 +55,7 @@ def test_host_application_command_creates_a_mission_that_fails_without_an_execut
     assert wait_for(lambda: bool(facade.missions().history))
     mission = facade.missions().history[0]
     assert mission.id == mission_id and mission.status is MissionStatus.FAILED
-    assert mission.failure == "No executor for BLENDER is available yet, so nothing was run."
+    assert mission.failure == "BLENDER cannot OPEN yet, so nothing was run."  # M6: CREATE only (OD-4)
 
 
 @pytest.mark.parametrize("text", ["Search Google", "Update files", "Open", "hello there", "close blender and open godot"])

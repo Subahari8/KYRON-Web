@@ -22,8 +22,11 @@ FORBIDDEN_ROOTS = {
     "subprocess", "multiprocessing", "socket", "urllib", "http", "requests", "ollama",
     "speech_recognition", "pyttsx3", "edge_tts", "pyautogui", "PIL", "asyncio", "concurrent",
 }
+# M6 (ADR-011 D11, experimental bypass OD-8): the Blender executor may use its integrations adapter,
+# the Queue Client, and nothing else from integrations (never the add-on, never bpy).
+ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender.queue_client"}}
 # M4 added eren/planning and eren/execution; M5 added eren/files.
-EMPTY_PACKAGES = ("ai", "memory", "voice", "vision", "engines")
+EMPTY_PACKAGES = ("ai", "memory", "voice", "vision")  # M6 adds eren/engines/blender.py
 
 
 def _relative(path: Path) -> str:
@@ -44,7 +47,8 @@ def _imports(tree: ast.Module) -> list[str]:
 def test_eren_imports_stay_inside_its_layer(path: Path) -> None:
     tree = ast.parse(path.read_text(encoding="utf-8"))
 
-    bad = [m for m in _imports(tree) if m.split(".")[0] in FORBIDDEN_ROOTS]
+    allowed = ALLOWED_INTEGRATION_IMPORTS.get(_relative(path), set())
+    bad = [m for m in _imports(tree) if m.split(".")[0] in FORBIDDEN_ROOTS and m not in allowed]
     relative = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.level > 0]
 
     assert bad == [] and relative == []
@@ -71,8 +75,9 @@ def test_eren_imports_without_qt_or_desktop() -> None:
     script = (
         "import sys\n"
         "import eren.core.facade, eren.core.contracts\n"
+        "allowed = {'integrations', 'integrations.blender', 'integrations.blender.queue_client'}\n"
         "loaded = [m for m in sys.modules if m.split('.')[0] in "
-        "('PyQt6', 'desktop', 'integrations')]\n"
+        "('PyQt6', 'desktop', 'integrations', 'bpy', 'bmesh') and m not in allowed]\n"
         "assert loaded == [], loaded\n"
     )
     result = subprocess.run(

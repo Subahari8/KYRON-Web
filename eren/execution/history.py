@@ -125,6 +125,9 @@ def _encode(mission: MissionSnapshot) -> dict[str, object]:
                 "details": [list(pair) for pair in r.action.details],
                 "status": r.status.value,
                 "message": r.message,
+                "outcome": r.outcome,
+                "partial": r.partial,
+                "applied": list(r.applied),
             }
             for r in mission.actions
         ],
@@ -146,6 +149,9 @@ def _decode(item: object) -> MissionSnapshot:
             ),
             status=ActionStatus(a["status"]),
             message=str(a.get("message", "")),
+            outcome=a.get("outcome"),
+            partial=a.get("partial"),
+            applied=tuple(str(x) for x in a.get("applied", ())),
         )
         for a in item["actions"]
     )

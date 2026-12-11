@@ -11,10 +11,14 @@ Outcomes:
 * ``AMBIGUOUS`` — more than one command or more than one target was named.
 * ``NOT_UNDERSTOOD`` — no command was recognised (free conversation is a
   later module).
+* ``NEGATED`` — a command was recognised in a negated request ("don't create a
+  cube"). The Brain ignores negation, so the request is refused and nothing
+  is planned (M6, Owner decision OD-5).
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol
@@ -27,6 +31,9 @@ NOT_UNDERSTOOD_MESSAGE = (
     "I could not find a command in that. Free conversation with EREN is not available yet."
 )
 AMBIGUOUS_MESSAGE = "That names more than one {what} ({names}). Please ask for one thing at a time."
+NEGATED_MESSAGE = "I don't act on negated requests, so nothing was done."
+# "don't", "dont", "don’t", "do not", "never", "not" as whole words (OD-5).
+NEGATION = re.compile(r"\b(?:don['\u2019]?t|do\s+not|never|not)\b", re.IGNORECASE)
 
 
 class _Thinker(Protocol):
@@ -40,6 +47,7 @@ class OutcomeKind(str, Enum):
     INCOMPLETE = "incomplete"
     AMBIGUOUS = "ambiguous"
     NOT_UNDERSTOOD = "not_understood"
+    NEGATED = "negated"
 
 
 @dataclass(frozen=True)
@@ -83,6 +91,8 @@ class RequestHandler:
                            "Multiple targets.", thought)
         if thought.action is None:
             return Outcome(OutcomeKind.NOT_UNDERSTOOD, NOT_UNDERSTOOD_MESSAGE, result.reason, thought)
+        if NEGATION.search(text):
+            return Outcome(OutcomeKind.NEGATED, NEGATED_MESSAGE, "Negated request.", thought)
         if not result.success:
             message = (
                 f"I recognised the command {thought.action}, but the request is incomplete: "

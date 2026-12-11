@@ -13,7 +13,13 @@ from pathlib import Path
 from eren.execution.history import MissionStore
 from eren.execution.mission_manager import MissionManager
 from eren.execution.models import MissionsView
-from eren.execution.registry import ActionResult, ExecutorRegistry
+from eren.execution.registry import (
+    ActionOutcome,
+    ActionResult,
+    ExecutorMetadata,
+    ExecutorRegistry,
+    PartialChanges,
+)
 from eren.planning.plan import Action, Plan, Step
 
 WAIT = 5.0
@@ -36,10 +42,13 @@ def plan(*engines: str, goal: str = "TEST MISSION") -> Plan:
 
 
 class GateExecutor:
-    """Fake executor: blocks each action until released; records calls and threads."""
+    """Fake executor (r9 interface): blocks each action until released; records calls and threads."""
 
-    def __init__(self, engine: str = "FAKE", *, fail: bool = False, raises: bool = False) -> None:
+    def __init__(self, engine: str = "FAKE", *, fail: bool = False, raises: bool = False,
+                 capabilities: frozenset[str] = frozenset({"OPEN"})) -> None:
         self._engine = engine
+        self._capabilities = capabilities
+        self.shutdowns = 0
         self.fail = fail
         self.raises = raises
         self.calls: list[Action] = []
@@ -49,8 +58,15 @@ class GateExecutor:
         self.release.set()
 
     @property
-    def engine(self) -> str:
-        return self._engine
+    def metadata(self) -> ExecutorMetadata:
+        return ExecutorMetadata(engine=self._engine, name=self._engine.title(), contract_version="1", action_timeout=1.0)
+
+    @property
+    def capabilities(self) -> frozenset[str]:
+        return self._capabilities
+
+    def shutdown(self) -> None:
+        self.shutdowns += 1
 
     def execute(self, action: Action) -> ActionResult:
         self.calls.append(action)
@@ -59,7 +75,9 @@ class GateExecutor:
         self.release.wait(60)
         if self.raises:
             raise RuntimeError("executor crashed")
-        return ActionResult(not self.fail, "failed on purpose" if self.fail else "done")
+        if self.fail:
+            return ActionResult(ActionOutcome.FAILED, "failed on purpose", PartialChanges.NO)
+        return ActionResult(ActionOutcome.COMPLETED, "done", PartialChanges.NO)
 
 
 class ViewRecorder:

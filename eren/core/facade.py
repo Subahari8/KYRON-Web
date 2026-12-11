@@ -51,6 +51,7 @@ from eren.core.contracts import (
 )
 from eren.execution.history import MissionStore
 from eren.execution.mission_manager import MissionManager, MissionUnavailableError
+from eren.engines.blender import BlenderExecutor
 from eren.execution.registry import ExecutorRegistry
 from eren.files.folders import FolderStore, default_files_root
 from eren.files.service import FileDiscovery, FileObserver
@@ -72,6 +73,7 @@ _STATUS_BY_KIND = {
     OutcomeKind.INCOMPLETE: ResultStatus.UNSUPPORTED,
     OutcomeKind.AMBIGUOUS: ResultStatus.UNSUPPORTED,
     OutcomeKind.NOT_UNDERSTOOD: ResultStatus.UNSUPPORTED,
+    OutcomeKind.NEGATED: ResultStatus.UNSUPPORTED,
 }
 
 
@@ -425,13 +427,16 @@ def create_default_facade(
 ) -> ErenFacade:
     """Compose the facade: Brain -> RequestHandler -> ErenFacade + Mission Manager + file discovery.
 
-    The executor registry is empty in M4 (Owner decision D-4): every mission
-    fails with "no executor available yet". The mission file, the folder list
+    The executor registry holds the Blender executor (M6, CREATE only, experimental
+    bypass OD-8; r9 R-10: registration only here). Missions for other engines are
+    refused with "no executor available yet". The mission file, the folder list
     and the file index default to the per-user data folder
     (``%LOCALAPPDATA%\\KYRON``). Construction performs no I/O and starts no
     thread.
     """
-    missions = MissionManager(ExecutorRegistry(), mission_store or MissionStore())
+    registry = ExecutorRegistry()
+    registry.add(BlenderExecutor())
+    missions = MissionManager(registry, mission_store or MissionStore())
     root = files_root if files_root is not None else default_files_root()
     files = FileDiscovery(FileIndex(root / "index.sqlite3"), FolderStore(root / "folders.json"))
     return ErenFacade(RequestHandler(_LazyBrain()), stop_timeout=stop_timeout, missions=missions, files=files)

@@ -56,7 +56,7 @@ def test_typed_host_command_appears_as_a_failed_mission(cleanup: list[object], t
     panel = window.mission_panel
     assert panel is not None
     assert _wait_for(lambda: panel.history_rows[0][0].text().startswith("OPEN BLENDER — Failed"))
-    assert panel.history_rows[0][1].text() == "No executor for BLENDER is available yet, so nothing was run."
+    assert panel.history_rows[0][1].text() == "BLENDER cannot OPEN yet, so nothing was run."  # M6: CREATE only (OD-4)
     assert panel.current_title.text() == "No active mission."
 
 
