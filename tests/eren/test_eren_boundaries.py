@@ -27,6 +27,8 @@ FORBIDDEN_ROOTS = {
 # M7 (experimental bypass M7-D1): the Godot executor may use only its launcher.
 ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender.queue_client"},
                                "eren/engines/godot.py": {"integrations.godot.launcher"},
+                               # M11 (PR-003; ADR-001 V1 addendum r3, AA-P5): only the Premiere launcher.
+                               "eren/engines/premiere.py": {"integrations.video_editing.premiere_launcher"},
                                "eren/engines/obs.py": {"integrations.obs.client"},  # M8: only the OBS client
                                # M9 (AI-010; ADR-011 D3 places the Ollama provider in eren/ai; AA-3): the local
                                # Ollama provider is the only EREN module that may use HTTP and sockets, and the AI
@@ -85,7 +87,8 @@ def test_eren_imports_without_qt_or_desktop() -> None:
         "import eren.core.facade, eren.core.contracts\n"
         "allowed = {'integrations', 'integrations.blender', 'integrations.blender.queue_client',"
         " 'integrations.godot', 'integrations.godot.launcher',"
-        " 'integrations.obs', 'integrations.obs.client', 'integrations.obs.credentials'}\n"
+        " 'integrations.obs', 'integrations.obs.client', 'integrations.obs.credentials',"
+        " 'integrations.video_editing', 'integrations.video_editing.premiere_launcher'}\n"  # M11 (PR-003)
         "loaded = [m for m in sys.modules if m.split('.')[0] in "
         "('PyQt6', 'desktop', 'integrations', 'bpy', 'bmesh') and m not in allowed]\n"
         "assert loaded == [], loaded\n"

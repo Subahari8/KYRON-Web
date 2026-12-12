@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from eren.brain.thought import Thought
 
 # Host applications whose commands become missions (ADR-011 D10, AA-04).
-# Brain targets only; Premiere is not in the Brain's knowledge yet.
-MISSION_TARGETS = frozenset({"BLENDER", "GODOT", "OBS"})
+# M11 (PR-003) adds Premiere.
+MISSION_TARGETS = frozenset({"BLENDER", "GODOT", "OBS", "PREMIERE"})
 
 
 @dataclass(frozen=True)

@@ -2238,6 +2238,40 @@
       "source_sha256": "8c1fc38dff939b5865272915a9b0a08dcea4b7c4e7945224e8e54add34d815d9",
       "destinations": [],
       "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/PR-003-PREMIERE-LAUNCH.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/VideoEditingBridge/Utils/premiere_launcher.py",
+      "source_sha256": "e9011bcbad7bfd7f959edcbdc4d2b45d3abbb53d3cbfb5db45b82e939a754d56",
+      "destinations": [
+        "integrations/video_editing/premiere_launcher.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/PR-003-PREMIERE-LAUNCH.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/VideoEditingBridge/Executors/open_project_executor.py",
+      "source_sha256": "0884b2bea29273bfffa2eb4e5213a72542557adb097e9ed3e034757091140f8d",
+      "destinations": [
+        "eren/engines/premiere.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/PR-003-PREMIERE-LAUNCH.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/VideoEditingBridge/Executors/create_project_executor.py",
+      "source_sha256": "4c04df665ec9cee2309d75f0c6ab0ae32fa818bb77bd5cbbb25ced88b46eddb0",
+      "destinations": [],
+      "action": "exclude"
     }
   ]
 }

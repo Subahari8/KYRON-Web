@@ -30,7 +30,8 @@ STARTUP_PATH_FILES = (
 # integrations was excluded until M5; M6 (Blender, experimental bypass OD-8) adds integrations/blender only.
 # M7 (Godot, experimental bypass M7-D1) adds integrations/godot (the launcher).
 # M8 (OBS, experimental bypass M8-D1) adds integrations/obs (client and credential reader).
-EXCLUDED_FOLDERS = ("integrations/video_editing",)
+# M11 (PR-003) adds integrations/video_editing/premiere_launcher.py: no excluded folder remains.
+EXCLUDED_FOLDERS: tuple[str, ...] = ()
 NEW_MODULES = (
     "desktop.ui.theme_manager",
     "desktop.ui.main_window",
@@ -111,14 +112,14 @@ def test_no_splash_module_exists() -> None:
 # M1-T-BND-002 (M1-FR-005)
 
 
-@pytest.mark.parametrize("folder", EXCLUDED_FOLDERS)
-def test_excluded_folders_hold_only_empty_package_markers(folder: str) -> None:
-    root = REPO_ROOT / folder
-    files = [path for path in root.rglob("*") if path.is_file() and "__pycache__" not in path.parts]
-
-    assert files, f"{folder} has no package marker"
-    assert all(path.name == "__init__.py" for path in files), [_relative(p) for p in files]
-    assert all(path.read_bytes().strip() == b"" for path in files)
+def test_excluded_folders_hold_only_empty_package_markers() -> None:
+    # M11 (PR-003): EXCLUDED_FOLDERS is empty; the check stays for any folder added later.
+    for folder in EXCLUDED_FOLDERS:
+        root = REPO_ROOT / folder
+        files = [path for path in root.rglob("*") if path.is_file() and "__pycache__" not in path.parts]
+        assert files, f"{folder} has no package marker"
+        assert all(path.name == "__init__.py" for path in files), [_relative(p) for p in files]
+        assert all(path.read_bytes().strip() == b"" for path in files)
 
 
 # M1-T-BND-003 (M1-FR-005), criteria C-1 to C-6 per file.
@@ -268,7 +269,8 @@ def test_new_modules_import_cleanly_in_a_fresh_interpreter(order: tuple[str, ...
         "assert all(m in allowed or m.startswith(tuple(a + '.' for a in allowed[1:])) for m in eren), eren\n"
         "queue = {'integrations', 'integrations.blender', 'integrations.blender.queue_client',"
         " 'integrations.godot', 'integrations.godot.launcher',"
-        " 'integrations.obs', 'integrations.obs.client', 'integrations.obs.credentials'}\n"
+        " 'integrations.obs', 'integrations.obs.client', 'integrations.obs.credentials',"
+        " 'integrations.video_editing', 'integrations.video_editing.premiere_launcher'}\n"  # M11 (PR-003)
         "assert not any((m == 'integrations' or m.startswith('integrations.')) and m not in queue for m in sys.modules)\n"
         "assert 'bpy' not in sys.modules and 'bmesh' not in sys.modules\n"
         "print('ok')\n"

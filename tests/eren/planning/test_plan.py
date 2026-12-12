@@ -56,4 +56,4 @@ def test_plan_values_are_frozen() -> None:
 
     with pytest.raises(dataclasses.FrozenInstanceError):
         plan.goal = "X"  # type: ignore[misc]
-    assert MISSION_TARGETS == frozenset({"BLENDER", "GODOT", "OBS"})
+    assert MISSION_TARGETS == frozenset({"BLENDER", "GODOT", "OBS", "PREMIERE"})  # PREMIERE: M11 (PR-003)

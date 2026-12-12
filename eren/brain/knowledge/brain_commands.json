@@ -45,6 +45,11 @@
         "GODOT": [
             "godot"
         ],
+        "PREMIERE": [
+            "premiere",
+            "premiere pro",
+            "adobe premiere"
+        ],
         "OBS": [
             "obs",
             "obs studio"

@@ -11,7 +11,7 @@ finish within a bound, and never raises.
 Logs name the request identifier, kind and outcome only, never the text (D16).
 
 M4: the facade classifies requests (ADR-011 D10). An understood command on a
-host application (Blender, Godot, OBS) becomes a mission with a one-action
+host application (Blender, Godot, OBS, Premiere) becomes a mission with a one-action
 plan, handed to the Mission Manager; the answer says a mission was created.
 Every other request stays a direct request, as in M3. The facade also exposes
 the mission view and pause/resume/cancel, and its ``stop`` applies D15 rule 8:
@@ -72,6 +72,7 @@ from eren.execution.history import MissionStore
 from eren.execution.mission_manager import MissionManager, MissionUnavailableError
 from eren.engines.blender import BlenderExecutor
 from eren.engines.godot import GodotExecutor
+from eren.engines.premiere import PremiereExecutor
 from eren.engines.obs import ObsExecutor
 from eren.execution.registry import ExecutorRegistry
 from eren.files.folders import FolderStore, default_files_root
@@ -555,6 +556,7 @@ def create_default_facade(
     registry = ExecutorRegistry()
     registry.add(BlenderExecutor())
     registry.add(GodotExecutor())  # M7: open or run the configured Godot project
+    registry.add(PremiereExecutor())  # M11 (PR-003): start Premiere with the configured project
     registry.add(ObsExecutor())  # M8: recording sessions and scenes in a running OBS
     missions = MissionManager(registry, mission_store or MissionStore())
     root = files_root if files_root is not None else default_files_root()
