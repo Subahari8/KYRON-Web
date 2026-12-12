@@ -2174,6 +2174,70 @@
       "source_sha256": "cce65ba70629bcb46870c4922523b306f1d87ba3a3fa6c8d51b9bf2e533ca17c",
       "destinations": [],
       "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/MM-004-USER-MEMORY.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Services/memory.py",
+      "source_sha256": "ba120a45c79ddb3a21d4f5d038f40d92ffedc3af53771c1cabf0eb1c0ee07eab",
+      "destinations": [
+        "eren/memory/user_memory.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/MM-004-USER-MEMORY.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "eren.py",
+      "source_sha256": "e84db5b59c77e9fe78e96a0df61b33da399bbd9c43562e69f66adb26f6de5b2f",
+      "destinations": [
+        "eren/memory/commands.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/MM-004-USER-MEMORY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/application/memory_service.py",
+      "source_sha256": "3225d8e6a111814b38604cc88e1208843958ba08a694dd3b9fa43bab64bf3eae",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/MM-004-USER-MEMORY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/application/models/memory.py",
+      "source_sha256": "aa31709e786602086a0f57eb0c30560f8a306a950a21a8fa42a3322a45c59e31",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/MM-004-USER-MEMORY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_memory_service.py",
+      "source_sha256": "d31e56c44a9ce8a8f7c7f2928825a1139d05acd77f5dbb1742c506d182f032e0",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/MM-004-USER-MEMORY.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "docs/features/AI-007_Memory.md",
+      "source_sha256": "8c1fc38dff939b5865272915a9b0a08dcea4b7c4e7945224e8e54add34d815d9",
+      "destinations": [],
+      "action": "exclude"
     }
   ]
 }

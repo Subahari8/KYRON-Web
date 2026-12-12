@@ -30,6 +30,12 @@ worker (never a mission). Every other outcome is unchanged. Recent chat
 exchanges live in the in-memory Session Cache, cleared at ``stop``. A chat
 still waiting when ``stop`` runs is abandoned within the stop bound and its
 answer is discarded. Conversation text is never logged (D16).
+
+M10 (MM-004; Owner decisions M10-D1 to M10-D5; Architecture Authority AA-M1,
+AA-M5): before that chat fallback, a ``NOT_UNDERSTOOD`` request is checked
+against the four user-memory commands; a recognized one is answered from the
+per-user User Memory store as a direct request (``kind="memory"``), never a
+mission and never sent to the chat model. Other requests are unchanged.
 """
 
 from __future__ import annotations
@@ -49,6 +55,7 @@ from eren.brain.knowledge import KnowledgeBase
 from eren.conversation.handler import Outcome, OutcomeKind, RequestHandler
 from eren.core.contracts import (
     CHAT_RESULT_KIND,
+    MEMORY_RESULT_KIND,
     ErenObserver,
     ErenRequest,
     ErenResult,
@@ -69,7 +76,10 @@ from eren.engines.obs import ObsExecutor
 from eren.execution.registry import ExecutorRegistry
 from eren.files.folders import FolderStore, default_files_root
 from eren.files.service import FileDiscovery, FileObserver
+from eren.memory.commands import MemoryCommand
+from eren.memory.commands import parse as parse_memory_command
 from eren.memory.session import SessionCache
+from eren.memory.user_memory import AnswerStatus, UserMemory
 from eren.planning.plan import is_mission_request, plan_from_thought
 from shared.contracts.files import IndexState, IndexStatus, SearchResult
 from shared.storage.file_index import FileIndex, FileIndexError
@@ -83,6 +93,11 @@ MISSIONS_UNAVAILABLE = "Missions are not available right now, so no mission was 
 SEARCH_FAILED = "The search could not be completed. The problem has been logged."
 WORKER_NAME = "eren-request-worker"
 CHAT_KIND = CHAT_RESULT_KIND
+_MEMORY_STATUS = {  # M10 FR-MM-07
+    AnswerStatus.COMPLETED: ResultStatus.COMPLETED,
+    AnswerStatus.UNSUPPORTED: ResultStatus.UNSUPPORTED,
+    AnswerStatus.ERROR: ResultStatus.ERROR,
+}
 _CHAT_STATUS = {  # FR-AI-06: refused when Ollama or the model is unavailable; an error on failure
     ChatStatus.OK: ResultStatus.COMPLETED,
     ChatStatus.UNAVAILABLE: ResultStatus.UNSUPPORTED,
@@ -128,6 +143,7 @@ class ErenFacade:
         files: FileDiscovery | None = None,
         chat: AIService | None = None,
         session: SessionCache | None = None,
+        memory: UserMemory | None = None,
     ) -> None:
         """Prepare the facade; no thread starts until ``start()``.
 
@@ -141,6 +157,8 @@ class ErenFacade:
                 requests the Brain does not understand.
             session: The chat Session Cache (M9); created when ``chat`` is
                 given and this is omitted.
+            memory: The User Memory store (M10); ``None`` disables memory
+                commands.
 
         Raises:
             ValueError: If ``stop_timeout`` is not positive.
@@ -152,6 +170,7 @@ class ErenFacade:
         self._files = files
         self._chat = chat
         self._session = session if session is not None else (SessionCache() if chat is not None else None)
+        self._memory = memory
         self._search_ids = itertools.count(1)
         self._stop_timeout = stop_timeout
         self._queue: queue.Queue[tuple[int, ErenRequest] | _Search | _Stop] = queue.Queue()
@@ -369,6 +388,10 @@ class ErenFacade:
             and is_mission_request(outcome.thought)
         ):
             return self._create_mission(request_id, outcome)
+        if self._memory is not None and outcome.kind is OutcomeKind.NOT_UNDERSTOOD:
+            command = parse_memory_command(request.text)  # M10: AA-M1, after the Brain, before chat
+            if command is not None:
+                return self._answer_memory(request_id, command, outcome)
         if self._chat is not None and outcome.kind is OutcomeKind.NOT_UNDERSTOOD:
             return self._answer_chat(request_id, request.text, outcome)  # M9: AA-2, Brain first
         status = _STATUS_BY_KIND[outcome.kind]
@@ -380,6 +403,32 @@ class ErenFacade:
             message=outcome.message,
             reason=outcome.reason,
             thought=outcome.thought,
+        )
+
+    def _answer_memory(self, request_id: int, command: MemoryCommand, outcome: Outcome) -> ErenResult:
+        """Answer a user-memory command (M10 FR-MM-07); never logs keys or values."""
+        memory = self._memory
+        if memory is None:  # not reachable: only called when memory is composed
+            return ErenResult(request_id=request_id, status=ResultStatus.UNSUPPORTED, kind=outcome.kind.value,
+                              message=outcome.message, reason=outcome.reason, thought=outcome.thought)
+        try:
+            answer = memory.execute(command)
+        except Exception as error:  # noqa: BLE001 - an unexpected failure becomes an error result
+            _LOGGER.error("EREN request %d memory failed: %s.", request_id, type(error).__name__)
+            return ErenResult(request_id=request_id, status=ResultStatus.ERROR, kind=MEMORY_RESULT_KIND,
+                              message=ERROR_MESSAGE, reason=type(error).__name__, thought=outcome.thought,
+                              error=type(error).__name__)
+        status = _MEMORY_STATUS[answer.status]
+        _LOGGER.info("EREN request %d %s (memory: %s, %s).", request_id, status.value, command.kind.value,
+                     answer.reason)
+        return ErenResult(
+            request_id=request_id,
+            status=status,
+            kind=MEMORY_RESULT_KIND,
+            message=answer.message,
+            reason=answer.reason,
+            thought=outcome.thought,
+            error=answer.error,
         )
 
     def _answer_chat(self, request_id: int, text: str, outcome: Outcome) -> ErenResult:
@@ -511,5 +560,6 @@ def create_default_facade(
     root = files_root if files_root is not None else default_files_root()
     files = FileDiscovery(FileIndex(root / "index.sqlite3"), FolderStore(root / "folders.json"))
     chat = AIService()  # M9: the local Ollama provider; ai.json is read per request, not here
+    memory = UserMemory()  # M10: %LOCALAPPDATA%\KYRON\memory\user_memory.json, read per command
     return ErenFacade(RequestHandler(_LazyBrain()), stop_timeout=stop_timeout, missions=missions, files=files,
-                      chat=chat)
+                      chat=chat, memory=memory)
