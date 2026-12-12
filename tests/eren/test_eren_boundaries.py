@@ -27,9 +27,14 @@ FORBIDDEN_ROOTS = {
 # M7 (experimental bypass M7-D1): the Godot executor may use only its launcher.
 ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender.queue_client"},
                                "eren/engines/godot.py": {"integrations.godot.launcher"},
-                               "eren/engines/obs.py": {"integrations.obs.client"}}  # M8: only the OBS client
+                               "eren/engines/obs.py": {"integrations.obs.client"},  # M8: only the OBS client
+                               # M9 (AI-010; ADR-011 D3 places the Ollama provider in eren/ai; AA-3): the local
+                               # Ollama provider is the only EREN module that may use HTTP and sockets, and the AI
+                               # configuration may parse its base URL. Nothing else in eren gains network access.
+                               "eren/ai/ollama_provider.py": {"urllib.error", "urllib.request", "socket"},
+                               "eren/ai/config.py": {"urllib.parse"}}
 # M4 added eren/planning and eren/execution; M5 added eren/files.
-EMPTY_PACKAGES = ("ai", "memory", "voice", "vision")  # M6 adds eren/engines/blender.py
+EMPTY_PACKAGES = ("voice", "vision")  # M6 adds eren/engines/blender.py; M9 (AI-010) fills eren/ai and eren/memory
 
 
 def _relative(path: Path) -> str:

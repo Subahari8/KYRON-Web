@@ -261,8 +261,9 @@ def test_new_modules_import_cleanly_in_a_fresh_interpreter(order: tuple[str, ...
         # M6: eren.engines (the Blender executor) and, through it, only the Blender Queue Client.
         # M7: the Godot executor and, through it, only the Godot launcher.
         # M8: the OBS executor and, through it, only the OBS client and its credential reader.
+        # M9 (AI-010): eren.ai (the AI service and local Ollama provider) and eren.memory (the Session Cache).
         "allowed = ('eren', 'eren.core', 'eren.brain', 'eren.conversation', 'eren.execution', 'eren.planning', 'eren.files',"
-        " 'eren.engines')\n"
+        " 'eren.engines', 'eren.ai', 'eren.memory')\n"
         "eren = [m for m in sys.modules if m == 'eren' or m.startswith('eren.')]\n"
         "assert all(m in allowed or m.startswith(tuple(a + '.' for a in allowed[1:])) for m in eren), eren\n"
         "queue = {'integrations', 'integrations.blender', 'integrations.blender.queue_client',"

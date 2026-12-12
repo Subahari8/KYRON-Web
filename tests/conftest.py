@@ -3,11 +3,18 @@
 The default EREN facade persists missions under ``%LOCALAPPDATA%\\KYRON``
 (ADR-011 D9). Every test gets its own temporary ``LOCALAPPDATA`` so no test
 reads or writes the real per-user data folder.
+
+M9 (AI-010): no automated test talks to a real Ollama server. The default
+Ollama transport is replaced by one that refuses to connect, so a request
+that reaches the chat path gets the "Ollama is not running" refusal unless
+the test injects a fake transport. The live server is used only in the
+Project Owner's manual test.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -19,3 +26,13 @@ def isolated_local_app_data(tmp_path_factory: pytest.TempPathFactory, monkeypatc
     folder = tmp_path_factory.mktemp("localappdata")
     monkeypatch.setenv("LOCALAPPDATA", str(folder))
     yield folder
+
+
+@pytest.fixture(autouse=True)
+def no_real_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the default Ollama transport refuse to connect (AI-010: tests never reach a live model)."""
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise urllib.error.URLError(ConnectionRefusedError(10061, "refused in tests"))
+
+    monkeypatch.setattr("eren.ai.ollama_provider.urllib.request.urlopen", refuse)

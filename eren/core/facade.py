@@ -22,6 +22,14 @@ M5: read-only file discovery. Folder changes and re-indexing are handed to
 the indexing thread; a search is queued on the request worker and its result
 is delivered to file observers. ``stop`` ends the indexing thread last, within
 its bound. Search text is never logged.
+
+M9 (AI-010; Owner decisions M9-D1 to M9-D6; Architecture Authority AA-2,
+AA-6): a request the Brain returns as ``NOT_UNDERSTOOD`` is answered by the
+local AI chat model through ``AIService``, as a direct request on the request
+worker (never a mission). Every other outcome is unchanged. Recent chat
+exchanges live in the in-memory Session Cache, cleared at ``stop``. A chat
+still waiting when ``stop`` runs is abandoned within the stop bound and its
+answer is discarded. Conversation text is never logged (D16).
 """
 
 from __future__ import annotations
@@ -33,10 +41,14 @@ import threading
 from pathlib import Path
 from typing import Protocol
 
+from eren.ai.provider import ChatStatus
+from eren.ai.service import AIService
+from eren.ai.skills import CHAT
 from eren.brain.brain import Brain, BrainResult
 from eren.brain.knowledge import KnowledgeBase
 from eren.conversation.handler import Outcome, OutcomeKind, RequestHandler
 from eren.core.contracts import (
+    CHAT_RESULT_KIND,
     ErenObserver,
     ErenRequest,
     ErenResult,
@@ -57,6 +69,7 @@ from eren.engines.obs import ObsExecutor
 from eren.execution.registry import ExecutorRegistry
 from eren.files.folders import FolderStore, default_files_root
 from eren.files.service import FileDiscovery, FileObserver
+from eren.memory.session import SessionCache
 from eren.planning.plan import is_mission_request, plan_from_thought
 from shared.contracts.files import IndexState, IndexStatus, SearchResult
 from shared.storage.file_index import FileIndex, FileIndexError
@@ -69,6 +82,14 @@ MISSION_CREATED = "Mission created: {title}. Follow it in the Missions panel on 
 MISSIONS_UNAVAILABLE = "Missions are not available right now, so no mission was created."
 SEARCH_FAILED = "The search could not be completed. The problem has been logged."
 WORKER_NAME = "eren-request-worker"
+CHAT_KIND = CHAT_RESULT_KIND
+_CHAT_STATUS = {  # FR-AI-06: refused when Ollama or the model is unavailable; an error on failure
+    ChatStatus.OK: ResultStatus.COMPLETED,
+    ChatStatus.UNAVAILABLE: ResultStatus.UNSUPPORTED,
+    ChatStatus.MODEL_MISSING: ResultStatus.UNSUPPORTED,
+    ChatStatus.TIMEOUT: ResultStatus.ERROR,
+    ChatStatus.FAILED: ResultStatus.ERROR,
+}
 
 _STATUS_BY_KIND = {
     OutcomeKind.UNDERSTOOD: ResultStatus.COMPLETED,
@@ -105,6 +126,8 @@ class ErenFacade:
         stop_timeout: float = DEFAULT_STOP_TIMEOUT,
         missions: MissionManager | None = None,
         files: FileDiscovery | None = None,
+        chat: AIService | None = None,
+        session: SessionCache | None = None,
     ) -> None:
         """Prepare the facade; no thread starts until ``start()``.
 
@@ -114,6 +137,10 @@ class ErenFacade:
             missions: The Mission Manager (M4); ``None`` keeps M3 behaviour,
                 where every request is a direct request.
             files: Read-only file discovery (M5); ``None`` disables it.
+            chat: The AI service (M9); ``None`` keeps the earlier answer for
+                requests the Brain does not understand.
+            session: The chat Session Cache (M9); created when ``chat`` is
+                given and this is omitted.
 
         Raises:
             ValueError: If ``stop_timeout`` is not positive.
@@ -123,6 +150,8 @@ class ErenFacade:
         self._handler = handler
         self._missions = missions
         self._files = files
+        self._chat = chat
+        self._session = session if session is not None else (SessionCache() if chat is not None else None)
         self._search_ids = itertools.count(1)
         self._stop_timeout = stop_timeout
         self._queue: queue.Queue[tuple[int, ErenRequest] | _Search | _Stop] = queue.Queue()
@@ -280,6 +309,8 @@ class ErenFacade:
             self._missions.stop()  # D15 rule 8 (c): the D10 mission shutdown rule; never raises
         if self._files is not None:
             self._files.stop()  # D15 rule 8 (d): the indexing thread, within its bound; never raises
+        if self._session is not None:
+            self._session.clear()  # M9 FR-AI-07: the Session Cache ends with the session
         _LOGGER.info("EREN facade stopped.")
         self._notify_status()
 
@@ -305,8 +336,12 @@ class ErenFacade:
             result = self._answer(request_id, request)
             with self._lock:
                 self._current = None
-                if self._state is not FacadeState.STOPPED:
+                stopped = self._state is FacadeState.STOPPED
+                if not stopped:
                     self._state = FacadeState.PROCESSING if self._pending else FacadeState.IDLE
+            if stopped and result.kind == CHAT_KIND:
+                _LOGGER.info("EREN request %d: chat answer discarded at shutdown.", request_id)  # AA-6
+                continue
             self._notify_result(result)
             self._notify_status()
 
@@ -334,6 +369,8 @@ class ErenFacade:
             and is_mission_request(outcome.thought)
         ):
             return self._create_mission(request_id, outcome)
+        if self._chat is not None and outcome.kind is OutcomeKind.NOT_UNDERSTOOD:
+            return self._answer_chat(request_id, request.text, outcome)  # M9: AA-2, Brain first
         status = _STATUS_BY_KIND[outcome.kind]
         _LOGGER.info("EREN request %d %s (%s).", request_id, status.value, outcome.kind.value)
         return ErenResult(
@@ -343,6 +380,34 @@ class ErenFacade:
             message=outcome.message,
             reason=outcome.reason,
             thought=outcome.thought,
+        )
+
+    def _answer_chat(self, request_id: int, text: str, outcome: Outcome) -> ErenResult:
+        """Answer free text with the local chat model (M9 FR-AI-06 to FR-AI-08); never logs the text."""
+        chat, session = self._chat, self._session
+        if chat is None or session is None:  # not reachable: only called when chat is composed
+            return ErenResult(request_id=request_id, status=ResultStatus.UNSUPPORTED, kind=outcome.kind.value,
+                              message=outcome.message, reason=outcome.reason, thought=outcome.thought)
+        try:
+            answer = chat.chat(CHAT.task, CHAT.messages(session.messages(), text))
+        except Exception as error:  # noqa: BLE001 - an unexpected failure becomes an error result
+            _LOGGER.error("EREN request %d chat failed: %s.", request_id, type(error).__name__)
+            return ErenResult(request_id=request_id, status=ResultStatus.ERROR, kind=CHAT_KIND, message=ERROR_MESSAGE,
+                              reason=type(error).__name__, thought=outcome.thought, error=type(error).__name__)
+        status = _CHAT_STATUS[answer.reply.status]
+        with self._lock:
+            stopped = self._state is FacadeState.STOPPED
+        if answer.ok and not stopped:
+            session.add(text, answer.text)
+        _LOGGER.info("EREN request %d %s (chat: %s).", request_id, status.value, answer.reply.status.value)
+        return ErenResult(
+            request_id=request_id,
+            status=status,
+            kind=CHAT_KIND,
+            message=answer.text,
+            reason=answer.reply.status.value,
+            thought=outcome.thought,
+            error=answer.reply.error if not answer.ok else None,
         )
 
     def _run_search(self, job: _Search) -> None:
@@ -445,4 +510,6 @@ def create_default_facade(
     missions = MissionManager(registry, mission_store or MissionStore())
     root = files_root if files_root is not None else default_files_root()
     files = FileDiscovery(FileIndex(root / "index.sqlite3"), FolderStore(root / "folders.json"))
-    return ErenFacade(RequestHandler(_LazyBrain()), stop_timeout=stop_timeout, missions=missions, files=files)
+    chat = AIService()  # M9: the local Ollama provider; ai.json is read per request, not here
+    return ErenFacade(RequestHandler(_LazyBrain()), stop_timeout=stop_timeout, missions=missions, files=files,
+                      chat=chat)

@@ -2044,6 +2044,136 @@
       "source_sha256": "5f042fb35a3aad01a7dcca4dcdc8ab4b78d48ca1822844d6c51f831abdb9b669",
       "destinations": [],
       "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/AI-010-AI-PLATFORM.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/application/providers/base_ai_provider.py",
+      "source_sha256": "51de33d4f74a20cdc9c7c22dfd84dcbf07680b051d08918945aeea1dc2653d7f",
+      "destinations": [
+        "eren/ai/provider.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/AI-010-AI-PLATFORM.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/application/models/ai_request.py",
+      "source_sha256": "d622628064966cf61172956d5ac6d4091aeec2291eab9075a7add2815815fbcc",
+      "destinations": [
+        "eren/ai/provider.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/AI-010-AI-PLATFORM.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/application/models/ai_response.py",
+      "source_sha256": "921a1235f1d8752233c9b78fa626ee96bda474e96f6d318044632309c05f797e",
+      "destinations": [
+        "eren/ai/provider.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/AI-010-AI-PLATFORM.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/application/providers/ollama_provider.py",
+      "source_sha256": "d2314b4e30f06326e63a8ade0f5bea92f091d0ff180e78f6f27f732848f20bd1",
+      "destinations": [
+        "eren/ai/ollama_provider.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/AI-010-AI-PLATFORM.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/application/ai_service.py",
+      "source_sha256": "a632324ed2e7a865ee21d7dbc96efc10a28bfc014938a81404f9775552584fc4",
+      "destinations": [
+        "eren/ai/service.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/AI-010-AI-PLATFORM.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/application/ai_configuration_service.py",
+      "source_sha256": "0603f751f90717a244734749df3201cbecf1cc3c4a10c1de3e4caa251b49283b",
+      "destinations": [
+        "eren/ai/config.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/AI-010-AI-PLATFORM.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "services/application/models/ai_configuration.py",
+      "source_sha256": "25f70966a5c5f3a49b86c5d9a5337bdf15c3862e9b7ff6c9dde8ba6144a1b166",
+      "destinations": [
+        "eren/ai/config.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/AI-010-AI-PLATFORM.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_ai_provider.py",
+      "source_sha256": "904158ff9c2979db6c86a6d058551d39e64ef12a5c8ffbabbc998f2011ddf0c4",
+      "destinations": [
+        "tests/eren/ai/test_ai_platform.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/AI-010-AI-PLATFORM.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_ai_service.py",
+      "source_sha256": "1462e3e53234f7fb1621dfd077beaba25ee1589403d1bd883db216ccf739631b",
+      "destinations": [
+        "tests/eren/ai/test_ai_platform.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/AI-010-AI-PLATFORM.md",
+      "repository": "KYRON",
+      "source_kind": "commit",
+      "commit": "7485b607a0c315fc56c07dc70f9ff0b402d45af0",
+      "source_path": "tests/test_ai_configuration_service.py",
+      "source_sha256": "c38be8dd8ea30a4c96d302ef934f29876446d1845ba4d9f8786281703cb17666",
+      "destinations": [
+        "tests/eren/ai/test_ai_platform.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/AI-010-AI-PLATFORM.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/ai_engine.py",
+      "source_sha256": "cce65ba70629bcb46870c4922523b306f1d87ba3a3fa6c8d51b9bf2e533ca17c",
+      "destinations": [],
+      "action": "exclude"
     }
   ]
 }

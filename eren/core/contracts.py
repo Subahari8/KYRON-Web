@@ -44,6 +44,7 @@ __all__ = [
 ]
 
 MAX_REQUEST_LENGTH = 2000
+CHAT_RESULT_KIND = "chat"  # M9 (AI-010): ``ErenResult.kind`` of an answer from the local chat model
 
 
 class InvalidRequestError(ValueError):

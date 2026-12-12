@@ -17,6 +17,10 @@ updates arrive through the bridge signal. Nothing here reaches integrations.
 M5: Home also shows the Find files section (read-only discovery). Its
 requests go to the facade through the bridge; status and results come back
 through bridge signals. No file is opened from the shell.
+
+M9 (AI-010, M9-D5): Home also shows the conversation transcript. The shell
+remembers each submitted text by request id until its result arrives; a
+chat result adds the exchange to the transcript. Nothing is saved.
 """
 
 from __future__ import annotations
@@ -39,7 +43,9 @@ from desktop.workspaces.names import HOME, WORKSPACES
 from desktop.workspaces.placeholder import PlaceholderWorkspace
 from desktop.mission_manager.mission_view import MissionPanel
 from desktop.ui.file_search import FileSearchPanel
+from desktop.ui.conversation_view import ConversationView
 from eren.core.contracts import (
+    CHAT_RESULT_KIND,
     ErenResult,
     FacadeState,
     FacadeStatus,
@@ -63,6 +69,15 @@ STATE_TEXT = {
     FacadeState.PROCESSING: "Processing",
     FacadeState.STOPPED: "Stopped",
 }
+FEEDBACK_LIMIT = 200
+
+
+def _first_line(text: str) -> str:
+    """Return the first line of ``text``, shortened for the one-line feedback (M9 FR-AI-09)."""
+    line = text.strip().splitlines()[0] if text.strip() else ""
+    return line if len(line) <= FEEDBACK_LIMIT else line[: FEEDBACK_LIMIT - 1] + "…"
+
+
 _INPUT_STATE = {
     ResultStatus.COMPLETED: InputState.COMPLETED,
     ResultStatus.UNSUPPORTED: InputState.UNSUPPORTED,
@@ -104,12 +119,16 @@ class MainWindow(QWidget):
         self.bridge: ErenBridge | None = None
         self.mission_panel: MissionPanel | None = None
         self.file_panel: FileSearchPanel | None = None
+        self.conversation: ConversationView | None = None
+        self._submitted: dict[int, str] = {}  # request id -> text, until its result arrives (M9)
         if assistant is not None:
             self.bridge = ErenBridge(assistant)
             self.mission_panel = MissionPanel()
             self.file_panel = FileSearchPanel()
+            self.conversation = ConversationView()
             self.ai_core.set_detail(CONNECTED_DETAIL)
-            home = HomeWorkspace(self.ai_core, CONNECTED_ORIENTATION, self.mission_panel, self.file_panel)
+            home = HomeWorkspace(self.ai_core, CONNECTED_ORIENTATION, self.mission_panel, self.file_panel,
+                                 self.conversation)
         else:
             home = HomeWorkspace(self.ai_core)
 
@@ -166,11 +185,18 @@ class MainWindow(QWidget):
         if self.bridge is None:
             return
         self.unified_input.show_feedback(InputState.PROCESSING, PROCESSING_MESSAGE)
-        self.bridge.submit(text)
+        request_id = self.bridge.submit(text)
+        if request_id is not None:
+            self._submitted[request_id] = text
 
     def _show_result(self, result: object) -> None:
         """Show EREN's answer (main thread, via the bridge signal)."""
         if not isinstance(result, ErenResult):
+            return
+        text = self._submitted.pop(result.request_id, None)
+        if result.kind == CHAT_RESULT_KIND and text is not None and self.conversation is not None:
+            self.conversation.add_exchange(text, result.message)  # M9: the full answer is in the transcript
+            self.unified_input.show_feedback(_INPUT_STATE[result.status], _first_line(result.message))
             return
         self.unified_input.show_feedback(_INPUT_STATE[result.status], result.message)
 
