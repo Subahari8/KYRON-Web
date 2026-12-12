@@ -27,6 +27,7 @@ class Thought:
     unit: str | None = None
     file_type: str | None = None
     project_type: str | None = None
+    name: str | None = None  # M8 (M8-D4): a free-text name (OBS series or scene); not part of the source shape
 
     def as_dict(self) -> dict[str, str | int | None]:
         """Return the thought in the ErenAI source shape (key ``object`` for ``obj``)."""
@@ -47,4 +48,5 @@ class Thought:
 
     def found(self) -> tuple[tuple[str, str | int], ...]:
         """Return the ``(field, value)`` pairs that were found, in field order."""
-        return tuple((key, value) for key, value in self.as_dict().items() if value is not None)
+        pairs = tuple((key, value) for key, value in self.as_dict().items() if value is not None)
+        return pairs + ((("name", self.name),) if self.name is not None else ())

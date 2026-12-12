@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from eren.brain.extraction import all_matches, extract_quantity, first_match
 from eren.brain.knowledge import KnowledgeBase
+from eren.brain.phrases import match_phrase
 from eren.brain.text import normalize, tokenize
 from eren.brain.thought import Thought
 from eren.brain.validation import validate_thought
@@ -43,6 +44,12 @@ class Brain:
 
     def think(self, sentence: str) -> BrainResult:
         """Understand ``sentence``; never raises for ordinary text."""
+        phrase = match_phrase(sentence)  # M8 (M8-D4): OBS recording and scene phrases come first
+        if phrase is not None:
+            thought = Thought(engine="OBS", action=phrase.action, target="OBS", name=phrase.name)
+            validation = validate_thought(thought)
+            return BrainResult(success=validation.valid, reason=validation.reason, thought=thought,
+                               actions_found=(phrase.action,), targets_found=("OBS",))
         knowledge = self._knowledge
         tokens = normalize(tokenize(sentence), knowledge.ignore_words)
         category = knowledge.category

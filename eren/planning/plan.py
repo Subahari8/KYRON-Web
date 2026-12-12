@@ -32,6 +32,8 @@ class Action:
     def describe(self) -> str:
         """Return a short title such as ``OPEN BLENDER`` or ``CREATE 10 RED CUBE in BLENDER``."""
         values = dict(self.details)
+        if "name" in values:  # M8: "SCENE Gameplay in OBS", "RECORD_START Minecraft in OBS"
+            return f"{self.action} {values['name']} in {self.engine}"
         parts = [self.action] + [
             str(values[key]) for key in ("quantity", "color", "material", "object") if key in values
         ]

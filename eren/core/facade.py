@@ -53,6 +53,7 @@ from eren.execution.history import MissionStore
 from eren.execution.mission_manager import MissionManager, MissionUnavailableError
 from eren.engines.blender import BlenderExecutor
 from eren.engines.godot import GodotExecutor
+from eren.engines.obs import ObsExecutor
 from eren.execution.registry import ExecutorRegistry
 from eren.files.folders import FolderStore, default_files_root
 from eren.files.service import FileDiscovery, FileObserver
@@ -430,7 +431,8 @@ def create_default_facade(
 
     The executor registry holds the Blender executor (M6, CREATE only, experimental
     bypass OD-8) and the Godot executor (M7, OPEN and RUN of the configured project,
-    experimental bypass M7-D1); r9 R-10: registration only here. Missions for other
+    experimental bypass M7-D1) and the OBS executor (M8, recording start/stop and scene
+    switch in a running OBS, experimental bypass M8-D1); r9 R-10: registration only here. Missions for other
     engines are refused with "no executor available yet". The mission file, the folder list
     and the file index default to the per-user data folder
     (``%LOCALAPPDATA%\\KYRON``). Construction performs no I/O and starts no
@@ -439,6 +441,7 @@ def create_default_facade(
     registry = ExecutorRegistry()
     registry.add(BlenderExecutor())
     registry.add(GodotExecutor())  # M7: open or run the configured Godot project
+    registry.add(ObsExecutor())  # M8: recording sessions and scenes in a running OBS
     missions = MissionManager(registry, mission_store or MissionStore())
     root = files_root if files_root is not None else default_files_root()
     files = FileDiscovery(FileIndex(root / "index.sqlite3"), FolderStore(root / "folders.json"))

@@ -1826,6 +1826,224 @@
         "eren/engines/godot.py"
       ],
       "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/OBSBridge/Connection/obs_connection.py",
+      "source_sha256": "eefd8dbe3959baa2c6593bd933c577bd721f3a5005d803f023f05fcbe07b362f",
+      "destinations": [
+        "integrations/obs/client.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/OBSBridge/Connection/recording_connection.py",
+      "source_sha256": "195796972bfbbc0bc56d757b10d14eedcb47c62d873107aca608f0f3cc119882",
+      "destinations": [
+        "integrations/obs/client.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/OBSBridge/Connection/recording_stop_connection.py",
+      "source_sha256": "f562d306f2bd1e1e0388dcc16fda2ef6211202e7eb47c4df90b7917338bcbd5c",
+      "destinations": [
+        "integrations/obs/client.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/OBSBridge/Connection/recording_status_connection.py",
+      "source_sha256": "08907ab80cff74bb211dbab37a4d37c6b35a60da2bd0beba12b1b3cbc45e3985",
+      "destinations": [
+        "integrations/obs/client.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/OBSBridge/Connection/recording_path_connection.py",
+      "source_sha256": "baded9ab82003392533c0cc7abb0a3431f9ed5ceb67ed57e25bbb7d044766a77",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/OBSBridge/Connection/scene_connection.py",
+      "source_sha256": "5e9a1fbeb224792ea0ae8f646fc087a5b5732dd5a529c99a47586862a461bf9d",
+      "destinations": [
+        "integrations/obs/client.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/OBSBridge/Connection/scene_list_connection.py",
+      "source_sha256": "49d1f2bc85e89f3dc05231534290c51281e8a9b2c17e4b7778e3f52845a23c99",
+      "destinations": [
+        "integrations/obs/client.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/OBSBridge/Connection/current_scene_connection.py",
+      "source_sha256": "8e53eadc51b5cf0d6803a2f749cf4e4cb875c987cc688e62ec185e5baedcb8e7",
+      "destinations": [
+        "integrations/obs/client.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/RecordingSession/session_manager.py",
+      "source_sha256": "1554824927cee40e94a5fa90fb23443f053a5e02280d81286e611c782bd1f0bd",
+      "destinations": [
+        "eren/engines/obs_session.py",
+        "eren/engines/obs.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/RecordingSession/series_manager.py",
+      "source_sha256": "5a279adfce22b95bcb9a066d38219d0a90b0aa601dadc6c023d1fe1652a9c433",
+      "destinations": [
+        "eren/engines/obs_session.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/RecordingSession/part_manager.py",
+      "source_sha256": "bf7bfea8d2d3b7cdbc96b3470333b59aa6f20a0265c1e7a22e76c8f702d676e1",
+      "destinations": [
+        "eren/engines/obs_session.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/RecordingSession/folder_builder.py",
+      "source_sha256": "fab987b9339404de89f2e2847612eb86295e508530fba0c6321b1c3b2bdbb630",
+      "destinations": [
+        "eren/engines/obs_session.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/RecordingSession/metadata_manager.py",
+      "source_sha256": "b3f17bd3fe1a5180635760f7e1248778f9ea8cda4d30b22c428eb7ab6b8732a6",
+      "destinations": [
+        "eren/engines/obs_session.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/obs_engine.py",
+      "source_sha256": "31dd423041378b98bb2079d91780d8befff52450d6b16ed864a3ec5db824116f",
+      "destinations": [
+        "eren/engines/obs.py",
+        "eren/engines/obs_session.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/OBSBridge/Utils/obs_launcher.py",
+      "source_sha256": "9012b05650ec17238087581f361898fbf08d736a97258c532c8433ad8f421b3f",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/OBSBridge/Executors/launch_obs_executor.py",
+      "source_sha256": "f4fcdfcd85dab5939bfdcd2c4eacd52e4deceeae444209770471771318871f11",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/OBSBridge/Connection/source_list_connection.py",
+      "source_sha256": "d4981fb5edd9b531510a4abbe56bb2c4a028e5395b572c36c070dd81d75fa7e5",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/OBSBridge/command_processor.py",
+      "source_sha256": "c2aa124bef9691368cba95c6a00ed78f406238b9f177a6fb8c452f8674dc8b2a",
+      "destinations": [],
+      "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/M8-OBS-INTEGRATION.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/OBSBridge/Tests/test_locator.py",
+      "source_sha256": "5f042fb35a3aad01a7dcca4dcdc8ab4b78d48ca1822844d6c51f831abdb9b669",
+      "destinations": [],
+      "action": "exclude"
     }
   ]
 }

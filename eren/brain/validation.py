@@ -17,6 +17,10 @@ REQUIRED_FIELDS = MappingProxyType(
     {
         "OPEN": ("target",),
         "RUN": ("target",),  # M7-D2: added for "run" / "play" (not in the source)
+        "RECORD_START": ("target",),  # M8-D4: OBS phrases (eren/brain/phrases.py)
+        "RECORD_STOP": ("target",),
+        "SCENE": ("target",),
+        "MARK": ("target",),  # M8-D17/D18: timestamp markers
         "CLOSE": ("target",),
         "CREATE": ("target", "object"),
         "DELETE": ("target",),

@@ -30,6 +30,11 @@ LOG_FILE_BACKUP_COUNT = 5
 LOG_RETENTION_DAYS = 30
 DEFAULT_LOG_LEVEL = logging.INFO
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+# Third-party loggers silenced at configuration (M8, Owner decision M8-D11 (a)):
+# obsws-python logs its connection parameters, including the OBS password, at
+# INFO, and request payloads at DEBUG and ERROR (ADR-011 D16: logs never contain
+# secrets). KYRON's own loggers are not affected.
+SILENCED_LIBRARY_LOGGERS = ("obsws_python",)
 
 
 def default_log_directory() -> Path:
@@ -126,6 +131,8 @@ class LogManager:
             self._handlers.append(handler)
 
         self._logger.setLevel(DEFAULT_LOG_LEVEL)
+        for name in SILENCED_LIBRARY_LOGGERS:
+            logging.getLogger(name).setLevel(logging.CRITICAL)
         self._stage = _Stage.CONFIGURED
         self._logger.debug("Logging configured with built-in defaults.")
 

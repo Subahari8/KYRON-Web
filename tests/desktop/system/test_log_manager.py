@@ -17,9 +17,19 @@ from desktop.system.log_manager import (
     LOG_FILE_BACKUP_COUNT,
     LOG_FILE_MAX_BYTES,
     LOG_RETENTION_DAYS,
+    SILENCED_LIBRARY_LOGGERS,
     LogManager,
     default_log_directory,
 )
+
+
+@pytest.fixture(autouse=True)
+def _restore_library_logger_levels() -> Iterator[None]:
+    """configure() changes third-party logger levels globally; restore them after each test."""
+    saved = {name: logging.getLogger(name).level for name in SILENCED_LIBRARY_LOGGERS}
+    yield
+    for name, level in saved.items():
+        logging.getLogger(name).setLevel(level)
 
 
 @pytest.fixture
@@ -282,3 +292,48 @@ def test_manager_defaults_to_the_per_user_log_directory(
 
     assert manager.log_directory == tmp_path / "KYRON" / "logs"
     assert not manager.log_directory.exists()
+
+
+# M8 (Owner decision M8-D11 (a)): the OBS library must never reach KYRON's log output.
+
+
+def test_configure_silences_the_obs_library_logger(manager: LogManager) -> None:
+    logging.getLogger("obsws_python").setLevel(logging.NOTSET)
+    manager.configure()
+    assert SILENCED_LIBRARY_LOGGERS == ("obsws_python",)
+    for name in ("obsws_python", "obsws_python.baseclient.ObsClient", "obsws_python.reqs.ReqClient"):
+        assert not logging.getLogger(name).isEnabledFor(logging.ERROR), name
+
+
+def test_settings_level_does_not_re_enable_the_obs_library(manager: LogManager) -> None:
+    manager.configure()
+    manager.apply_settings({"level": "DEBUG"})
+    assert not logging.getLogger("obsws_python.baseclient.ObsClient").isEnabledFor(logging.DEBUG)
+
+
+def test_obs_connection_parameters_never_reach_the_log_output(tmp_path: Path, stream: io.StringIO) -> None:
+    """The real library logs the password at INFO; with KYRON's root configuration nothing of it is written."""
+    from obsws_python import ReqClient
+
+    root = LogManager(log_directory=tmp_path / "logs", logger_name=None, stream=stream)
+    root.configure()
+    dummy = "dummy-" + "value-for-the-log-test"
+    try:
+        with pytest.raises(Exception):
+            ReqClient(host="127.0.0.1", port=1, password=dummy, timeout=0.5)  # nothing listens on port 1
+        logging.getLogger("kyron_probe").info("KYRON's own INFO still reaches the output.")
+    finally:
+        root.shutdown()
+    written = stream.getvalue() + (tmp_path / "logs" / LOG_FILE_NAME).read_text(encoding="utf-8")
+    assert dummy not in written and "obsws_python" not in written
+    assert "KYRON's own INFO still reaches the output." in written
+
+
+def test_obs_client_guard_passes_once_logging_is_configured(manager: LogManager) -> None:
+    from integrations.obs.client import library_logging_is_safe
+
+    logging.getLogger("obsws_python").setLevel(logging.NOTSET)
+    assert not library_logging_is_safe()
+    manager.configure()
+    assert library_logging_is_safe()
+

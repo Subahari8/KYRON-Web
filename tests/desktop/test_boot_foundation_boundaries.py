@@ -29,7 +29,8 @@ STARTUP_PATH_FILES = (
 # desktop/mission_manager was excluded until M3; M4 (Mission Manager) adds the Missions panel there.
 # integrations was excluded until M5; M6 (Blender, experimental bypass OD-8) adds integrations/blender only.
 # M7 (Godot, experimental bypass M7-D1) adds integrations/godot (the launcher).
-EXCLUDED_FOLDERS = ("integrations/obs", "integrations/video_editing")
+# M8 (OBS, experimental bypass M8-D1) adds integrations/obs (client and credential reader).
+EXCLUDED_FOLDERS = ("integrations/video_editing",)
 NEW_MODULES = (
     "desktop.ui.theme_manager",
     "desktop.ui.main_window",
@@ -259,12 +260,14 @@ def test_new_modules_import_cleanly_in_a_fresh_interpreter(order: tuple[str, ...
         # M4: the facade also brings in eren.execution and eren.planning (missions); M5: eren.files.
         # M6: eren.engines (the Blender executor) and, through it, only the Blender Queue Client.
         # M7: the Godot executor and, through it, only the Godot launcher.
+        # M8: the OBS executor and, through it, only the OBS client and its credential reader.
         "allowed = ('eren', 'eren.core', 'eren.brain', 'eren.conversation', 'eren.execution', 'eren.planning', 'eren.files',"
         " 'eren.engines')\n"
         "eren = [m for m in sys.modules if m == 'eren' or m.startswith('eren.')]\n"
         "assert all(m in allowed or m.startswith(tuple(a + '.' for a in allowed[1:])) for m in eren), eren\n"
         "queue = {'integrations', 'integrations.blender', 'integrations.blender.queue_client',"
-        " 'integrations.godot', 'integrations.godot.launcher'}\n"
+        " 'integrations.godot', 'integrations.godot.launcher',"
+        " 'integrations.obs', 'integrations.obs.client', 'integrations.obs.credentials'}\n"
         "assert not any((m == 'integrations' or m.startswith('integrations.')) and m not in queue for m in sys.modules)\n"
         "assert 'bpy' not in sys.modules and 'bmesh' not in sys.modules\n"
         "print('ok')\n"
