@@ -36,6 +36,12 @@ AA-M5): before that chat fallback, a ``NOT_UNDERSTOOD`` request is checked
 against the four user-memory commands; a recognized one is answered from the
 per-user User Memory store as a direct request (``kind="memory"``), never a
 mission and never sent to the chat model. Other requests are unchanged.
+
+M12 (EX-004; Owner decisions M12-D1 to M12-D7; Architecture Authority AA-W1,
+AA-W5): a request that is not an understood application command is checked
+against the web command forms, whatever the Brain's outcome, before memory and
+chat. A complete form opens a listed site or a search in the default browser as
+a direct request (``kind="web"``), never a mission. Other requests are unchanged.
 """
 
 from __future__ import annotations
@@ -56,6 +62,7 @@ from eren.conversation.handler import Outcome, OutcomeKind, RequestHandler
 from eren.core.contracts import (
     CHAT_RESULT_KIND,
     MEMORY_RESULT_KIND,
+    WEB_RESULT_KIND,
     ErenObserver,
     ErenRequest,
     ErenResult,
@@ -73,6 +80,7 @@ from eren.execution.mission_manager import MissionManager, MissionUnavailableErr
 from eren.engines.blender import BlenderExecutor
 from eren.engines.godot import GodotExecutor
 from eren.engines.premiere import PremiereExecutor
+from eren.engines.web import WebAnswer, WebCommands, WebStatus
 from eren.engines.obs import ObsExecutor
 from eren.execution.registry import ExecutorRegistry
 from eren.files.folders import FolderStore, default_files_root
@@ -98,6 +106,11 @@ _MEMORY_STATUS = {  # M10 FR-MM-07
     AnswerStatus.COMPLETED: ResultStatus.COMPLETED,
     AnswerStatus.UNSUPPORTED: ResultStatus.UNSUPPORTED,
     AnswerStatus.ERROR: ResultStatus.ERROR,
+}
+_WEB_STATUS = {  # M12 FR-WB-10
+    WebStatus.COMPLETED: ResultStatus.COMPLETED,
+    WebStatus.UNSUPPORTED: ResultStatus.UNSUPPORTED,
+    WebStatus.ERROR: ResultStatus.ERROR,
 }
 _CHAT_STATUS = {  # FR-AI-06: refused when Ollama or the model is unavailable; an error on failure
     ChatStatus.OK: ResultStatus.COMPLETED,
@@ -145,6 +158,7 @@ class ErenFacade:
         chat: AIService | None = None,
         session: SessionCache | None = None,
         memory: UserMemory | None = None,
+        web: WebCommands | None = None,
     ) -> None:
         """Prepare the facade; no thread starts until ``start()``.
 
@@ -160,6 +174,7 @@ class ErenFacade:
                 given and this is omitted.
             memory: The User Memory store (M10); ``None`` disables memory
                 commands.
+            web: Web commands (M12); ``None`` disables them.
 
         Raises:
             ValueError: If ``stop_timeout`` is not positive.
@@ -172,6 +187,7 @@ class ErenFacade:
         self._chat = chat
         self._session = session if session is not None else (SessionCache() if chat is not None else None)
         self._memory = memory
+        self._web = web
         self._search_ids = itertools.count(1)
         self._stop_timeout = stop_timeout
         self._queue: queue.Queue[tuple[int, ErenRequest] | _Search | _Stop] = queue.Queue()
@@ -383,12 +399,13 @@ class ErenFacade:
                 reason=type(error).__name__,
                 error=type(error).__name__,
             )
-        if (
-            self._missions is not None
-            and outcome.kind is OutcomeKind.UNDERSTOOD
-            and is_mission_request(outcome.thought)
-        ):
+        app_command = outcome.kind is OutcomeKind.UNDERSTOOD and is_mission_request(outcome.thought)
+        if self._missions is not None and app_command:
             return self._create_mission(request_id, outcome)
+        if self._web is not None and not app_command:  # M12: AA-W1, after app commands, before memory and chat
+            web_result = self._answer_web(request_id, request.text, outcome)
+            if web_result is not None:
+                return web_result
         if self._memory is not None and outcome.kind is OutcomeKind.NOT_UNDERSTOOD:
             command = parse_memory_command(request.text)  # M10: AA-M1, after the Brain, before chat
             if command is not None:
@@ -405,6 +422,24 @@ class ErenFacade:
             reason=outcome.reason,
             thought=outcome.thought,
         )
+
+    def _answer_web(self, request_id: int, text: str, outcome: Outcome) -> ErenResult | None:
+        """Answer a web command, or return ``None`` if ``text`` is not one (M12); never logs the text or address."""
+        if self._web is None:
+            return None
+        try:
+            answer: WebAnswer | None = self._web.answer(text)
+        except Exception as error:  # noqa: BLE001 - an unexpected failure becomes an error result
+            _LOGGER.error("EREN request %d web command failed: %s.", request_id, type(error).__name__)
+            return ErenResult(request_id=request_id, status=ResultStatus.ERROR, kind=WEB_RESULT_KIND,
+                              message=ERROR_MESSAGE, reason=type(error).__name__, thought=outcome.thought,
+                              error=type(error).__name__)
+        if answer is None:
+            return None
+        status = _WEB_STATUS[answer.status]
+        _LOGGER.info("EREN request %d %s (web: %s, %s).", request_id, status.value, answer.kind, answer.reason)
+        return ErenResult(request_id=request_id, status=status, kind=WEB_RESULT_KIND, message=answer.message,
+                          reason=answer.reason, thought=outcome.thought)
 
     def _answer_memory(self, request_id: int, command: MemoryCommand, outcome: Outcome) -> ErenResult:
         """Answer a user-memory command (M10 FR-MM-07); never logs keys or values."""
@@ -563,5 +598,6 @@ def create_default_facade(
     files = FileDiscovery(FileIndex(root / "index.sqlite3"), FolderStore(root / "folders.json"))
     chat = AIService()  # M9: the local Ollama provider; ai.json is read per request, not here
     memory = UserMemory()  # M10: %LOCALAPPDATA%\KYRON\memory\user_memory.json, read per command
+    web = WebCommands()  # M12: %LOCALAPPDATA%\KYRON\web.json, read per open request
     return ErenFacade(RequestHandler(_LazyBrain()), stop_timeout=stop_timeout, missions=missions, files=files,
-                      chat=chat, memory=memory)
+                      chat=chat, memory=memory, web=web)

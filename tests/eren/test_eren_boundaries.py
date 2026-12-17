@@ -21,6 +21,7 @@ FORBIDDEN_ROOTS = {
     "PyQt6", "PyQt5", "PySide6", "PySide2", "desktop", "integrations", "bpy", "bmesh", "mathutils",
     "subprocess", "multiprocessing", "socket", "urllib", "http", "requests", "ollama",
     "speech_recognition", "pyttsx3", "edge_tts", "pyautogui", "PIL", "asyncio", "concurrent",
+    "webbrowser",  # M12 (EX-004, AA-W3): only eren/engines/web.py
 }
 # M6 (ADR-011 D11, experimental bypass OD-8): the Blender executor may use its integrations adapter,
 # the Queue Client, and nothing else from integrations (never the add-on, never bpy).
@@ -34,7 +35,10 @@ ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender
                                # Ollama provider is the only EREN module that may use HTTP and sockets, and the AI
                                # configuration may parse its base URL. Nothing else in eren gains network access.
                                "eren/ai/ollama_provider.py": {"urllib.error", "urllib.request", "socket"},
-                               "eren/ai/config.py": {"urllib.parse"}}
+                               "eren/ai/config.py": {"urllib.parse"},
+                               # M12 (EX-004; ADR-011 D11, AA-W3): the default browser, and text encoding and
+                               # address parsing. No network library.
+                               "eren/engines/web.py": {"urllib.parse", "webbrowser"}}
 # M4 added eren/planning and eren/execution; M5 added eren/files.
 EMPTY_PACKAGES = ("voice", "vision")  # M6 adds eren/engines/blender.py; M9 (AI-010) fills eren/ai and eren/memory
 

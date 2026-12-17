@@ -46,6 +46,7 @@ __all__ = [
 MAX_REQUEST_LENGTH = 2000
 CHAT_RESULT_KIND = "chat"  # M9 (AI-010): ``ErenResult.kind`` of an answer from the local chat model
 MEMORY_RESULT_KIND = "memory"  # M10 (MM-004, AA-M5): ``ErenResult.kind`` of a user-memory answer
+WEB_RESULT_KIND = "web"  # M12 (EX-004, AA-W5): ``ErenResult.kind`` of a web command answer
 
 
 class InvalidRequestError(ValueError):

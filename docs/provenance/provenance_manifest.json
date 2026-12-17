@@ -2272,6 +2272,30 @@
       "source_sha256": "4c04df665ec9cee2309d75f0c6ab0ae32fa818bb77bd5cbbb25ced88b46eddb0",
       "destinations": [],
       "action": "exclude"
+    },
+    {
+      "record": "docs/provenance/EX-004-WEB-COMMANDS.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/web_engine_next.py",
+      "source_sha256": "b649da0595427857a28c1c815bb4f45ebc4647af70223ad9f69addcfae50b8c0",
+      "destinations": [
+        "eren/engines/web.py"
+      ],
+      "action": "combine"
+    },
+    {
+      "record": "docs/provenance/EX-004-WEB-COMMANDS.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Engines/web_engine.py",
+      "source_sha256": "3380a10256922011819cbe7ed1fb12235b8d70cf2470e96392ac1ad7b8c1b2d5",
+      "destinations": [
+        "eren/engines/web.py"
+      ],
+      "action": "combine"
     }
   ]
 }

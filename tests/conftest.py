@@ -9,6 +9,9 @@ Ollama transport is replaced by one that refuses to connect, so a request
 that reaches the chat path gets the "Ollama is not running" refusal unless
 the test injects a fake transport. The live server is used only in the
 Project Owner's manual test.
+
+M12 (EX-004): no automated test opens a real browser. ``webbrowser.open``
+fails the test unless the test replaces it.
 """
 
 from __future__ import annotations
@@ -36,3 +39,13 @@ def no_real_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
         raise urllib.error.URLError(ConnectionRefusedError(10061, "refused in tests"))
 
     monkeypatch.setattr("eren.ai.ollama_provider.urllib.request.urlopen", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_real_browser(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail any test that would open a real browser (EX-004)."""
+
+    def refuse(*args: object, **kwargs: object) -> bool:
+        raise AssertionError("a test tried to open a real browser")
+
+    monkeypatch.setattr("webbrowser.open", refuse)
