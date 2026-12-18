@@ -37,5 +37,6 @@
 | R-31 | Launching OBS (`launch_obs_executor`, `Utils/obs_launcher.py`) | ErenAI `Engines/OBSBridge/` | Deferred (V1: OBS must already be running) | M8-D5, M8-D8 |
 | R-32 | KYRON Camera Foundation (native preview, camera service, frame capture) and camera-based Eren Vision (object recognition, OCR, gestures, visual context) | Project Owner proposal (2026-12-11); no source code | Deferred to V2 | M8-D9 |
 | R-33 | Organizing and renaming Windows Camera recordings into recording sessions (`rename_latest_camera_recording`) | ErenAI `Engines/obs_engine.py` | Deferred to a future scope (would need a scope amendment under A-4 rule 7, with B-6 and R-15, and an ADR-level decision) | M8-D10 |
+| R-35 | Voice phrases for Windows start-up: "enable startup", "disable startup", "startup status" | ErenAI `eren.py` (command branches calling `enable_startup`, `disable_startup`, `startup_enabled`) | Not carried forward (replaced by the tray menu entry "Start with Windows") | M14-D7; SY-003 FR-ST-02, FR-ST-07; A-4 R6 §3 row 16 |
 
 **Not listed:** behaviour absorbed into V1 designs rather than removed — for example ErenAI's task queue and dispatcher, absorbed into the single Mission Manager (ADR-011 D10). It is recorded in the provenance records of the package that reconstructs it.

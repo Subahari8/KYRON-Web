@@ -25,6 +25,7 @@ chat result adds the exchange to the transcript. Nothing is saved.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import Qt
@@ -46,6 +47,7 @@ from desktop.ui.file_search import FileSearchPanel
 from desktop.ui.conversation_view import ConversationView
 from eren.core.contracts import (
     CHAT_RESULT_KIND,
+    REST_RESULT_KIND,
     ErenResult,
     FacadeState,
     FacadeStatus,
@@ -70,6 +72,7 @@ STATE_TEXT = {
     FacadeState.STOPPED: "Stopped",
 }
 FEEDBACK_LIMIT = 200
+REST_REFUSED = "KYRON cannot hide here, because Windows offers no tray. The window stays open."
 
 
 def _first_line(text: str) -> str:
@@ -120,6 +123,7 @@ class MainWindow(QWidget):
         self.mission_panel: MissionPanel | None = None
         self.file_panel: FileSearchPanel | None = None
         self.conversation: ConversationView | None = None
+        self._rest_handler: Callable[[], bool] | None = None  # M14: set by the tray through WindowManager
         self._submitted: dict[int, str] = {}  # request id -> text, until its result arrives (M9)
         if assistant is not None:
             self.bridge = ErenBridge(assistant)
@@ -194,11 +198,23 @@ class MainWindow(QWidget):
         if not isinstance(result, ErenResult):
             return
         text = self._submitted.pop(result.request_id, None)
+        if result.kind == REST_RESULT_KIND and (self._rest_handler is None or not self._rest_handler()):
+            self.unified_input.show_feedback(InputState.UNSUPPORTED, REST_REFUSED)
+            return
         if result.kind == CHAT_RESULT_KIND and text is not None and self.conversation is not None:
             self.conversation.add_exchange(text, result.message)  # M9: the full answer is in the transcript
             self.unified_input.show_feedback(_INPUT_STATE[result.status], _first_line(result.message))
             return
         self.unified_input.show_feedback(_INPUT_STATE[result.status], result.message)
+
+    def set_rest_handler(self, handler: Callable[[], bool]) -> None:
+        """Use ``handler`` to hide the window when EREN rests (M14 FR-ST-17)."""
+        self._rest_handler = handler
+
+    def show_briefing(self, text: str) -> None:
+        """Show EREN's start-up briefing in the Home conversation (M14 FR-ST-14)."""
+        if self.conversation is not None:
+            self.conversation.add_eren_message(text)
 
     def _search_files(self, query: str) -> None:
         """Hand a file search to EREN without waiting; the result arrives via the bridge."""

@@ -23,9 +23,12 @@ An EREN start failure is logged and leaves the desktop running without EREN.
 
 from __future__ import annotations
 
-from typing import Protocol
+from collections.abc import Callable
+from datetime import datetime
+from typing import Any, Protocol
 
 from desktop.system.application_context import ApplicationContext
+from desktop.system.tray import TrayController
 from shared.configuration.config_manager import ConfigManager
 from desktop.ui.eren_bridge import AssistantPort
 from desktop.ui.theme_manager import ThemeManager
@@ -63,6 +66,7 @@ class StartupManager:
         theme_manager: _Theme | None = None,
         window_manager: _Windows | None = None,
         assistant: _Assistant | None = None,
+        tray_factory: Callable[..., Any] = TrayController,
     ) -> None:
         """Prepare startup for ``context``; nothing runs until ``start()``.
 
@@ -77,6 +81,8 @@ class StartupManager:
         self._window_manager: _Windows = window_manager or WindowManager(self._assistant)
         self._runtime: Runtime | None = None
         self._start_called = False
+        self._tray_factory = tray_factory
+        self._tray: Any = None  # M14: kept alive for the application's lifetime
 
     @property
     def runtime(self) -> Runtime | None:
@@ -157,7 +163,27 @@ class StartupManager:
 
         context.record_startup_status(stage="running", started=True)
         context.log_manager.logger.info("KYRON startup complete.")
+        self._start_tray()
         self._start_assistant()
+
+    def show_window(self) -> None:
+        """Show the main window again (M14 FR-ST-04, FR-ST-10)."""
+        self._window_manager.show_window()  # type: ignore[attr-defined]
+
+    def show_briefing(self, now: datetime | None = None) -> None:
+        """Show EREN's start-up briefing, if EREN is running (M14 FR-ST-14)."""
+        text = self._assistant.start_briefing(now)  # type: ignore[attr-defined]
+        if text is not None:
+            self._window_manager.show_briefing(text)  # type: ignore[attr-defined]
+
+    def _start_tray(self) -> None:
+        """Create the tray after the window (M14 FR-ST-01); a failure never stops KYRON (FR-ST-13)."""
+        context = self._context
+        try:
+            self._tray = self._tray_factory(self._window_manager, self._assistant, context.app.aboutToQuit)
+            self._tray.start()
+        except Exception as error:  # noqa: BLE001 - the tray must not take the desktop down
+            context.log_manager.logger.error("Tray not available: %s.", type(error).__name__)
 
     def _start_assistant(self) -> None:
         """Register EREN's one stop cleanup, then start its worker (D15 rules 1, 8)."""

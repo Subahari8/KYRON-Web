@@ -2296,6 +2296,30 @@
         "eren/engines/web.py"
       ],
       "action": "combine"
+    },
+    {
+      "record": "docs/provenance/SY-003-SYSTEM-TRAY.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Managers/tray_engine.py",
+      "source_sha256": "0264bc66a4f6404c737c7051728eb9a1438c499aca5f95cf9182b02b2ef4defb",
+      "destinations": [
+        "desktop/system/tray.py"
+      ],
+      "action": "rewrite"
+    },
+    {
+      "record": "docs/provenance/SY-003-SYSTEM-TRAY.md",
+      "repository": "ErenAI",
+      "source_kind": "snapshot",
+      "snapshot": "S-ERN-1",
+      "source_path": "Managers/startup_manager.py",
+      "source_sha256": "3008aefd13b16005e7d6eef90938535c2174982eb88966f42e87189ae63de038",
+      "destinations": [
+        "desktop/system/launch_at_login.py"
+      ],
+      "action": "rewrite"
     }
   ]
 }

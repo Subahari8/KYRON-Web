@@ -44,11 +44,19 @@ class ConversationView(QFrame):
         """Append the user's message and EREN's answer, keeping at most ``MAX_ENTRIES`` entries."""
         self._entries.append((USER_LABEL, user_text))
         self._entries.append((EREN_LABEL, answer))
+        self._refresh()
+
+    def _refresh(self) -> None:
         del self._entries[: max(0, len(self._entries) - MAX_ENTRIES)]
         self.text.setPlainText("\n\n".join(f"{speaker}: {content}" for speaker, content in self._entries))
         scroll = self.text.verticalScrollBar()
         if scroll is not None:
             scroll.setValue(scroll.maximum())
+
+    def add_eren_message(self, text: str) -> None:
+        """Append one message from EREN, such as the start-up briefing (M14 FR-ST-14)."""
+        self._entries.append((EREN_LABEL, text))
+        self._refresh()
 
     def entries(self) -> list[tuple[str, str]]:
         """Return a copy of the entries shown, oldest first."""

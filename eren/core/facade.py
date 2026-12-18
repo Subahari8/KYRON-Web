@@ -42,6 +42,14 @@ AA-W5): a request that is not an understood application command is checked
 against the web command forms, whatever the Brain's outcome, before memory and
 chat. A complete form opens a listed site or a search in the default browser as
 a direct request (``kind="web"``), never a mission. Other requests are unchanged.
+
+M14 (SY-003; Owner decisions M14-D1 to M14-D9; Architecture Authority AA-T7 to
+AA-T9): ``start_briefing`` returns the fixed start-up briefing. The Brain still
+processes every message first, unchanged. For the first message after a
+briefing only, a message that states plans is then acknowledged and its action
+is **withheld**: no mission, web, memory or AI request. The check cannot start
+or change anything. "You can rest" is answered as a direct request
+(``kind="rest"``) after application and web commands; the desktop hides its window.
 """
 
 from __future__ import annotations
@@ -50,6 +58,7 @@ import itertools
 import logging
 import queue
 import threading
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -58,10 +67,12 @@ from eren.ai.service import AIService
 from eren.ai.skills import CHAT
 from eren.brain.brain import Brain, BrainResult
 from eren.brain.knowledge import KnowledgeBase
+from eren.conversation.daily import PLAN_ANSWER, REST_ANSWER, briefing_text, is_plan_statement, is_rest_request
 from eren.conversation.handler import Outcome, OutcomeKind, RequestHandler
 from eren.core.contracts import (
     CHAT_RESULT_KIND,
     MEMORY_RESULT_KIND,
+    REST_RESULT_KIND,
     WEB_RESULT_KIND,
     ErenObserver,
     ErenRequest,
@@ -188,6 +199,7 @@ class ErenFacade:
         self._session = session if session is not None else (SessionCache() if chat is not None else None)
         self._memory = memory
         self._web = web
+        self._briefed = False  # M14: the next message is the first one after a briefing
         self._search_ids = itertools.count(1)
         self._stop_timeout = stop_timeout
         self._queue: queue.Queue[tuple[int, ErenRequest] | _Search | _Stop] = queue.Queue()
@@ -235,6 +247,19 @@ class ErenFacade:
             self._queue.put((request_id, request))
         _LOGGER.info("EREN request %d accepted (%s).", request_id, request.source.value)
         return request_id
+
+    def start_briefing(self, now: datetime | None = None) -> str | None:
+        """Return the start-up briefing, or ``None`` if EREN is not running (M14 FR-ST-14).
+
+        Fixed text: no AI model is loaded or contacted. The next message is then
+        checked once for a plan statement (FR-ST-15).
+        """
+        with self._lock:
+            if self._state not in (FacadeState.IDLE, FacadeState.PROCESSING):
+                return None
+            self._briefed = True
+        _LOGGER.info("Start-up briefing given.")
+        return briefing_text((now if now is not None else datetime.now()).hour)
 
     # -- missions (M4): all return immediately ---------------------------------
 
@@ -382,6 +407,8 @@ class ErenFacade:
             self._notify_status()
 
     def _answer(self, request_id: int, request: ErenRequest) -> ErenResult:
+        with self._lock:
+            first_after_briefing, self._briefed = self._briefed, False  # M14: one message only
         try:
             outcome = self._handler.handle(request.text)
         except Exception as error:  # noqa: BLE001 - every failure becomes an error result
@@ -399,6 +426,8 @@ class ErenFacade:
                 reason=type(error).__name__,
                 error=type(error).__name__,
             )
+        if first_after_briefing and is_plan_statement(request.text):  # M14: after the Brain; only withholds
+            return self._acknowledge_plans(request_id, request.text, outcome)
         app_command = outcome.kind is OutcomeKind.UNDERSTOOD and is_mission_request(outcome.thought)
         if self._missions is not None and app_command:
             return self._create_mission(request_id, outcome)
@@ -406,6 +435,10 @@ class ErenFacade:
             web_result = self._answer_web(request_id, request.text, outcome)
             if web_result is not None:
                 return web_result
+        if not app_command and is_rest_request(request.text):  # M14: after web commands, before memory and chat
+            _LOGGER.info("EREN request %d completed (rest).", request_id)
+            return ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=REST_RESULT_KIND,
+                              message=REST_ANSWER, reason="rest", thought=outcome.thought)
         if self._memory is not None and outcome.kind is OutcomeKind.NOT_UNDERSTOOD:
             command = parse_memory_command(request.text)  # M10: AA-M1, after the Brain, before chat
             if command is not None:
@@ -422,6 +455,14 @@ class ErenFacade:
             reason=outcome.reason,
             thought=outcome.thought,
         )
+
+    def _acknowledge_plans(self, request_id: int, text: str, outcome: Outcome) -> ErenResult:
+        """Acknowledge the plans given after a briefing; carry nothing out and never log the text (M14)."""
+        if self._session is not None:
+            self._session.add(text, PLAN_ANSWER)  # FR-ST-16: this session's memory only
+        _LOGGER.info("EREN request %d completed (briefing: plans acknowledged).", request_id)
+        return ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=CHAT_RESULT_KIND,
+                          message=PLAN_ANSWER, reason="plans_acknowledged", thought=outcome.thought)
 
     def _answer_web(self, request_id: int, text: str, outcome: Outcome) -> ErenResult | None:
         """Answer a web command, or return ``None`` if ``text`` is not one (M12); never logs the text or address."""

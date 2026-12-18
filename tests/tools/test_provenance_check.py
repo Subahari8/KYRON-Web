@@ -172,4 +172,4 @@ def test_exit_codes(tmp_path, capsys):
 def test_real_repository_passes():
     findings, stats = pc.check(REPO_ROOT, REPO_ROOT / "docs" / "provenance" / "sources.json", False)
     assert findings == []
-    assert stats["entries"] == 199  # M6 added 27 (S-ERN-1 BlenderBridge); M7 1 (development_engine); M8 19 (OBS); M9 11 (AI-010); M10 6 (MM-004); M11 3 (PR-003); M12 2 (EX-004)
+    assert stats["entries"] == 201  # M6 added 27 (S-ERN-1 BlenderBridge); M7 1 (development_engine); M8 19 (OBS); M9 11 (AI-010); M10 6 (MM-004); M11 3 (PR-003); M12 2 (EX-004); M14 2 (SY-003)

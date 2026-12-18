@@ -12,6 +12,11 @@ Project Owner's manual test.
 
 M12 (EX-004): no automated test opens a real browser. ``webbrowser.open``
 fails the test unless the test replaces it.
+
+M14 (SY-003): no automated test touches the real Windows start-up list, shows
+a real tray icon or message box, or reaches a running KYRON. The registry is
+replaced by one that fails the test, Windows offers no tray unless a test says
+so, and the one-instance lock and channel follow the temporary ``LOCALAPPDATA``.
 """
 
 from __future__ import annotations
@@ -49,3 +54,18 @@ def no_real_browser(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError("a test tried to open a real browser")
 
     monkeypatch.setattr("webbrowser.open", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_real_windows_integration(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep tests away from the real start-up list, tray and message boxes (SY-003)."""
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError("a test tried to use the real Windows registry or a real message box")
+
+    for name in ("OpenKey", "CreateKeyEx", "SetValueEx", "DeleteValue", "QueryValueEx"):
+        monkeypatch.setattr(f"desktop.system.launch_at_login.winreg.{name}", refuse)
+    monkeypatch.setattr("desktop.system.tray.tray_available", lambda: False)
+    monkeypatch.setattr("desktop.system.tray.ask_user", refuse)
+    monkeypatch.setattr("desktop.system.tray.tell_user", refuse)
+    monkeypatch.setattr("main.tell_user", refuse)

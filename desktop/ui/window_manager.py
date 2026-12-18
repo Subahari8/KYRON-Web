@@ -5,12 +5,18 @@ and ``window.height`` from configuration, sets the ``MainWindow`` desktop shell
 (M2) as the central widget, passing it the theme and configuration, applies
 the theme background and shows the window.
 ``window.maximize`` is validated by ``ConfigManager`` but not applied here.
+
+M14 (SY-003): the window can be hidden and shown again. A close handler, set by
+the tray, may turn closing into hiding; without one, closing works as before.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QCloseEvent
 from PyQt6.QtWidgets import QMainWindow
 
 from desktop.ui.eren_bridge import AssistantPort
@@ -24,6 +30,18 @@ if TYPE_CHECKING:
 @runtime_checkable
 class _ThemeValues(Protocol):
     def get(self, key: str, default: object = None) -> object: ...
+
+
+class _KyronWindow(QMainWindow):
+    """The main window; ``close_handler`` may turn closing into hiding (M14 FR-ST-03)."""
+
+    close_handler: Callable[[], bool] | None = None
+
+    def closeEvent(self, event: QCloseEvent | None) -> None:  # noqa: N802 - Qt API
+        if event is not None and self.close_handler is not None and self.close_handler():
+            event.ignore()
+            return
+        super().closeEvent(event)
 
 
 class WindowManager:
@@ -55,7 +73,7 @@ class WindowManager:
         window_settings = config.get("window")
         background = self._background(theme)
 
-        window = QMainWindow()
+        window = _KyronWindow()
         window.setWindowTitle(window_settings["title"])
         window.resize(window_settings["width"], window_settings["height"])
         shell_theme = theme if isinstance(theme, ThemeManager) else None
@@ -63,6 +81,40 @@ class WindowManager:
         window.setStyleSheet(f"QMainWindow {{ background: {background}; }}")
         self.window = window
         window.show()
+
+    def show_window(self) -> None:
+        """Show, restore and raise the window, ready for typing (M14 FR-ST-04: the one resume action)."""
+        if self.window is None:
+            return
+        self.window.setWindowState(self.window.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.window.show()
+        self.window.raise_()
+        self.window.activateWindow()
+        shell = self.window.centralWidget()
+        if shell is not None:
+            shell.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def hide_window(self) -> None:
+        """Hide the window without closing it (M14)."""
+        if self.window is not None:
+            self.window.hide()
+
+    def set_close_handler(self, handler: Callable[[], bool]) -> None:
+        """Let ``handler`` decide whether closing only hides the window (M14)."""
+        if isinstance(self.window, _KyronWindow):
+            self.window.close_handler = handler
+
+    def set_rest_handler(self, handler: Callable[[], bool]) -> None:
+        """Pass ``handler`` to the shell for EREN's rest answer (M14)."""
+        shell = self.window.centralWidget() if self.window is not None else None
+        if isinstance(shell, MainWindow):
+            shell.set_rest_handler(handler)
+
+    def show_briefing(self, text: str) -> None:
+        """Show EREN's start-up briefing in the shell (M14)."""
+        shell = self.window.centralWidget() if self.window is not None else None
+        if isinstance(shell, MainWindow):
+            shell.show_briefing(text)
 
     @staticmethod
     def _background(theme: object) -> str:
