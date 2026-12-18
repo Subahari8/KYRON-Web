@@ -147,12 +147,20 @@ def test_missing_model_message_names_the_model(facades: list[ErenFacade]) -> Non
 
 
 def test_default_facade_refuses_cleanly_without_ollama(facades: list[ErenFacade], tmp_path: Path) -> None:
-    # The suite fixture makes the default transport refuse (no live Ollama in tests); KYRON never starts it.
+    # AI-011 (M9-D4 superseded within scope): the default facade composes the AI runtime. In tests no Ollama is
+    # reachable (port 11434 refused) and the default install path does not exist, so the runtime settles on
+    # NOT_INSTALLED and a chat is refused cleanly with that approved status text (O-4).
+    from eren.ai.runtime import PREPARING, RuntimeState, RuntimeStatus
     facade = create_default_facade(mission_store=MissionStore(tmp_path / "missions.json"), files_root=tmp_path / "files")
     facades.append(facade)
     facade.start()
+    deadline = time.monotonic() + 5
+    while facade.ai_status().state in PREPARING and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert facade.ai_status().state is RuntimeState.NOT_INSTALLED
     result = ask(facade, "hello there")
-    assert (result.status, result.kind) == (ResultStatus.UNSUPPORTED, CHAT_KIND) and "Ollama is not running" in result.message
+    expected = RuntimeStatus(RuntimeState.NOT_INSTALLED, "llama3.2:3b").text
+    assert (result.status, result.kind, result.message) == (ResultStatus.UNSUPPORTED, CHAT_KIND, expected)
 
 
 def test_chat_model_comes_from_ai_json(facades: list[ErenFacade], isolated_local_app_data: Path) -> None:

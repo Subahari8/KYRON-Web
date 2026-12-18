@@ -34,7 +34,11 @@ ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender
                                # M9 (AI-010; ADR-011 D3 places the Ollama provider in eren/ai; AA-3): the local
                                # Ollama provider is the only EREN module that may use HTTP and sockets, and the AI
                                # configuration may parse its base URL. Nothing else in eren gains network access.
-                               "eren/ai/ollama_provider.py": {"urllib.error", "urllib.request", "socket"},
+                               "eren/ai/ollama_provider.py": {"urllib.error", "urllib.request", "socket",
+                                                              "urllib.parse"},  # AI-011: raw-socket client
+                               # AI-011 (Addendum B Rev. 0.6 §4.1; Q-3, Q-C5): the runtime may use only the
+                               # owned-Ollama adapter; it has no network access of its own.
+                               "eren/ai/runtime.py": {"integrations.ollama.server"},
                                "eren/ai/config.py": {"urllib.parse"},
                                # M12 (EX-004; ADR-011 D11, AA-W3): the default browser, and text encoding and
                                # address parsing. No network library.
@@ -92,7 +96,8 @@ def test_eren_imports_without_qt_or_desktop() -> None:
         "allowed = {'integrations', 'integrations.blender', 'integrations.blender.queue_client',"
         " 'integrations.godot', 'integrations.godot.launcher',"
         " 'integrations.obs', 'integrations.obs.client', 'integrations.obs.credentials',"
-        " 'integrations.video_editing', 'integrations.video_editing.premiere_launcher'}\n"  # M11 (PR-003)
+        " 'integrations.video_editing', 'integrations.video_editing.premiere_launcher',"  # M11 (PR-003)
+        " 'integrations.ollama', 'integrations.ollama.server'}\n"  # AI-011: the owned Ollama server only
         "loaded = [m for m in sys.modules if m.split('.')[0] in "
         "('PyQt6', 'desktop', 'integrations', 'bpy', 'bmesh') and m not in allowed]\n"
         "assert loaded == [], loaded\n"

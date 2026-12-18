@@ -74,6 +74,7 @@ class ErenBridge(QObject):
     missions_changed = pyqtSignal(object)
     index_status_changed = pyqtSignal(object)
     search_result_ready = pyqtSignal(object)
+    ai_status_changed = pyqtSignal(object)  # AI-011: local AI runtime status
 
     def __init__(self, assistant: AssistantPort) -> None:
         """Register this bridge as a request, mission and file observer of ``assistant``."""
@@ -82,6 +83,20 @@ class ErenBridge(QObject):
         assistant.add_observer(self)
         assistant.add_mission_observer(self)
         assistant.add_file_observer(self)
+        add_ai_observer = getattr(assistant, "add_ai_observer", None)  # AI-011; optional for older facades
+        if add_ai_observer is not None:
+            add_ai_observer(self)
+
+    # -- local AI runtime (AI-011) -------------------------------------------------
+
+    def ai_status(self) -> object | None:
+        """Return the AI runtime status snapshot, or ``None`` without runtime management."""
+        status = getattr(self._assistant, "ai_status", None)
+        return status() if status is not None else None
+
+    def on_ai_status(self, status: object) -> None:
+        """AI runtime observer: queue ``status`` to the main thread (called on an EREN thread)."""
+        self.ai_status_changed.emit(status)
 
     # -- file discovery (M5): every call returns immediately ----------------------
 

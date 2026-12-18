@@ -63,6 +63,7 @@ from pathlib import Path
 from typing import Protocol
 
 from eren.ai.provider import ChatStatus
+from eren.ai.runtime import AIRuntime, RuntimeObserver, RuntimeStatus
 from eren.ai.service import AIService
 from eren.ai.skills import CHAT
 from eren.brain.brain import Brain, BrainResult
@@ -170,6 +171,7 @@ class ErenFacade:
         session: SessionCache | None = None,
         memory: UserMemory | None = None,
         web: WebCommands | None = None,
+        runtime: AIRuntime | None = None,
     ) -> None:
         """Prepare the facade; no thread starts until ``start()``.
 
@@ -186,6 +188,8 @@ class ErenFacade:
             memory: The User Memory store (M10); ``None`` disables memory
                 commands.
             web: Web commands (M12); ``None`` disables them.
+            runtime: Local AI runtime management (AI-011); ``None`` keeps the
+                AI-010 behaviour (Ollama must already be running).
 
         Raises:
             ValueError: If ``stop_timeout`` is not positive.
@@ -199,6 +203,7 @@ class ErenFacade:
         self._session = session if session is not None else (SessionCache() if chat is not None else None)
         self._memory = memory
         self._web = web
+        self._runtime = runtime
         self._briefed = False  # M14: the next message is the first one after a briefing
         self._search_ids = itertools.count(1)
         self._stop_timeout = stop_timeout
@@ -260,6 +265,22 @@ class ErenFacade:
             self._briefed = True
         _LOGGER.info("Start-up briefing given.")
         return briefing_text((now if now is not None else datetime.now()).hour)
+
+    # -- local AI runtime (AI-011): all return immediately -----------------------
+
+    def set_window_visible(self, visible: bool) -> None:
+        """The desktop shows or hides the window (FR-RM-27). Non-blocking (Q-C4)."""
+        if self._runtime is not None:
+            self._runtime.set_visible(visible)
+
+    def ai_status(self) -> RuntimeStatus | None:
+        """Return the AI runtime status snapshot, or ``None`` without runtime management."""
+        return self._runtime.status() if self._runtime is not None else None
+
+    def add_ai_observer(self, observer: RuntimeObserver) -> None:
+        """Register ``observer`` for AI runtime status (called on the AI runtime worker or the request worker)."""
+        if self._runtime is not None:
+            self._runtime.add_observer(observer)
 
     # -- missions (M4): all return immediately ---------------------------------
 
@@ -345,6 +366,8 @@ class ErenFacade:
             self._thread = threading.Thread(target=self._run, name=WORKER_NAME, daemon=True)
             self._state = FacadeState.IDLE
         self._thread.start()
+        if self._runtime is not None:
+            self._runtime.start()  # AI-011: its own worker; the window and briefing never wait for it
         _LOGGER.info("EREN facade started.")
         self._notify_status()
 
@@ -370,6 +393,8 @@ class ErenFacade:
             self._missions.stop()  # D15 rule 8 (c): the D10 mission shutdown rule; never raises
         if self._files is not None:
             self._files.stop()  # D15 rule 8 (d): the indexing thread, within its bound; never raises
+        if self._runtime is not None:
+            self._runtime.stop()  # AI-011 step (e): unload, end the owned server; at most 3 s; never raises
         if self._session is not None:
             self._session.clear()  # M9 FR-AI-07: the Session Cache ends with the session
         _LOGGER.info("EREN facade stopped.")
@@ -637,8 +662,9 @@ def create_default_facade(
     missions = MissionManager(registry, mission_store or MissionStore())
     root = files_root if files_root is not None else default_files_root()
     files = FileDiscovery(FileIndex(root / "index.sqlite3"), FolderStore(root / "folders.json"))
-    chat = AIService()  # M9: the local Ollama provider; ai.json is read per request, not here
+    runtime = AIRuntime()  # AI-011: local runtime management; no I/O or thread until start()
+    chat = AIService(runtime=runtime)  # M9: the local Ollama provider; ai.json is read per request, not here
     memory = UserMemory()  # M10: %LOCALAPPDATA%\KYRON\memory\user_memory.json, read per command
     web = WebCommands()  # M12: %LOCALAPPDATA%\KYRON\web.json, read per open request
     return ErenFacade(RequestHandler(_LazyBrain()), stop_timeout=stop_timeout, missions=missions, files=files,
-                      chat=chat, memory=memory, web=web)
+                      chat=chat, memory=memory, web=web, runtime=runtime)

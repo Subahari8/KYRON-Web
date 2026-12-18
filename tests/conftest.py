@@ -17,6 +17,12 @@ M14 (SY-003): no automated test touches the real Windows start-up list, shows
 a real tray icon or message box, or reaches a running KYRON. The registry is
 replaced by one that fails the test, Windows offers no tray unless a test says
 so, and the one-instance lock and channel follow the temporary ``LOCALAPPDATA``.
+
+AI-011: no automated test reaches the Owner's Ollama or starts ``ollama.exe``.
+The runtime's raw-socket client refuses port 11434 before any connection is
+made, and launching any ``ollama.exe`` fails the test. (With the temporary
+``LOCALAPPDATA`` the default install path does not exist either.) Runtime
+tests use fake HTTP servers on free local ports and harmless helper processes.
 """
 
 from __future__ import annotations
@@ -69,3 +75,26 @@ def no_real_windows_integration(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("desktop.system.tray.ask_user", refuse)
     monkeypatch.setattr("desktop.system.tray.tell_user", refuse)
     monkeypatch.setattr("main.tell_user", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_real_ollama_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the AI-011 runtime away from the real Ollama (port 11434) and from ``ollama.exe``."""
+    from eren.ai.ollama_provider import RawHttpClient
+    from integrations.ollama import server
+
+    real_connect = RawHttpClient._connect
+    real_launch = server._launch
+
+    def connect(self: RawHttpClient, timeout: float):  # type: ignore[no-untyped-def]
+        if self._port == 11434:
+            raise ConnectionRefusedError(10061, "port 11434 refused in tests")
+        return real_connect(self, timeout)
+
+    def launch(args: list[str], cwd: str):  # type: ignore[no-untyped-def]
+        if Path(args[0]).name.lower() == "ollama.exe":
+            raise AssertionError("a test tried to start ollama.exe")
+        return real_launch(args, cwd)
+
+    monkeypatch.setattr(RawHttpClient, "_connect", connect)
+    monkeypatch.setattr(server, "_launch", launch)

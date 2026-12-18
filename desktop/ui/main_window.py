@@ -167,6 +167,8 @@ class MainWindow(QWidget):
             self.bridge.result_ready.connect(self._show_result)
             self.bridge.status_changed.connect(self._show_status)
             self._show_status(self.bridge.status())
+            self.bridge.ai_status_changed.connect(self._show_ai_status)  # AI-011 FR-RM-11
+            self._show_ai_status(self.bridge.ai_status())
         if self.bridge is not None and self.mission_panel is not None:
             self.bridge.missions_changed.connect(self._show_missions)
             self.mission_panel.pause_requested.connect(self.bridge.pause_mission)
@@ -206,6 +208,12 @@ class MainWindow(QWidget):
             self.unified_input.show_feedback(_INPUT_STATE[result.status], _first_line(result.message))
             return
         self.unified_input.show_feedback(_INPUT_STATE[result.status], result.message)
+
+    def _show_ai_status(self, status: object) -> None:
+        """Show the AI runtime status in the existing detail line (AI-011 FR-RM-11; main thread)."""
+        text = getattr(status, "text", "")
+        if isinstance(text, str) and text:
+            self.ai_core.set_detail(text)
 
     def set_rest_handler(self, handler: Callable[[], bool]) -> None:
         """Use ``handler`` to hide the window when EREN rests (M14 FR-ST-17)."""

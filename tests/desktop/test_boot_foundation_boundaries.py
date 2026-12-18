@@ -270,7 +270,8 @@ def test_new_modules_import_cleanly_in_a_fresh_interpreter(order: tuple[str, ...
         "queue = {'integrations', 'integrations.blender', 'integrations.blender.queue_client',"
         " 'integrations.godot', 'integrations.godot.launcher',"
         " 'integrations.obs', 'integrations.obs.client', 'integrations.obs.credentials',"
-        " 'integrations.video_editing', 'integrations.video_editing.premiere_launcher'}\n"  # M11 (PR-003)
+        " 'integrations.video_editing', 'integrations.video_editing.premiere_launcher',"  # M11 (PR-003)
+        " 'integrations.ollama', 'integrations.ollama.server'}\n"  # AI-011: the owned Ollama server only
         "assert not any((m == 'integrations' or m.startswith('integrations.')) and m not in queue for m in sys.modules)\n"
         "assert 'bpy' not in sys.modules and 'bmesh' not in sys.modules\n"
         "print('ok')\n"

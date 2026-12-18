@@ -33,7 +33,7 @@ PACKAGES = (
     "eren", "eren/core", "eren/brain", "eren/ai", "eren/conversation", "eren/memory", "eren/voice",
     "eren/vision", "eren/files", "eren/planning", "eren/execution", "eren/engines",
     "integrations", "integrations/blender", "integrations/obs", "integrations/godot",
-    "integrations/video_editing",
+    "integrations/video_editing", "integrations/ollama",
     "shared", "shared/configuration", "shared/contracts", "shared/storage",
 )
 PLAIN_FOLDERS = ("assets", "config", "tests", "tools", "docs")

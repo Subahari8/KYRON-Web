@@ -93,11 +93,19 @@ class WindowManager:
         shell = self.window.centralWidget()
         if shell is not None:
             shell.setFocus(Qt.FocusReason.OtherFocusReason)
+        self._tell_visibility(True)
 
     def hide_window(self) -> None:
         """Hide the window without closing it (M14)."""
         if self.window is not None:
             self.window.hide()
+            self._tell_visibility(False)
+
+    def _tell_visibility(self, visible: bool) -> None:
+        """Tell EREN whether the window is shown (AI-011 FR-RM-27); the call returns at once."""
+        set_visible = getattr(self._assistant, "set_window_visible", None)
+        if set_visible is not None:
+            set_visible(visible)
 
     def set_close_handler(self, handler: Callable[[], bool]) -> None:
         """Let ``handler`` decide whether closing only hides the window (M14)."""
