@@ -333,7 +333,7 @@ def test_t14_rest_without_a_tray_is_refused(tmp_path: Path) -> None:
         windows.window.close()
 
 
-@pytest.mark.parametrize("arguments, briefings", [(["main.py"], 0), (["main.py", "--at-login"], 1)])
+@pytest.mark.parametrize("arguments, briefings", [(["main.py"], 1), (["main.py", "--at-login"], 1)])
 def test_t07_only_a_windows_start_asks_for_the_briefing(monkeypatch, tmp_path, arguments: list[str], briefings: int) -> None:
     _patch_main(monkeypatch, tmp_path)
     calls: list[str] = []

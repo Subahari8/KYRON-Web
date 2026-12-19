@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 
 BRIEFING = "{greeting}. KYRON is ready. What are your plans for today?"
+BRIEFING_WITH_SUMMARY = "{greeting}. KYRON is ready. {sentence} What are your plans for today?"  # SY-004 DS-4
 PLAN_ANSWER = "Understood. I'll be ready when you need me. Nothing was started."
 REST_ANSWER = "Resting. Click the KYRON icon when you need me."
 
@@ -36,15 +37,17 @@ _PLAN = re.compile(
 )
 
 
-def briefing_text(hour: int) -> str:
-    """Return the start-up briefing for ``hour`` (0 to 23) of the PC's clock."""
+def briefing_text(hour: int, sentence: str | None = None) -> str:
+    """Return the start-up briefing for ``hour`` (0 to 23) of the PC's clock, with an optional summary ``sentence``."""
     if 5 <= hour < 12:
         greeting = "Good morning"
     elif 12 <= hour < 18:
         greeting = "Good afternoon"
     else:
         greeting = "Good evening"
-    return BRIEFING.format(greeting=greeting)
+    if sentence is None:
+        return BRIEFING.format(greeting=greeting)
+    return BRIEFING_WITH_SUMMARY.format(greeting=greeting, sentence=sentence)
 
 
 def is_plan_statement(text: str) -> bool:

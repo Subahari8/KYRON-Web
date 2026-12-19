@@ -92,7 +92,8 @@ def test_t11_briefing_only_from_a_running_eren_and_without_ai(make) -> None:
     setup = make(start=False)
     assert setup.facade.start_briefing(MORNING) is None  # EREN has not started
     setup.facade.start()
-    assert setup.facade.start_briefing(MORNING) == "Good morning. KYRON is ready. What are your plans for today?"
+    assert setup.facade.start_briefing(MORNING) == (  # SY-004: with yesterday's summary
+        "Good morning. KYRON is ready. Yesterday: no missions recorded. What are your plans for today?")
     assert setup.ollama.requests == [] and setup.brain.texts == [] and setup.mission_count() == 0
     setup.facade.stop()
     assert setup.facade.start_briefing(MORNING) is None

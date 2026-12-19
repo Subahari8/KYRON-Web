@@ -24,7 +24,6 @@ import sys
 from PyQt6.QtWidgets import QApplication
 
 from desktop.system.application_context import ApplicationContext
-from desktop.system.launch_at_login import AT_LOGIN_ARGUMENT
 from desktop.system.single_instance import SingleInstance
 from desktop.system.startup_manager import ApplicationStartupError, StartupManager
 from desktop.system.tray import tell_user
@@ -48,12 +47,12 @@ def main(argv: list[str] | None = None) -> int:
         tell_user(NO_LOCK)
         return 1
     try:
-        return _run(app, instance, AT_LOGIN_ARGUMENT in arguments)
+        return _run(app, instance)
     finally:
         instance.release()
 
 
-def _run(app: QApplication, instance: SingleInstance, at_login: bool) -> int:
+def _run(app: QApplication, instance: SingleInstance) -> int:
     """Compose and run KYRON (MP-1 to MP-4)."""
     context = ApplicationContext(app)
     try:
@@ -63,8 +62,7 @@ def _run(app: QApplication, instance: SingleInstance, at_login: bool) -> int:
         except ApplicationStartupError:
             return 1
         instance.serve(lambda: startup.show_window())
-        if at_login:
-            startup.show_briefing()
+        startup.show_briefing()  # SY-004: every start is reported; EREN briefs once a day
         return app.exec()
     finally:
         context.shutdown_manager.shutdown()

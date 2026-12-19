@@ -50,6 +50,12 @@ briefing only, a message that states plans is then acknowledged and its action
 is **withheld**: no mission, web, memory or AI request. The check cannot start
 or change anything. "You can rest" is answered as a direct request
 (``kind="rest"``) after application and web commands; the desktop hides its window.
+
+SY-004 (Owner decisions D-1 to D-8, S-1 to S-4): the briefing is given once per local
+calendar day, with the previous day's mission summary. Six fixed phrases give today's
+summary as a direct request (``kind="mission_summary"``), after rest and before memory
+and chat. The facade only reads the Mission Manager's view and history-load status and
+hands both to ``eren.conversation.continuity``; nothing is changed or re-run.
 """
 
 from __future__ import annotations
@@ -58,7 +64,8 @@ import itertools
 import logging
 import queue
 import threading
-from datetime import datetime
+from collections.abc import Callable
+from datetime import datetime, timezone, tzinfo
 from pathlib import Path
 from typing import Protocol
 
@@ -68,11 +75,20 @@ from eren.ai.service import AIService
 from eren.ai.skills import CHAT
 from eren.brain.brain import Brain, BrainResult
 from eren.brain.knowledge import KnowledgeBase
+from eren.conversation.continuity import (
+    YESTERDAY_UNAVAILABLE,
+    BriefingDateStore,
+    is_summary_request,
+    local_now,
+    today_text,
+    yesterday_sentence,
+)
 from eren.conversation.daily import PLAN_ANSWER, REST_ANSWER, briefing_text, is_plan_statement, is_rest_request
 from eren.conversation.handler import Outcome, OutcomeKind, RequestHandler
 from eren.core.contracts import (
     CHAT_RESULT_KIND,
     MEMORY_RESULT_KIND,
+    MISSION_SUMMARY_RESULT_KIND,
     REST_RESULT_KIND,
     WEB_RESULT_KIND,
     ErenObserver,
@@ -87,8 +103,9 @@ from eren.core.contracts import (
     MissionsView,
     ResultStatus,
 )
-from eren.execution.history import MissionStore
+from eren.execution.history import HISTORY_LIMIT, HistoryLoadStatus, MissionStore
 from eren.execution.mission_manager import MissionManager, MissionUnavailableError
+from eren.execution.models import MissionSnapshot
 from eren.engines.blender import BlenderExecutor
 from eren.engines.godot import GodotExecutor
 from eren.engines.premiere import PremiereExecutor
@@ -141,6 +158,10 @@ _STATUS_BY_KIND = {
 }
 
 
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 class _Handler(Protocol):
     def handle(self, text: str) -> Outcome: ...
 
@@ -172,6 +193,9 @@ class ErenFacade:
         memory: UserMemory | None = None,
         web: WebCommands | None = None,
         runtime: AIRuntime | None = None,
+        briefings: BriefingDateStore | None = None,
+        clock: Callable[[], datetime] = _utc_now,
+        local_zone: tzinfo | None = None,
     ) -> None:
         """Prepare the facade; no thread starts until ``start()``.
 
@@ -190,6 +214,11 @@ class ErenFacade:
             web: Web commands (M12); ``None`` disables them.
             runtime: Local AI runtime management (AI-011); ``None`` keeps the
                 AI-010 behaviour (Ollama must already be running).
+            briefings: The date of the last briefing (SY-004); ``None`` gives
+                a briefing whenever one is requested.
+            clock: The current time, for the briefing and today's summary.
+            local_zone: The zone of the user's calendar day; ``None`` uses
+                Windows' current zone.
 
         Raises:
             ValueError: If ``stop_timeout`` is not positive.
@@ -204,6 +233,9 @@ class ErenFacade:
         self._memory = memory
         self._web = web
         self._runtime = runtime
+        self._briefings = briefings
+        self._clock = clock
+        self._local_zone = local_zone
         self._briefed = False  # M14: the next message is the first one after a briefing
         self._search_ids = itertools.count(1)
         self._stop_timeout = stop_timeout
@@ -254,17 +286,42 @@ class ErenFacade:
         return request_id
 
     def start_briefing(self, now: datetime | None = None) -> str | None:
-        """Return the start-up briefing, or ``None`` if EREN is not running (M14 FR-ST-14).
+        """Return the start-up briefing, or ``None`` if EREN is not running or today's was given (SY-004 DS-1).
 
-        Fixed text: no AI model is loaded or contacted. The next message is then
-        checked once for a plan statement (FR-ST-15).
+        Fixed text with the previous day's mission summary: no AI model is
+        loaded or contacted. The next message is then checked once for a plan
+        statement (FR-ST-15). ``now`` defaults to the clock; a naive ``now`` is
+        local time.
         """
         with self._lock:
             if self._state not in (FacadeState.IDLE, FacadeState.PROCESSING):
                 return None
+        local = local_now(now if now is not None else self._clock(), self._local_zone)
+        if self._briefings is not None and not self._briefings.due(local.date()):
+            _LOGGER.info("Start-up briefing skipped (already given today).")
+            return None
+        sentence = self._yesterday(local)
+        if self._briefings is not None:
+            self._briefings.record(local.date())
+        with self._lock:
             self._briefed = True
         _LOGGER.info("Start-up briefing given.")
-        return briefing_text((now if now is not None else datetime.now()).hour)
+        return briefing_text(local.hour, sentence)
+
+    def _yesterday(self, now: datetime) -> str | None:
+        """Return the briefing's sentence about yesterday; a failure makes it "unavailable", never counts."""
+        try:
+            history, status = self._mission_record()
+            return yesterday_sentence(history, status, now, self._local_zone)
+        except Exception as error:  # noqa: BLE001 - the briefing is given without the summary
+            _LOGGER.error("Mission summary failed: %s.", type(error).__name__)
+            return YESTERDAY_UNAVAILABLE
+
+    def _mission_record(self) -> tuple[tuple[MissionSnapshot, ...], HistoryLoadStatus | None]:
+        """Read the finished missions and how their history was loaded (SY-004 DS-6, DS-14); changes nothing."""
+        if self._missions is None:
+            return (), None
+        return self._missions.view(history=HISTORY_LIMIT).history, self._missions.history_load_status
 
     # -- local AI runtime (AI-011): all return immediately -----------------------
 
@@ -464,6 +521,8 @@ class ErenFacade:
             _LOGGER.info("EREN request %d completed (rest).", request_id)
             return ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=REST_RESULT_KIND,
                               message=REST_ANSWER, reason="rest", thought=outcome.thought)
+        if not app_command and is_summary_request(request.text):  # SY-004: after rest, before memory and chat
+            return self._answer_summary(request_id, outcome)
         if self._memory is not None and outcome.kind is OutcomeKind.NOT_UNDERSTOOD:
             command = parse_memory_command(request.text)  # M10: AA-M1, after the Brain, before chat
             if command is not None:
@@ -488,6 +547,19 @@ class ErenFacade:
         _LOGGER.info("EREN request %d completed (briefing: plans acknowledged).", request_id)
         return ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=CHAT_RESULT_KIND,
                           message=PLAN_ANSWER, reason="plans_acknowledged", thought=outcome.thought)
+
+    def _answer_summary(self, request_id: int, outcome: Outcome) -> ErenResult:
+        """Answer with today's mission summary (SY-004 DS-5); never logs the text, titles or counts."""
+        try:
+            history, status = self._mission_record()
+            text = today_text(history, status, self._clock(), self._local_zone)
+        except Exception as error:  # noqa: BLE001 - an unexpected failure becomes an error result
+            _LOGGER.error("EREN request %d failed: %s.", request_id, type(error).__name__)
+            return ErenResult(request_id=request_id, status=ResultStatus.ERROR, kind="error", message=ERROR_MESSAGE,
+                              reason=type(error).__name__, thought=outcome.thought, error=type(error).__name__)
+        _LOGGER.info("EREN request %d completed (mission summary).", request_id)
+        return ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=MISSION_SUMMARY_RESULT_KIND,
+                          message=text, reason="mission_summary", thought=outcome.thought)
 
     def _answer_web(self, request_id: int, text: str, outcome: Outcome) -> ErenResult | None:
         """Answer a web command, or return ``None`` if ``text`` is not one (M12); never logs the text or address."""
@@ -666,5 +738,6 @@ def create_default_facade(
     chat = AIService(runtime=runtime)  # M9: the local Ollama provider; ai.json is read per request, not here
     memory = UserMemory()  # M10: %LOCALAPPDATA%\KYRON\memory\user_memory.json, read per command
     web = WebCommands()  # M12: %LOCALAPPDATA%\KYRON\web.json, read per open request
+    briefings = BriefingDateStore()  # SY-004: %LOCALAPPDATA%\KYRON\conversation\briefing.json, read per start
     return ErenFacade(RequestHandler(_LazyBrain()), stop_timeout=stop_timeout, missions=missions, files=files,
-                      chat=chat, memory=memory, web=web, runtime=runtime)
+                      chat=chat, memory=memory, web=web, runtime=runtime, briefings=briefings)

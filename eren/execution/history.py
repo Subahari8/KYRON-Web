@@ -15,6 +15,7 @@ import os
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
+from enum import Enum
 from pathlib import Path
 
 from eren.execution.models import ActionRecord, ActionStatus, MissionSnapshot, MissionStatus
@@ -38,12 +39,21 @@ class MissionStoreError(RuntimeError):
     """The mission file could not be written."""
 
 
+class HistoryLoadStatus(str, Enum):
+    """How the mission file was found when it was loaded (SY-004 DS-14)."""
+
+    LOADED = "loaded"  # read and parsed; a valid empty file too
+    MISSING = "missing"  # no file existed
+    UNREADABLE = "unreadable"  # a file existed but could not be read or parsed
+
+
 @dataclass(frozen=True)
 class StoredMissions:
-    """What the file held: unfinished missions and finished ones (newest first)."""
+    """What the file held: unfinished missions and finished ones (newest first), and how it was loaded."""
 
     unfinished: tuple[MissionSnapshot, ...] = ()
     history: tuple[MissionSnapshot, ...] = ()
+    status: HistoryLoadStatus = HistoryLoadStatus.LOADED
 
 
 class MissionStore:
@@ -61,7 +71,7 @@ class MissionStore:
         logged, and treated as empty, so it is never silently overwritten.
         """
         if not self.path.exists():
-            return StoredMissions()
+            return StoredMissions(status=HistoryLoadStatus.MISSING)
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             if not isinstance(data, dict) or data.get("format") != FORMAT:
@@ -69,6 +79,7 @@ class MissionStore:
             return StoredMissions(
                 unfinished=tuple(_decode(item) for item in data.get("unfinished", [])),
                 history=tuple(_decode(item) for item in data.get("history", [])),
+                status=HistoryLoadStatus.LOADED,
             )
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             aside = self.path.with_suffix(".corrupt")
@@ -77,7 +88,7 @@ class MissionStore:
                 os.replace(self.path, aside)
             except OSError:
                 _LOGGER.exception("Mission file could not be moved aside.")
-            return StoredMissions()
+            return StoredMissions(status=HistoryLoadStatus.UNREADABLE)
 
     def save(self, unfinished: Iterable[MissionSnapshot], history: Iterable[MissionSnapshot]) -> None:
         """Write the file atomically; keeps at most ``history_limit`` finished missions.

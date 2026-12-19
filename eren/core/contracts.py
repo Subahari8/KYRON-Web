@@ -48,6 +48,7 @@ CHAT_RESULT_KIND = "chat"  # M9 (AI-010): ``ErenResult.kind`` of an answer from 
 MEMORY_RESULT_KIND = "memory"  # M10 (MM-004, AA-M5): ``ErenResult.kind`` of a user-memory answer
 WEB_RESULT_KIND = "web"  # M12 (EX-004, AA-W5): ``ErenResult.kind`` of a web command answer
 REST_RESULT_KIND = "rest"  # M14 (SY-003, AA-T9): EREN rests; the desktop hides its window on this kind
+MISSION_SUMMARY_RESULT_KIND = "mission_summary"  # SY-004 (DS-5): ``ErenResult.kind`` of today's mission summary
 
 
 class InvalidRequestError(ValueError):

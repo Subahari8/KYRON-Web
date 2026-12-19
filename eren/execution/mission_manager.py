@@ -38,7 +38,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Protocol
 
-from eren.execution.history import MissionStore, MissionStoreError
+from eren.execution.history import HistoryLoadStatus, MissionStore, MissionStoreError
 from eren.execution.models import (
     INTERRUPTED_NOTE,
     ActionRecord,
@@ -150,6 +150,7 @@ class MissionManager:
         self._queue: deque[str] = deque()
         self._active: str | None = None
         self._history: list[MissionSnapshot] = []
+        self._history_load_status: HistoryLoadStatus | None = None
         self._pause: set[str] = set()
         self._cancel: set[str] = set()
         self._dirty = False
@@ -176,6 +177,12 @@ class MissionManager:
         """Return the active mission, the queue and the ``history`` newest finished missions."""
         with self._lock:
             return self._view_locked(history)
+
+    @property
+    def history_load_status(self) -> HistoryLoadStatus | None:
+        """How ``start`` found the mission file; ``None`` before it, unchanged after it (SY-004 DS-15)."""
+        with self._lock:
+            return self._history_load_status
 
     def submit(self, plan: Plan) -> str:
         """Create a mission for ``plan``, queue it, and return its id.
@@ -262,6 +269,7 @@ class MissionManager:
         recovered = [interrupt(m, now, CRASH_NOTE) for m in stored.unfinished]
         with self._lock:
             self._history = recovered + list(stored.history)
+            self._history_load_status = stored.status
             self._dirty = bool(recovered)
             self._state = "running"
             self._thread = threading.Thread(target=self._run, name=WORKER_NAME, daemon=True)

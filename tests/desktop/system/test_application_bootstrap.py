@@ -65,6 +65,9 @@ def _patch_main(
             if fail_startup:
                 raise ApplicationStartupError("startup failed") from ValueError("root")
 
+        def show_briefing(self) -> None:
+            """Accept the start-up report (SY-004)."""
+
     monkeypatch.setattr(main_module, "QApplication", application_factory)
     monkeypatch.setattr(main_module, "ApplicationContext", context_factory)
     monkeypatch.setattr(main_module, "StartupManager", FakeStartup)
