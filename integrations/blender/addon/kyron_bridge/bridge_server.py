@@ -30,6 +30,7 @@ import os
 import re
 from datetime import datetime
 from pathlib import Path
+from typing import Any  # bpy and bmesh exist only inside Blender, so no precise type is available
 
 from . import adapter
 
@@ -75,7 +76,7 @@ def _create_marker(path: Path) -> bool:
     return True
 
 
-def process_one(root: Path, bpy, bmesh, now: datetime | None = None) -> str | None:
+def process_one(root: Path, bpy: Any, bmesh: Any, now: datetime | None = None) -> str | None:
     """Claim and handle at most one command; return its id, or ``None`` when nothing was claimed."""
     inbox, processing, outbox = root / "inbox", root / "processing", root / "outbox"
     if not inbox.is_dir():

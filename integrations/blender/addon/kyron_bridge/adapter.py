@@ -24,6 +24,7 @@ S-ERN-1): the ``if``-chain over thirteen actions becomes a one-entry table.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Any  # bpy and bmesh exist only inside Blender, so no precise type is available
 
 from .contract import CONTRACT_VERSION, OPERATIONS, UNDO_UNAVAILABLE, create_parameters_problem
 from .executors.create import BlenderCallError, Creator
@@ -47,7 +48,7 @@ def rejected(command: dict, reason: str, message: str) -> dict:
                 message=message, postconditions=_empty_post())
 
 
-def snapshot(bpy) -> dict:
+def snapshot(bpy: Any) -> dict:
     """Identities and state of objects, meshes and materials (r9 PC-4 scope)."""
     objects = {}
     for obj in bpy.data.objects:
@@ -109,7 +110,7 @@ def _e_f1(params: dict, post: dict) -> bool:
             and not post["modified_objects"] and _data_used(post) and not _e_c(params, post))
 
 
-def push_undo(bpy) -> None:
+def push_undo(bpy: Any) -> None:
     """Push one undo step after the command's scene changes (r11 §4.6 item 2, CL-1)."""
     manager = getattr(bpy.context, "window_manager", None)
     windows = list(manager.windows) if manager is not None else []
@@ -120,7 +121,7 @@ def push_undo(bpy) -> None:
         bpy.ops.ed.undo_push(message=UNDO_MESSAGE)
 
 
-def _undo_step(bpy) -> bool:
+def _undo_step(bpy: Any) -> bool:
     """Push the command's undo step; ``False`` if the push failed (it never changes the outcome)."""
     try:
         push_undo(bpy)
@@ -129,7 +130,7 @@ def _undo_step(bpy) -> bool:
     return True
 
 
-def handle(command: dict, *, bpy, bmesh, now: datetime | None = None) -> dict | None:
+def handle(command: dict, *, bpy: Any, bmesh: Any, now: datetime | None = None) -> dict | None:
     """Run one claimed command and return its result, or ``None`` when no result may be written.
 
     r11 CL-1: the undo step is pushed in every path in which at least one
@@ -173,7 +174,8 @@ def handle(command: dict, *, bpy, bmesh, now: datetime | None = None) -> dict | 
     return result
 
 
-def _after_changes(command: dict, params: dict, before: dict, creator: Creator, error_code: str | None, bpy) -> dict:
+def _after_changes(command: dict, params: dict, before: dict, creator: Creator, error_code: str | None,
+                   bpy: Any) -> dict:
     """Run the post-check and build the result row (r9 §4.8 A-1, A-3 to A-5)."""
     try:
         post = compare(before, snapshot(bpy), creator)

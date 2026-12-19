@@ -232,9 +232,54 @@ def test_addon_imports_nothing_from_kyron():
     for name, text in _sources().items():
         for node in ast.walk(ast.parse(text)):
             if isinstance(node, ast.ImportFrom) and node.level == 0:
-                assert node.module.split(".")[0] in {"__future__", "datetime", "pathlib"}, (name, node.module)
+                assert node.module.split(".")[0] in {"__future__", "datetime", "pathlib", "typing"}, (name, node.module)
             if isinstance(node, ast.Import):
                 assert all(a.name.split(".")[0] in {"json", "logging", "os", "re", "bpy", "bmesh"} for a in node.names), name
+
+
+BL002_HINTS = {
+    "adapter.py": {
+        "snapshot": {"bpy": "Any", "return": "dict"},
+        "push_undo": {"bpy": "Any", "return": "None"},
+        "_undo_step": {"bpy": "Any", "return": "bool"},
+        "handle": {"command": "dict", "bpy": "Any", "bmesh": "Any", "now": "datetime | None", "return": "dict | None"},
+        "_after_changes": {"command": "dict", "params": "dict", "before": "dict", "creator": "Creator",
+                           "error_code": "str | None", "bpy": "Any", "return": "dict"},
+    },
+    "bridge_server.py": {
+        "process_one": {"root": "Path", "bpy": "Any", "bmesh": "Any", "now": "datetime | None", "return": "str | None"},
+    },
+    "executors/create.py": {
+        "Creator.__init__": {"bpy": "Any", "bmesh": "Any", "return": "None"},
+        "Creator._call": {"function": "Any", "args": "Any", "kwargs": "Any", "return": "Any"},
+        "Creator._mesh": {"primitive": "str", "return": "Any"},
+        "Creator._material": {"preset": "str", "return": "Any"},
+    },
+}
+
+
+def test_bl002_functions_have_complete_type_hints():
+    """BL-002 FR-4: the exact hints of FR-2 on these ten functions; nothing is required of any other function."""
+    problems = []
+    for file, expected in BL002_HINTS.items():
+        functions = {}
+        for node in ast.parse((ADDON / file).read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.FunctionDef):
+                functions[node.name] = node
+            elif isinstance(node, ast.ClassDef):
+                functions.update({f"{node.name}.{m.name}": m for m in node.body if isinstance(m, ast.FunctionDef)})
+        for name, hints in expected.items():
+            if name not in functions:
+                problems.append(f"{file}: {name} not found")
+                continue
+            args = functions[name].args
+            parameters = [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg]
+            found = {p.arg: p.annotation for p in parameters if p is not None and p.arg != "self"}
+            found["return"] = functions[name].returns
+            found = {key: None if hint is None else ast.unparse(hint) for key, hint in found.items()}
+            if found != hints:
+                problems.append(f"{file}: {name} has {found}, expected {hints}")
+    assert problems == []
 
 
 def test_drift_addon_contract_equals_kyron_contract():

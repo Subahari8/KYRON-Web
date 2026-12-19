@@ -11,6 +11,8 @@ name-based lookups are replaced by data-API creation and identities.
 
 from __future__ import annotations
 
+from typing import Any  # bpy and bmesh exist only inside Blender, so no precise type is available
+
 COLOR_RGBA = {
     "RED": (0.8, 0.05, 0.05, 1.0), "GREEN": (0.05, 0.6, 0.1, 1.0), "BLUE": (0.05, 0.15, 0.8, 1.0),
     "BLACK": (0.02, 0.02, 0.02, 1.0), "WHITE": (0.9, 0.9, 0.9, 1.0), "YELLOW": (0.9, 0.8, 0.05, 1.0),
@@ -51,19 +53,19 @@ def surface(preset: str) -> tuple[tuple[float, float, float, float], float, floa
 class Creator:
     """Run one CREATE command; counts scene-changing calls and remembers what it made."""
 
-    def __init__(self, bpy, bmesh) -> None:
+    def __init__(self, bpy: Any, bmesh: Any) -> None:
         self.bpy, self.bmesh = bpy, bmesh
         self.scene_changing_calls = 0
         self.primitive_of: dict[int, str] = {}  # object identity -> primitive it was created as
 
-    def _call(self, function, *args, **kwargs):
+    def _call(self, function: Any, *args: Any, **kwargs: Any) -> Any:
         self.scene_changing_calls += 1
         try:
             return function(*args, **kwargs)
         except Exception as error:  # noqa: BLE001 - any error from inside Blender
             raise BlenderCallError(type(error).__name__) from error
 
-    def _mesh(self, primitive: str):
+    def _mesh(self, primitive: str) -> Any:
         bmesh = self.bmesh
         mesh = self._call(self.bpy.data.meshes.new, f"KYRON {primitive.title()}")
         bm = bmesh.new()
@@ -85,7 +87,7 @@ class Creator:
             bm.free()
         return mesh
 
-    def _material(self, preset: str):
+    def _material(self, preset: str) -> Any:
         name = material_name(preset)
         existing = self.bpy.data.materials.get(name)
         if existing is not None:
