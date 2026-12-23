@@ -1,0 +1,163 @@
+"""Hand messages from the pages to EREN and keep the latest messages and answers for them (M2 step 2).
+
+Kept in memory only, up to a limit, and gone when KYRON Web ends. Nothing here is logged. No network code.
+
+EREN reports on its own threads and calls no observer while it holds its lock, so ``send`` may hold ours
+while EREN accepts a message. That keeps every answer behind its message.
+
+EREN's own state and the AI model are told apart, because EREN can work without a model. The model's status is
+that of EREN's one Ollama manager (AI-011), asked through the facade. KYRON Web composes none in M2, so the
+model is "not connected"; when it does, nothing here has to change.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections import deque
+from dataclasses import dataclass
+from enum import Enum
+
+from eren.core.contracts import ErenRequest, ErenResult, ErenUnavailableError, FacadeState, FacadeStatus
+from eren.core.facade import ErenFacade, RuntimeStatus
+
+EVENT_LIMIT = 200  # messages and answers together
+WAIT_SECONDS = 20.0
+
+
+class ModelState(str, Enum):
+    """The AI model for normal conversation, as a page may show it."""
+
+    NOT_CONNECTED = "not_connected"  # no connection to a model service
+    PREPARING = "preparing"  # the service or the model is being started, checked or loaded
+    AVAILABLE = "available"  # Ollama answers and the model is installed, but not loaded yet
+    READY = "ready"  # the model can answer now
+    UNAVAILABLE = "unavailable"  # something needed is missing or has failed
+
+
+_MODEL_STATES = {  # the states of ``eren.ai.runtime``; any other one is a failure, also one added later
+    "not_started": ModelState.NOT_CONNECTED, "stopped": ModelState.NOT_CONNECTED,
+    "checking": ModelState.PREPARING, "starting": ModelState.PREPARING, "loading": ModelState.PREPARING,
+    "deferred": ModelState.PREPARING, "available": ModelState.AVAILABLE, "ready": ModelState.READY,
+}
+
+
+@dataclass(frozen=True)
+class ModelStatus:
+    """The state of the model; ``problem`` says what is wrong and is empty unless it is unavailable."""
+
+    state: ModelState = ModelState.NOT_CONNECTED
+    problem: str = ""
+
+
+@dataclass(frozen=True)
+class Event:
+    """One message of the user or one answer of EREN, as the page may show it."""
+
+    number: int
+    kind: str  # "message" or "answer"
+    request: int  # the same for a message and its answer
+    text: str
+    status: str | None = None  # of an answer: completed, unsupported or error
+
+
+@dataclass(frozen=True)
+class Updates:
+    """What a page has not seen yet."""
+
+    events: tuple[Event, ...]
+    latest: int  # what the page asks with next time
+    state: str  # of EREN itself; it says nothing about the model
+    model: ModelStatus
+    missed: bool  # older events exist no more
+    closing: bool
+
+
+class Messages:
+    """The conversation of this run, for any number of pages. Observes EREN until ``close()``."""
+
+    def __init__(self, eren: ErenFacade, limit: int = EVENT_LIMIT) -> None:
+        self._eren, self._limit = eren, limit
+        self._changed = threading.Condition()
+        self._events: deque[Event] = deque()
+        self._latest = 0  # counts events and changes of a state
+        self._dropped = 0  # the number of the last event that was removed
+        self._state = FacadeState.NOT_STARTED
+        self._model = ModelStatus()
+        self._closing = False
+        eren.add_observer(self)
+        eren.add_ai_observer(self)
+        self.on_status(eren.status())
+        self.on_ai_status()
+
+    def send(self, text: str) -> int:
+        """Give ``text`` to EREN and return the number of the request, without waiting for the answer.
+
+        Raises:
+            InvalidRequestError: If the text is empty or too long.
+            ErenUnavailableError: If EREN or KYRON Web is stopping.
+        """
+        request = ErenRequest(text)
+        with self._changed:
+            if self._closing:
+                raise ErenUnavailableError("KYRON Web is stopping.")
+            number = self._eren.submit(request)
+            self._add("message", number, request.text)
+            return number
+
+    def updates(self, after: int, timeout: float = WAIT_SECONDS) -> Updates:
+        """Return what came after the number ``after``; wait up to ``timeout`` seconds if there is nothing yet."""
+        with self._changed:
+            if after > self._latest:  # not a number of this run
+                after = 0
+            self._changed.wait_for(lambda: self._latest > after or self._closing, timeout)
+            return Updates(tuple(event for event in self._events if event.number > after), self._latest,
+                           self._state.value, self._model, after < self._dropped, self._closing)
+
+    def close(self) -> None:
+        """Free all waiting pages at once and take no more messages; may be called again."""
+        self._eren.remove_observer(self)
+        with self._changed:
+            self._closing = True
+            self._changed.notify_all()
+
+    # -- called by EREN on its own threads ---------------------------------------------------------
+
+    def on_status(self, status: FacadeStatus) -> None:
+        """Keep the new state. "Stopped" is final: a late report of the worker may come after it."""
+        with self._changed:
+            if status.state is not self._state and self._state is not FacadeState.STOPPED:
+                self._state = status.state
+                self._latest += 1
+                self._changed.notify_all()
+
+    def on_ai_status(self, _reported: RuntimeStatus | None = None) -> None:
+        """Keep the present status of the model, not the reported one, which a newer one may have overtaken."""
+        with self._changed:
+            model = _shown(self._eren.ai_status())
+            if model != self._model and not self._closing:
+                self._model = model
+                self._latest += 1
+                self._changed.notify_all()
+
+    def on_result(self, result: ErenResult) -> None:
+        """Keep the answer, without EREN's internal details."""
+        with self._changed:
+            if not self._closing:
+                self._add("answer", result.request_id, result.message, result.status.value)
+
+    def _add(self, kind: str, request: int, text: str, status: str | None = None) -> None:
+        self._latest += 1
+        self._events.append(Event(self._latest, kind, request, text, status))
+        if len(self._events) > self._limit:
+            self._dropped = self._events.popleft().number
+        self._changed.notify_all()
+
+
+def _shown(status: RuntimeStatus | None) -> ModelStatus:
+    """Translate the status of EREN's model service; without a service there is none."""
+    if status is None:
+        return ModelStatus()
+    state = _MODEL_STATES.get(status.state.value, ModelState.UNAVAILABLE)
+    if state is not ModelState.UNAVAILABLE:
+        return ModelStatus(state)  # without the service's own text, which calls "available" already "ready"
+    return ModelStatus(state, status.text or "EREN's AI model is not available.")
