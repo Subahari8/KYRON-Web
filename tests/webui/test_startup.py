@@ -30,6 +30,8 @@ experimental_paths.RUNTIME_ROOT = runtime = Path(sys.argv[1])
 startup.APP_FOLDER = Path.cwd()
 original_process.running_programs = lambda: []  # whatever else runs on this computer
 original_process.open_channels = lambda: []
+from webui import server
+server.PORT = 0  # a free port, whatever runs on this computer
 original = Path(os.environ["LOCALAPPDATA"]) / "KYRON"
 
 def failed():
@@ -298,7 +300,7 @@ def test_existing_settings_are_used_and_not_rewritten(runtime):
 def test_the_command_reports_the_start_and_ends_cleanly(runtime):
     result = run('real = startup.start\ndef start(*arguments):\n    core = real(*arguments)\n    core.request_stop()\n'
                  '    return core\nstartup.start = start\nimport runpy\nrunpy.run_module("webui", run_name="__main__")', runtime)
-    assert result.returncode == 0 and "KYRON Web core started" in result.stdout, result.stderr
+    assert result.returncode == 0 and "KYRON core ready" in result.stdout, result.stderr
     assert not (runtime / "locks" / experimental_paths.LOCK_NAME).exists()
 
 
@@ -313,7 +315,7 @@ def test_the_command_reports_the_start_and_ends_cleanly(runtime):
 def test_the_command_explains_a_refused_start_and_returns_its_code(runtime, prepare, code, words):
     result = run(prepare + '\nimport runpy\nrunpy.run_module("webui", run_name="__main__")', runtime)
     assert result.returncode == code and words in result.stderr, result.stderr
-    assert "Traceback" not in result.stderr and "core started" not in result.stdout
+    assert "Traceback" not in result.stderr and "core ready" not in result.stdout
 
 
 # -- refused starts --------------------------------------------------------------------------------
@@ -464,15 +466,18 @@ os._exit(0)
 # -- boundaries ------------------------------------------------------------------------------------
 
 
-def test_webui_uses_no_qt_no_network_and_eren_only_through_its_core():
+def test_webui_uses_no_qt_no_network_outside_the_server_and_eren_only_through_its_core():
     allowed = {"desktop.system.log_manager"}
+    network = {"socket"}  # for the server alone; the core does not even load it
     for path in sorted((REPO_ROOT / "webui").rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else (
                 [node.module or ""] if isinstance(node, ast.ImportFrom) else [])
             for name in names:
                 root = name.split(".")[0]
-                assert root not in {"PyQt6", "integrations", "socket", "http", "socketserver", "asyncio", "webbrowser",
+                assert root not in network or path.name == "server.py", (path.name, name)
+                assert name != "webui.server" or path.name == "__main__.py", (path.name, name)
+                assert root not in {"PyQt6", "integrations", "http", "socketserver", "asyncio", "webbrowser",
                                     "subprocess", "urllib"}, (path.name, name)
                 assert root != "desktop" or name in allowed, (path.name, name)
                 assert root != "eren" or name.startswith("eren.core."), (path.name, name)

@@ -53,6 +53,7 @@ class ExitCode(IntEnum):
     WORK_UNFINISHED = 5  # EREN did not finish in time; its work ended with the program
     CLEANUP_FAILED = 6  # stopped, but something could not be given back properly
     RUNTIME_ERROR = 7  # an unexpected error while running; stopped in the controlled way
+    PORT_UNAVAILABLE = 8  # the local server could not have its port; stopped in the controlled way
 
 
 class StartupError(RuntimeError):

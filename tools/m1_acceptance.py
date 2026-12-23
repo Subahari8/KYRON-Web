@@ -37,6 +37,7 @@ from typing import Any
 
 from shared.configuration import experimental_paths
 from shared.configuration.original_guard import ORIGINAL_REPOSITORY
+from webui.gate import ADDRESS, HOST  # M2: the command itself has one local server; the core alone has none
 
 APP = Path(__file__).resolve().parents[1]
 ASIDE = "runtime.before-step6"  # where the user's own runtime folder waits during runs a to d
@@ -377,6 +378,7 @@ class Program:
         self._errors = open(evidence / f"{name}-{uuid.uuid4().hex[:8]}.txt", "w", encoding="utf-8")
         self.starter = subprocess.Popen(command_line(name, *arguments), cwd=APP, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=self._errors, text=True, encoding="utf-8",
+                                        errors="replace",  # the long dash comes in Windows' own character set
                                         creationflags=subprocess.CREATE_NO_WINDOW)
         self.lines: list[str] = []
         self._queue: queue.Queue[str | None] = queue.Queue()
@@ -399,9 +401,9 @@ class Program:
         return text
 
     def ready(self) -> bool:
-        """Read until the command reports that EREN is ready (``True``) or ends (``False``)."""
+        """Read until the command reports that its core is ready (``True``) or ends (``False``)."""
         while (text := self.line()) is not None:
-            if "EREN is ready" in text:
+            if "KYRON core ready" in text:
                 return True
         return False
 
@@ -626,7 +628,9 @@ def run_recorded(run: Run) -> None:
     _plain(run, "record", str(record))
     events = json.loads(record.read_text(encoding="utf-8"))
     run.network.append({"recorder": events})
-    run.check("the recorder noted no socket and no name lookup", events == [], events)
+    run.check("the recorder noted one listening port on this computer alone and no name lookup",
+              [(e["event"], e["target"]) for e in events] == [
+                  ("socket.__new__", ""), ("socket.bind", ADDRESS), ("socket.listen", "")], events)
 
 
 def run_normal(run: Run) -> None:
@@ -640,7 +644,7 @@ def _plain(run: Run, name: str, *arguments: str) -> None:
     monitor = WindowsMonitor()
     _kernel32.SetConsoleCtrlHandler(None, False)  # a parent may have switched Ctrl+C off for its children
     program = Program(run.evidence, name, *arguments)
-    run.check("the command reports that EREN is ready", program.ready(), program.lines)
+    run.check("the command reports that its core is ready", program.ready(), program.lines)
     monitor.numbers = {program.starter.pid, *_children(program.starter.pid)}
     time.sleep(1)
     run.check("Ctrl+C was sent", press(program))
@@ -650,8 +654,9 @@ def _plain(run: Run, name: str, *arguments: str) -> None:
     run.network.append(monitor.close())
     run.check("it ends with code 0", code == 0, [code, program.lines])
     run.check("it reports no recovery", not any("Recovery" in line for line in program.lines), program.lines)
-    run.check("Windows showed no connection, listening port or UDP endpoint",
-              not monitor.seen and monitor.readings >= 3 and len(monitor.numbers) >= 2,
+    places = {(entry["kind"], entry["local"]) for entry in monitor.seen.values()}
+    run.check(f"Windows showed one listening port, {HOST}, and no connection or UDP endpoint",
+              places == {("listening", HOST)} and monitor.readings >= 3 and len(monitor.numbers) >= 2,
               [monitor.readings, list(monitor.seen)])
     run.nothing_left()
 

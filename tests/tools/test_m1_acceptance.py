@@ -27,7 +27,8 @@ REDIRECT = r'''
 import runpy, sys
 from pathlib import Path
 from shared.configuration import experimental_paths
-from webui import original_process, startup
+from webui import original_process, server, startup
+server.PORT = PORT_HERE
 experimental_paths.RUNTIME_ROOT = Path(sys.argv[1])
 startup.APP_FOLDER = Path.cwd()
 original_process.running_programs = lambda: []
@@ -42,6 +43,12 @@ sys.exit(m1_acceptance.main([name, *arguments]))
 '''
 
 
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
 class Place:
     """A temporary stand-in for the folder that holds the runtime folders."""
 
@@ -50,15 +57,16 @@ class Place:
         self.aside = self.runtime.with_name(driver.ASIDE)
         self.aside.mkdir(parents=True, exist_ok=True)
         self.evidence.mkdir(exist_ok=True)
-        self.fault = ""
+        self.fault, self.port = "", free_port()  # not the real one, which a real KYRON Web may be using
+        monkeypatch.setattr(driver, "HOST", f"127.0.0.1:{self.port}")
         monkeypatch.setattr(experimental_paths, "RUNTIME_ROOT", self.runtime)
         real = driver.command_line
 
         def redirected(name: str, *arguments: str) -> list[str]:
             if name == "press":
                 return real(name, *arguments)
-            return [sys.executable, "-B", "-c", REDIRECT.replace("FAULT", self.fault), str(self.runtime),
-                    "m1_acceptance", name, *arguments]
+            return [sys.executable, "-B", "-c", REDIRECT.replace("FAULT", self.fault).replace("PORT_HERE", str(self.port)),
+                    str(self.runtime), "m1_acceptance", name, *arguments]
         monkeypatch.setattr(driver, "command_line", redirected)
 
     def run(self, name: str) -> int:
@@ -108,6 +116,7 @@ def test_three_normal_runs(empty):
 
 # -- faults must be noticed ------------------------------------------------------------------------------
 
+ONE_PORT = "Windows showed one listening port, HOST, and no connection or UDP endpoint"
 FAULTS = {
     "forget only says so": ("a", '''
 from eren.memory import user_memory
@@ -159,6 +168,23 @@ def restore(copy, path):
     real_restore(copy, path)
 recovery._restore = restore
 ''', "the damaged file is kept byte for byte"),
+    "the server listens on every address": ("recorded", 'server.ADDRESS = "0.0.0.0"', ONE_PORT),
+    "a second listening port": ("recorded", '''
+import socket
+real_start, more = startup.start, []
+def start(*arguments):
+    more.append(socket.create_server(("127.0.0.1", 0)))
+    return real_start(*arguments)
+startup.start = start
+''', ONE_PORT),
+    "a name is looked up": ("recorded", '''
+import socket
+real_start = startup.start
+def start(*arguments):
+    socket.getaddrinfo("127.0.0.1", 80)
+    return real_start(*arguments)
+startup.start = start
+''', "the recorder noted one listening port on this computer alone and no name lookup"),
 }
 
 
@@ -167,7 +193,7 @@ def test_a_fault_in_the_application_fails_the_run(fault, request):
     name, code, check = FAULTS[fault]
     place = request.getfixturevalue("empty" if name == "a" else "filled")
     place.fault = code
-    assert place.run(name) == 1 and place.failed(name) == check
+    assert place.run(name) == 1 and place.failed(name) == check.replace("HOST", driver.HOST)
     time.sleep(0.2)
     assert not list(place.runtime.glob("locks/*.lock")), "a process was left running"
 

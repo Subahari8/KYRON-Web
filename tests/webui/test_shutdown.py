@@ -100,7 +100,7 @@ def test_the_command_stays_open_until_a_real_key_press_and_ends_with_0(runtime, 
     result = in_console(f"when_started(lambda core: press({event}, after=1.0))\nbegan = time.monotonic()\n"
                         "try:\n    command()\nfinally:\n    print('OPEN', time.monotonic() - began)\n", runtime)
     assert result.returncode == 0, result.stderr
-    assert "EREN is ready" in result.stdout and "KYRON Web stopped." in result.stdout
+    assert "KYRON core ready" in result.stdout and "KYRON Web stopped." in result.stdout
     assert float(result.stdout.split("OPEN")[1]) >= 1.0
     assert "Traceback" not in result.stderr and "KeyboardInterrupt" not in result.stderr
     assert not (runtime / "locks" / experimental_paths.LOCK_NAME).exists()
