@@ -79,6 +79,7 @@ class FileIndex:
         """Remove the entries inside ``folder`` (the folder itself included); return how many."""
         prefix = folder.rstrip("\\/")
         with self._connect() as connection:
+            connection.execute("PRAGMA secure_delete = ON")  # the names must not stay in the file's free space
             with connection:
                 cursor = connection.execute(
                     "DELETE FROM files WHERE path = ? OR substr(path, 1, ?) IN (?, ?)",

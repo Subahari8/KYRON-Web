@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 
 from shared.configuration.original_guard import PathIsolationError, guard_is_active, refuse_original_folder
+from shared.storage.safe_file import Items, ProtectedFile
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,25 +35,51 @@ class FolderError(ValueError):
     """A folder cannot be added or removed; the message is safe to show (no path)."""
 
 
+def store_content(folders: tuple[str, ...]) -> bytes:
+    """Return the content of a folder list with ``folders``."""
+    return json.dumps({"format": FORMAT, "folders": list(folders)}, indent=1).encode("utf-8")
+
+
+def parse_folders(content: bytes) -> tuple[str, ...]:
+    """Return the folders in a folder list's ``content``.
+
+    Raises:
+        ValueError: If it is malformed.
+    """
+    data = json.loads(content.decode("utf-8"))
+    if not isinstance(data, dict) or data.get("format") != FORMAT:
+        raise ValueError("unexpected format")
+    folders = data.get("folders")
+    if not isinstance(folders, list) or not all(isinstance(f, str) for f in folders):
+        raise ValueError("folders must be a list of strings")
+    return tuple(folders)
+
+
 class FolderStore:
     """Load, validate and save the list of folders to index."""
 
-    def __init__(self, path: Path) -> None:
-        """Use the JSON file at ``path``; nothing is read until ``load``."""
+    def __init__(self, path: Path, *, protected: ProtectedFile | None = None) -> None:
+        """Use the JSON file at ``path``; nothing is read until ``load``.
+
+        ``protected`` (KYRON Web) saves the file with its recovery files, and takes removed folders out of them.
+        """
         self.path = path
+        self._protected = protected
+
+    def read(self) -> tuple[str, ...]:
+        """Return the folders of an existing file, and change nothing.
+
+        Raises:
+            OSError, ValueError: If it is unreadable or malformed.
+        """
+        return parse_folders(self.path.read_text(encoding="utf-8").encode("utf-8"))
 
     def load(self) -> tuple[str, ...]:
         """Return the saved folders; a missing file is empty, an unreadable one is moved aside."""
         if not self.path.exists():
             return ()
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            if not isinstance(data, dict) or data.get("format") != FORMAT:
-                raise ValueError("unexpected format")
-            folders = data.get("folders")
-            if not isinstance(folders, list) or not all(isinstance(f, str) for f in folders):
-                raise ValueError("folders must be a list of strings")
-            return tuple(folders)
+            return self.read()
         except (OSError, ValueError) as error:
             _LOGGER.warning("Folder list unreadable (%s); moved aside.", type(error).__name__)
             try:
@@ -67,9 +94,15 @@ class FolderStore:
         Raises:
             OSError: If the file cannot be written.
         """
+        content = store_content(folders)
+        if self._protected is not None:
+            before = self.read() if self.path.exists() else ()
+            forget: Items = [{"folder": folder} for folder in before if folder not in folders]
+            self._protected.save(content, forget)
+            return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(json.dumps({"format": FORMAT, "folders": list(folders)}, indent=1), encoding="utf-8")
+        temporary.write_text(content.decode("utf-8"), encoding="utf-8")
         os.replace(temporary, self.path)
 
 

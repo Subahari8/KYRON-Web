@@ -1,8 +1,9 @@
-"""The one controlled stop of the KYRON Web core (M1 step 4).
+"""The one controlled stop of the KYRON Web core (M1 steps 4 and 5).
 
-EREN, then the logs, then the runtime folders, and the lock last. A step that fails is recorded and the
-rest still runs, with one exception: while EREN work is still running, the logs, folders and lock stay
-as they are. Only the end of the program frees them then, so no second KYRON Web can meet that work.
+EREN, then the logs, then the runtime folders, and the lock last. Between EREN and the logs, copies of
+the data are kept and the end is recorded. A step that fails is recorded and the rest still runs, with one
+exception: while EREN work is still running, the logs, folders and lock stay as they are. Only the end of
+the program frees them then, so no second KYRON Web can meet that work.
 """
 
 from __future__ import annotations
@@ -17,7 +18,9 @@ from dataclasses import dataclass
 from desktop.system.log_manager import LogManager
 from eren.core.facade import ErenFacade
 from shared.configuration.experimental_paths import ExperimentalPaths
+from webui.diagnostics import log_thread_error, watch_the_log
 from webui.instance_lock import InstanceLock
+from webui.recovery import Session
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -40,11 +43,6 @@ class StopRequest:
         """Ask for the stop; from any thread or as a signal handler, any number of times."""
         self.requested = True
 
-    def wait(self) -> None:
-        """Return once the stop has been asked for."""
-        while not self.requested:
-            time.sleep(POLL_SECONDS)
-
 
 @dataclass(frozen=True)
 class StopReport:
@@ -63,11 +61,35 @@ class Shutdown:
         self.lock: InstanceLock | None = None
         self.logs: LogManager | None = None
         self.logging_ready = False
+        self.session: Session | None = None
+        self.keep_copies: Callable[[], None] | None = None
+        self.failure: str | None = None  # the error that made KYRON Web stop
+        self._log_problem: str | None = None
+        self._thread_hook: Callable[[threading.ExceptHookArgs], object] | None = None
         self.eren: ErenFacade | None = None
         self._workers: set[threading.Thread] = set()
         self._once = threading.Lock()
+        self._begun = False
         self._report: StopReport | None = None
         self._failures: list[str] = []
+
+    def use_logs(self) -> None:
+        """From now on the logs are open: record thread errors there, and notice if writing fails."""
+        self.logging_ready = True
+        watch_the_log(self._note_log_problem)
+        self._thread_hook, threading.excepthook = threading.excepthook, log_thread_error
+
+    def fail(self, what: str) -> None:
+        """Record the error that makes KYRON Web stop; the caller then stops it."""
+        self.failure = what
+        if self.session is not None:
+            self.session.failed = True
+        _LOGGER.error("KYRON Web must stop: %s.", what)
+
+    def lost_worker(self) -> str | None:
+        """Return the name of an EREN thread that has ended although nobody stopped EREN."""
+        lost = next((thread.name for thread in tuple(self._workers) if not thread.is_alive()), None)
+        return None if self._begun else lost  # in this order: a stop may have begun meanwhile
 
     @contextmanager
     def watch_workers(self) -> Iterator[None]:
@@ -89,15 +111,26 @@ class Shutdown:
         if threading.current_thread() in self._workers:
             raise RuntimeError("EREN's own threads must use request_stop().")
         with self._once:
+            self._begun = True
             if self._report is None:
                 self._report = self._run(level, last_words)
             return self._report
 
     def _run(self, level: int, last_words: str) -> StopReport:
+        if self.session is not None and self.session.running:
+            self._attempt("recording the stop", self.session.stopping)
         if self.eren is not None and not self._stop_eren(self.eren):
             return StopReport(False, tuple(self._failures))
+        if self.keep_copies is not None:
+            self._attempt("keeping copies of the data", self.keep_copies)
+        if self.session is not None:
+            self._attempt("recording the end", self.session.close)
         if self.logging_ready:
             _LOGGER.log(level, last_words)
+            if self._thread_hook is not None:
+                threading.excepthook = self._thread_hook
+        if self._log_problem is not None:
+            self._failures.append(f"writing the log ({self._log_problem})")
         if self.logs is not None:
             self.logging_ready = False
             self._attempt("closing the logs", self.logs.shutdown)
@@ -135,3 +168,6 @@ class Shutdown:
             self._failures.append(f"{what} ({type(error).__name__})")
             if self.logging_ready:
                 _LOGGER.error("KYRON Web cleanup failed: %s.", self._failures[-1])
+
+    def _note_log_problem(self, kind: str) -> None:
+        self._log_problem = kind

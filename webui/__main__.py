@@ -1,4 +1,4 @@
-"""``python -m webui``: start the KYRON Web core, stay open, and stop on Ctrl+C (M1 step 4).
+"""``python -m webui``: start the KYRON Web core, stay open, and stop on Ctrl+C (M1 steps 4 and 5).
 
 There is nothing to serve yet. KYRON Desktop's ``main.py`` is separate.
 """
@@ -20,12 +20,16 @@ def main() -> int:
     for key_press in (signal.SIGINT, signal.SIGBREAK):  # from here on, Ctrl+C never interrupts a step
         signal.signal(key_press, request.set)
     try:
-        core = start(request)
+        core = start(request, _say_recovery)
     except StartupError as error:
+        _say_recovery(error.recovery)
         _say(str(error), sys.stderr)
         return _end(error.code, error.work_left)
     _say("KYRON Web core started. EREN is ready. Press Ctrl+C to stop.", sys.stdout)
-    core.wait()
+    try:
+        core.wait()
+    except Exception as error:  # noqa: BLE001 - whatever it is, KYRON Web still stops in the controlled way
+        core.fail(error)
     _say("KYRON Web is stopping...", sys.stdout)
     report = core.stop()
     if not report.eren_finished:
@@ -33,9 +37,18 @@ def main() -> int:
         return _end(ExitCode.WORK_UNFINISHED, work_left=True)
     if report.failures:
         _say(f"KYRON Web stopped, but a cleanup failed: {'; '.join(report.failures)}.", sys.stderr)
+    if core.failure is not None:
+        _say("KYRON Web stopped because of an error. The log has the details.", sys.stderr)
+        return int(ExitCode.RUNTIME_ERROR)
+    if report.failures:
         return int(ExitCode.CLEANUP_FAILED)
     _say("KYRON Web stopped.", sys.stdout)
     return int(ExitCode.OK)
+
+
+def _say_recovery(lines: tuple[str, ...]) -> None:
+    if lines:
+        _say("Recovery report:\n" + "\n".join(f"  - {line}" for line in lines), sys.stdout)
 
 
 def _say(text: str, stream: TextIO | None) -> None:

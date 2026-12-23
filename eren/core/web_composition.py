@@ -23,6 +23,7 @@ from pathlib import Path
 from eren.conversation.continuity import BriefingDateStore
 from eren.conversation.handler import RequestHandler
 from eren.core.facade import ErenFacade, _LazyBrain
+from eren.core.web_data import protected_files
 from eren.execution.history import MissionStore
 from eren.execution.mission_manager import MissionManager
 from eren.execution.registry import ExecutorRegistry
@@ -55,12 +56,15 @@ def create_web_facade(paths: ExperimentalPaths) -> ErenFacade:
     missions = _required(paths, planned, "missions")
     briefing = _required(paths, planned, "briefing")
     files = _required(paths, planned, "files_root")
+    _required(paths, planned, "backups")
+    protected = protected_files(paths)  # so that no crash and no recovery brings deleted data back
     paths.verify()
     return ErenFacade(
         RequestHandler(_LazyBrain()),
-        missions=MissionManager(ExecutorRegistry(), MissionStore(missions)),
-        files=FileDiscovery(FileIndex(files / "index.sqlite3"), FolderStore(files / "folders.json")),
-        memory=UserMemory(memory),
+        missions=MissionManager(ExecutorRegistry(), MissionStore(missions, protected=protected["missions"])),
+        files=FileDiscovery(FileIndex(files / "index.sqlite3"),
+                            FolderStore(files / "folders.json", protected=protected["folders"])),
+        memory=UserMemory(memory, protected=protected["memory"]),
         briefings=BriefingDateStore(briefing),
     )
 

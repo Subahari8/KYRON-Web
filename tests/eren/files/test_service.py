@@ -461,3 +461,21 @@ def test_nothing_is_accepted_after_the_shutdown_began_and_repeating_it_is_harmle
         caller.join(5)
 
     assert service.status().state is IndexState.STOPPED and _saved(tmp_path) == before
+
+
+def test_an_unusable_index_does_not_hide_the_folder_list(services: list[FileDiscovery], tmp_path: Path) -> None:
+    """Otherwise the next added folder would replace the whole list."""
+    for name in ("first", "second"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "data").mkdir()
+    FolderStore(tmp_path / "data" / "folders.json").save((str(tmp_path / "first"),))
+    (tmp_path / "data" / "index.sqlite3").write_bytes(b"invented damage" * 100)
+    service = discovery(tmp_path)
+    services.append(service)
+    service.start()
+    assert wait_for(lambda: service.status().message is not None)
+
+    service.add_folder(str(tmp_path / "second"))
+
+    assert wait_for(lambda: len(service.status().folders) == 2)
+    assert FolderStore(tmp_path / "data" / "folders.json").load() == (str(tmp_path / "first"), str(tmp_path / "second"))

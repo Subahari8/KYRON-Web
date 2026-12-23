@@ -20,6 +20,7 @@ from pathlib import Path
 
 from eren.execution.models import ActionRecord, ActionStatus, MissionSnapshot, MissionStatus
 from eren.planning.plan import Action
+from shared.storage.safe_file import ProtectedFile
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -59,10 +60,23 @@ class StoredMissions:
 class MissionStore:
     """Read and write the mission file."""
 
-    def __init__(self, path: Path | None = None, *, history_limit: int = HISTORY_LIMIT) -> None:
-        """Use ``path`` (default: the per-user data folder); nothing is read or written yet."""
+    def __init__(self, path: Path | None = None, *, history_limit: int = HISTORY_LIMIT,
+                 protected: ProtectedFile | None = None) -> None:
+        """Use ``path`` (default: the per-user data folder); nothing is read or written yet.
+
+        ``protected`` (KYRON Web) saves the file together with its recovery copy.
+        """
+        self._protected = protected
         self.path = path if path is not None else default_store_path()
         self._history_limit = history_limit
+
+    def read(self) -> StoredMissions:
+        """Return the stored missions of an existing file, and change nothing.
+
+        Raises:
+            OSError, ValueError, KeyError, TypeError, AttributeError: If it is unreadable or malformed.
+        """
+        return parse_missions(self.path.read_text(encoding="utf-8").encode("utf-8"))
 
     def load(self) -> StoredMissions:
         """Return the stored missions; a missing file is empty.
@@ -73,14 +87,7 @@ class MissionStore:
         if not self.path.exists():
             return StoredMissions(status=HistoryLoadStatus.MISSING)
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            if not isinstance(data, dict) or data.get("format") != FORMAT:
-                raise ValueError("unexpected format")
-            return StoredMissions(
-                unfinished=tuple(_decode(item) for item in data.get("unfinished", [])),
-                history=tuple(_decode(item) for item in data.get("history", [])),
-                status=HistoryLoadStatus.LOADED,
-            )
+            return self.read()
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             aside = self.path.with_suffix(".corrupt")
             _LOGGER.warning("Mission file unreadable (%s); moved aside.", type(error).__name__)
@@ -104,11 +111,31 @@ class MissionStore:
         }
         temporary = self.path.with_suffix(".tmp")
         try:
+            text = json.dumps(data, indent=1)
+            if self._protected is not None:
+                self._protected.save(text.encode("utf-8"))
+                return
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            temporary.write_text(json.dumps(data, indent=1), encoding="utf-8")
+            temporary.write_text(text, encoding="utf-8")
             os.replace(temporary, self.path)
         except OSError as error:
             raise MissionStoreError("Mission file could not be written.") from error
+
+
+def parse_missions(content: bytes) -> StoredMissions:
+    """Return the missions in a mission file's ``content``.
+
+    Raises:
+        ValueError, KeyError, TypeError, AttributeError: If it is malformed.
+    """
+    data = json.loads(content.decode("utf-8"))
+    if not isinstance(data, dict) or data.get("format") != FORMAT:
+        raise ValueError("unexpected format")
+    return StoredMissions(
+        unfinished=tuple(_decode(item) for item in data.get("unfinished", [])),
+        history=tuple(_decode(item) for item in data.get("history", [])),
+        status=HistoryLoadStatus.LOADED,
+    )
 
 
 def _time(value: datetime | None) -> str | None:

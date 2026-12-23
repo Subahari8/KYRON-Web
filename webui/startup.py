@@ -1,8 +1,8 @@
-"""Start the KYRON Web core in one fixed order (M1 step 3).
+"""Start the KYRON Web core in one fixed order (M1 steps 3 and 5).
 
 1. the installation is the real one   2. the guard for the original KYRON   3. the original is not running
-4. the runtime folder   5. the lock   6. paths and original once more   7. logs   8. settings
-9. EREN is created   10. EREN is started   11. the start is confirmed
+4. the runtime folder   5. the lock   6. paths and original once more   7. logs   8. the last session and the
+saved data   9. settings   10. EREN is created   11. EREN is started   12. the start is confirmed
 
 Nothing is written before stage 4, and no log, setting or store is opened before stage 6 has passed. If a
 stage fails, no later one runs, and ``webui.shutdown`` gives back what was taken, as in a normal stop.
@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import logging
 import sys
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import IntEnum
 from pathlib import Path
@@ -26,9 +28,11 @@ from eren.core.web_composition import create_web_facade
 from shared.configuration.config_manager import ConfigManager, ConfigurationError
 from shared.configuration.experimental_paths import LOCK_NAME, ExperimentalPaths, start_paths
 from shared.configuration.original_guard import PathIsolationError, blocked_operations, install_original_guard
+from webui.diagnostics import describe
 from webui.instance_lock import InstanceLock
 from webui.original_process import original_kyron_runs
-from webui.shutdown import Shutdown, StopReport, StopRequest
+from webui.recovery import MARKER_NAME, RecoveryError, Session, attempt_copies, keep_copies, keep_settings, recover
+from webui.shutdown import POLL_SECONDS, Shutdown, StopReport, StopRequest
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,6 +52,7 @@ class ExitCode(IntEnum):
     ORIGINAL_RUNNING = 4
     WORK_UNFINISHED = 5  # EREN did not finish in time; its work ended with the program
     CLEANUP_FAILED = 6  # stopped, but something could not be given back properly
+    RUNTIME_ERROR = 7  # an unexpected error while running; stopped in the controlled way
 
 
 class StartupError(RuntimeError):
@@ -60,6 +65,7 @@ class StartupError(RuntimeError):
     def __init__(self, stage: str, code: ExitCode, message: str) -> None:
         super().__init__(message)
         self.stage, self.code, self.work_left = stage, code, False
+        self.recovery: tuple[str, ...] = ()  # the recovery report, if nobody was informed yet
 
 
 @dataclass(frozen=True)
@@ -69,6 +75,7 @@ class WebCore:
     paths: ExperimentalPaths
     settings: ConfigManager
     eren: ErenFacade
+    recovery: tuple[str, ...]  # the recovery report: one sentence for each thing found or done
     _request: StopRequest = field(repr=False)
     _shutdown: Shutdown = field(repr=False)
 
@@ -81,9 +88,23 @@ class WebCore:
         """Ask for the stop and return at once; from any thread, any number of times."""
         self._request.set()
 
+    @property
+    def failure(self) -> str | None:
+        """The unexpected error that makes KYRON Web stop, without its own words."""
+        return self._shutdown.failure
+
+    def fail(self, error: Exception) -> None:
+        """Record an unexpected ``error``; then call ``stop()``."""
+        self._shutdown.fail(describe(error))
+
     def wait(self) -> None:
-        """Return once the stop has been asked for; then call ``stop()``."""
-        self._request.wait()
+        """Return once the stop has been asked for or EREN has lost a part; then call ``stop()``."""
+        while not self._request.requested:
+            lost = self._shutdown.lost_worker()
+            if lost is not None:
+                self._shutdown.fail(f"{lost} has ended")
+                return
+            time.sleep(POLL_SECONDS)
 
     def stop(self) -> StopReport:
         """Stop EREN, close the logs, free the folders and then the lock; it runs only once.
@@ -96,17 +117,20 @@ class WebCore:
         return self._shutdown.run(logging.INFO, "KYRON Web core stopped.")
 
 
-def start(request: StopRequest | None = None) -> WebCore:
+def start(request: StopRequest | None = None, inform: Callable[[tuple[str, ...]], None] | None = None) -> WebCore:
     """Run every stage in order and return the started core.
 
     Args:
         request: Asked by Ctrl+C or the application; a new one if omitted. It does not interrupt the start.
+        inform: Gets the recovery report before EREN is made, so before it can use an empty replacement.
 
     Raises:
         StartupError: If a stage failed. Its cause is the original error.
     """
     stage = "checking the installation"
     taken = Shutdown()
+    recovery: list[str] = []
+    informed = False
     try:
         check_location()
 
@@ -132,13 +156,30 @@ def start(request: StopRequest | None = None) -> WebCore:
         stage = "starting the logs"
         logs = taken.logs = LogManager(paths.logs)
         logs.configure()
-        taken.logging_ready = True
+        taken.use_logs()
+
+        stage = "checking the saved data"
+        session = Session(paths.locks / MARKER_NAME)
+        recovery = session.report
+        session.begin()
+        taken.session = session
+        recover(paths, session)
 
         stage = "loading the settings"
-        settings = _load_settings(paths.settings)
+        settings = _load_settings(paths)
         logs.apply_settings(settings.get("logging", {}))
 
+        attempt_copies(keep_settings, paths, recovery)
+        attempt_copies(keep_copies, paths, recovery)
+
+        stage = "reporting the recovery"
+        _log_recovery(recovery)
+        if inform is not None:
+            inform(tuple(recovery))
+        informed = True
+
         stage = "creating EREN"
+        taken.keep_copies = lambda: keep_copies(paths)
         eren = taken.eren = create_web_facade(paths)
 
         stage = "starting EREN"
@@ -147,14 +188,17 @@ def start(request: StopRequest | None = None) -> WebCore:
 
         stage = "confirming the start"
         _confirm(eren, stage)
+        session.started()
         _LOGGER.info("KYRON Web core started.")
-        return WebCore(paths, settings, eren, request or StopRequest(), taken)
+        return WebCore(paths, settings, eren, tuple(recovery), request or StopRequest(), taken)
     except BaseException as error:
-        report = taken.run(logging.ERROR, f"KYRON Web start failed while {stage}: {type(error).__name__}.")
+        if taken.logging_ready and not informed:
+            _log_recovery(recovery)
+        report = taken.run(logging.ERROR, f"KYRON Web start failed while {stage}: {describe(error)}.")
         if not isinstance(error, Exception):
             raise
         problem = error if isinstance(error, StartupError) else _explained(stage, error)
-        problem.work_left = not report.eren_finished
+        problem.work_left, problem.recovery = not report.eren_finished, () if informed and inform else tuple(recovery)
         if problem is error:
             raise
         raise problem from error
@@ -192,11 +236,27 @@ def _refuse_running_original(stage: str) -> None:
                            "The original KYRON is running. Close it first: only one KYRON may run at a time.")
 
 
-def _load_settings(path: Path) -> ConfigManager:
-    """Load the settings from ``path``; the first start creates them with KYRON Web's own name."""
-    settings = ConfigManager(path)
-    first_start = not path.exists()
-    settings.load()
+def _log_recovery(recovery: list[str]) -> None:
+    for line in recovery:
+        _LOGGER.warning("Recovery: %s", line)
+
+
+def _load_settings(paths: ExperimentalPaths) -> ConfigManager:
+    """Load the settings; the first start creates them with KYRON Web's own name.
+
+    Raises:
+        StartupError: If they are damaged. They hold the user's choices, so they are not replaced here.
+    """
+    settings = ConfigManager(paths.settings)
+    first_start = not paths.settings.exists()
+    try:
+        settings.load()
+    except (ConfigurationError, ValueError, RecursionError) as error:
+        copy = paths.backups / paths.settings.name
+        help_text = f" To use the last good copy, copy {copy.relative_to(paths.runtime)} to the config folder." if (
+            copy.exists()) else ""
+        raise StartupError("loading the settings", ExitCode.FAILED,
+                           f"KYRON Web's settings file cannot be used. It was not changed.{help_text}") from error
     if first_start:
         settings.settings.update(application_name=APPLICATION_NAME, organization_name=APPLICATION_NAME)
         settings.save()
@@ -216,6 +276,8 @@ def _explained(stage: str, error: Exception) -> StartupError:
     """Return the error for the user; the original's own text may hold a path and is left out."""
     if isinstance(error, PathIsolationError):  # its messages never contain a path
         return StartupError(stage, ExitCode.NOT_ISOLATED, f"KYRON Web was not started while {stage}. {error}")
+    if isinstance(error, RecoveryError):
+        return StartupError(stage, ExitCode.FAILED, str(error))
     if isinstance(error, ConfigurationError):
         return StartupError(stage, ExitCode.FAILED, "KYRON Web's settings file cannot be used. It was not changed.")
     return StartupError(stage, ExitCode.FAILED, f"KYRON Web failed while {stage} ({type(error).__name__}).")

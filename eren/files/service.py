@@ -215,6 +215,7 @@ class FileDiscovery:
 
     def _load(self) -> None:
         folders = self._folders.load()
+        self._set(folders=folders)  # first: an unusable index must not make the next saved list replace this one
         count = self._index.count()
         self._set(folders=folders, indexed=count, message=None)
         _LOGGER.info("File discovery started: %d folder(s), %d entries.", len(folders), count)
@@ -229,7 +230,7 @@ class FileDiscovery:
         if normalized in current:
             self._set(message="That folder is already in the list.")
             return
-        if not self._save_folders(current + (normalized,)):
+        if self._stopping.is_set() or not self._save_folders(current + (normalized,)):  # checking can take a while
             return
         self._set(folders=current + (normalized,), message="Folder added. Re-index to include its files.")
         _LOGGER.info("Folder added; %d folder(s).", len(current) + 1)
@@ -240,10 +241,12 @@ class FileDiscovery:
             self._set(message="That folder is not in the list.")
             return
         remaining = tuple(f for f in current if f != folder)
-        if not self._save_folders(remaining):
-            return
-        # Also when the shutdown has begun meanwhile: the list and the index must fit together.
+        # The entries go first: after a crash in between, names of a folder that is not listed must not be found.
+        # Both steps are finished once begun, also when the shutdown begins meanwhile.
         removed = self._index.remove_under(folder)
+        if not self._save_folders(remaining):
+            self._set(indexed=self._index.count())
+            return
         self._set(folders=remaining, indexed=self._index.count(), message="Folder removed from the index.")
         _LOGGER.info("Folder removed; %d entries removed.", removed)
 
@@ -280,8 +283,6 @@ class FileDiscovery:
                      count, report.capped, report.skipped_links, report.unreadable)
 
     def _save_folders(self, folders: tuple[str, ...]) -> bool:
-        if self._stopping.is_set():  # checking a folder can take a while
-            return False
         try:
             self._folders.save(folders)
             return True

@@ -278,7 +278,8 @@ assert not [m for m in sys.modules if m.split(".")[0] in ("PyQt6", "obsws_python
 everything_released()
 ''', runtime)
     files = {p.relative_to(runtime).as_posix() for p in runtime.rglob("*") if p.is_file()}
-    assert files == {"config/settings.json", "logs/kyron.log", "data/user_memory.json", "data/missions.json"}
+    assert files == {"config/settings.json", "logs/kyron.log", "data/user_memory.json", "data/missions.json",
+                     "backups/settings.json", "backups/user_memory.json", "backups/missions.json"}
     log = (runtime / "logs" / "kyron.log").read_text(encoding="utf-8")
     assert "KYRON Web core started." in log and "KYRON Web core stopped." in log and "invented-secret" not in log
     assert json.loads((runtime / "config" / "settings.json").read_text(encoding="utf-8"))["application_name"] == "KYRON Web"

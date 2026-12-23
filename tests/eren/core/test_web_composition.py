@@ -30,7 +30,7 @@ from shared.configuration.original_guard import PathIsolationError
 from tests.eren.execution.support import wait_for
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-STORE_PATHS = ("memory", "missions", "briefing", "files_root")
+STORE_PATHS = ("memory", "missions", "briefing", "files_root", "backups")
 
 
 class Results:
@@ -119,6 +119,8 @@ def test_every_store_has_its_own_explicit_runtime_path(guarded, paths):
     assert paths_held(create_web_facade(paths)) == {
         paths.memory, paths.missions, paths.briefing,
         paths.files_root / "index.sqlite3", paths.files_root / "folders.json",
+        paths.backups / "user_memory.json", paths.backups / "missions.json", paths.backups / "folders.json",
+        paths.backups / "user_memory.unfinished", paths.backups / "missions.unfinished", paths.backups / "folders.unfinished",
     }
 
 
@@ -399,7 +401,8 @@ def test_a_real_guarded_run_uses_nothing_but_the_runtime_folder(tmp_path, origin
     assert unchanged(original)
     files = {p.relative_to(tmp_path / "runtime").as_posix() for p in (tmp_path / "runtime").rglob("*") if p.is_file()}
     assert files == {"data/user_memory.json", "data/missions.json", "data/briefing.json", "data/files/folders.json",
-                     "data/files/index.sqlite3"}
+                     "data/files/index.sqlite3", "backups/user_memory.json", "backups/missions.json",
+                     "backups/folders.json"}
 
 
 def test_a_running_eren_logs_and_reads_settings_in_the_runtime_folder(tmp_path, original):
