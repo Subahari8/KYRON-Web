@@ -9,12 +9,15 @@ Checks, from ADR-011 D3/D4, Blueprint 2.2 section 2.2 and V1 Freeze 1.4.0:
   V-5  shared imports only the standard library and shared itself (decision K-2)
   V-6  bpy, bmesh and mathutils only under integrations/blender/addon/
   V-7  no secret literals (decision K-3)
+  V-8  KYRON Web (M2 step 1): webui imports only itself, eren.core, shared, the log manager and the standard
+       library; it starts no programs; only webui/server.py may use the network; no other layer imports webui
 
 Files are parsed with ast and never imported or executed. Standard library only.
 Exit codes: 0 no findings, 1 findings, 2 usage or internal error.
 
-Not checked: dynamic imports, the finer D11 adapter rules, D15/D16, main.py.
-tests/ and tools/ are exempt from V-2 to V-6, not from V-7.
+Not checked: dynamic imports, ctypes, network use hidden in another module (such as logging.handlers),
+the finer D11 adapter rules, D15/D16, main.py.
+tests/ and tools/ are exempt from V-2 to V-6 and V-8, not from V-7.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-LAYERS = ("desktop", "eren", "integrations", "shared")
+LAYERS = ("desktop", "eren", "integrations", "shared", "webui")
 
 PACKAGES = (
     "desktop", "desktop/system", "desktop/ui", "desktop/workspaces", "desktop/mission_manager",
@@ -35,6 +38,7 @@ PACKAGES = (
     "integrations", "integrations/blender", "integrations/obs", "integrations/godot",
     "integrations/video_editing", "integrations/ollama",
     "shared", "shared/configuration", "shared/contracts", "shared/storage",
+    "webui",
 )
 PLAIN_FOLDERS = ("assets", "config", "tests", "tools", "docs")
 
@@ -42,6 +46,14 @@ FACADE_PREFIX = "eren.core"  # K-1: narrowed to the exact facade module by the f
 QT_MODULES = frozenset({"PyQt6", "PyQt5", "PySide6", "PySide2"})
 BLENDER_MODULES = frozenset({"bpy", "bmesh", "mathutils"})
 BLENDER_ADDON_DIR = "integrations/blender/addon/"
+
+LOG_MANAGER = "desktop.system.log_manager"  # the one desktop module that webui may use
+WEB_SERVER_FILE = "webui/server.py"
+NETWORK_MODULES = frozenset({
+    "_socket", "asyncio", "ftplib", "http", "imaplib", "nntplib", "poplib", "select", "selectors", "smtplib",
+    "socket", "socketserver", "ssl", "telnetlib", "urllib", "wsgiref", "xmlrpc",
+})
+PROGRAM_MODULES = frozenset({"multiprocessing", "subprocess", "webbrowser"})
 
 SKIP_DIRS = frozenset({".git", ".venv", "__pycache__"})
 SCAN_SUFFIXES = frozenset({".py", ".json", ".toml", ".ini", ".cfg", ".yaml", ".yml", ".env", ".txt", ".md"})
@@ -124,6 +136,24 @@ def _import_targets(tree: ast.AST, rel: str):
                 yield node.lineno, base if alias.name == "*" else f"{base}.{alias.name}"
 
 
+def _is_or_below(target: str, module: str) -> bool:
+    return target == module or target.startswith(module + ".")
+
+
+def _webui_problem(target: str, rel: str) -> str | None:
+    """Return why the file ``rel`` of webui may not import ``target`` (V-8), or ``None`` if it may."""
+    top = target.split(".")[0]
+    if top in PROGRAM_MODULES:
+        return "webui starts no programs"
+    if top in NETWORK_MODULES:
+        return None if rel == WEB_SERVER_FILE else f"only {WEB_SERVER_FILE} may use the network"
+    if top in ("webui", "shared") or top in sys.stdlib_module_names:
+        return None
+    if _is_or_below(target, FACADE_PREFIX) or _is_or_below(target, LOG_MANAGER):
+        return None
+    return f"only webui, shared, {FACADE_PREFIX}, {LOG_MANAGER} and the standard library are allowed"
+
+
 def check_imports(root: Path) -> list[Finding]:
     findings = []
     stdlib = set(sys.stdlib_module_names)
@@ -144,6 +174,8 @@ def check_imports(root: Path) -> list[Finding]:
                 top = target.split(".")[0]
                 if top in BLENDER_MODULES and not rel.startswith(BLENDER_ADDON_DIR):
                     findings.append(Finding(rel, line, "V-6", f"{top} imported outside {BLENDER_ADDON_DIR}"))
+                if top == "webui" and layer in ("desktop", "eren", "integrations"):  # V-5 covers shared
+                    findings.append(Finding(rel, line, "V-8", f"{layer} imports {target}; no other layer may import webui"))
                 if layer == "desktop":
                     if top == "eren" and not (target == FACADE_PREFIX or target.startswith(FACADE_PREFIX + ".")):
                         findings.append(Finding(rel, line, "V-2", f"desktop imports {target}; only {FACADE_PREFIX} (facade) is allowed"))
@@ -160,6 +192,10 @@ def check_imports(root: Path) -> list[Finding]:
                 elif layer == "shared":
                     if top != "shared" and top not in stdlib:
                         findings.append(Finding(rel, line, "V-5", f"shared imports {target}; only the standard library is allowed"))
+                elif layer == "webui":
+                    problem = _webui_problem(target, rel)
+                    if problem is not None:
+                        findings.append(Finding(rel, line, "V-8", f"webui imports {target}; {problem}"))
     return findings
 
 

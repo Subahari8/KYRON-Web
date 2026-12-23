@@ -1,10 +1,13 @@
-"""Self-tests for tools/architecture_validator.py (Phase 0 step 0.9, plan cases V-T1 to V-T12 and V-R).
+"""Self-tests for tools/architecture_validator.py (Phase 0 step 0.9, plan cases V-T1 to V-T12 and V-R;
+V-T13 to V-T19: KYRON Web M2 step 1).
 
 Each test builds a small repository in tmp_path. Credential-like text is assembled at run
 time and written only into tmp_path, so this file itself does not trip rule V-7.
 """
 
 from pathlib import Path
+
+import pytest
 
 from tools import architecture_validator as av
 
@@ -135,6 +138,78 @@ def test_exit_codes(tmp_path, capsys):
     assert av.main(["--root", str(tmp_path / "does-not-exist")]) == 2
     output = capsys.readouterr().out
     assert "V-3 eren/core/a.py:1" in output
+
+
+# V-T13
+def test_webui_may_use_eren_core_shared_the_log_manager_and_the_standard_library(tmp_path):
+    make_skeleton(tmp_path)
+    write(tmp_path, "webui/a.py", "import json\nfrom pathlib import Path\nfrom eren import core\nimport eren.core.facade\n"
+          "from shared.contracts import files\nfrom desktop.system.log_manager import LogManager\n"
+          "from desktop.system import log_manager\nfrom webui import b\nfrom . import c\n")
+    assert av.check_imports(tmp_path) == []
+
+
+# V-T14
+@pytest.mark.parametrize("line", [
+    "import eren", "from eren.memory import user_memory", "from eren import ai", "import eren.core_other",
+    "import desktop", "from desktop.ui import eren_bridge", "from desktop.system import startup_manager",
+    "import desktop.system.log_manager_other", "from integrations import obs", "import integrations.ollama",
+    "from PyQt6 import QtCore", "import requests", "import tools.m1_acceptance", "import main",
+])
+def test_webui_may_not_use_anything_else(tmp_path, line):
+    make_skeleton(tmp_path)
+    write(tmp_path, "webui/a.py", f"{line}\n")
+    assert rules(av.check_imports(tmp_path)) == ["V-8"]
+
+
+# V-T15
+@pytest.mark.parametrize("line", [
+    "import socket", "from socket import create_server", "import _socket", "import socketserver", "import ssl",
+    "from http.server import ThreadingHTTPServer", "import http.client", "import urllib.request", "import asyncio",
+    "import select", "import selectors", "import xmlrpc.server", "import wsgiref.simple_server", "import smtplib",
+    "import ftplib", "import imaplib", "import poplib", "import nntplib", "import telnetlib",
+])
+def test_only_the_server_file_may_use_the_network(tmp_path, line):
+    make_skeleton(tmp_path)
+    write(tmp_path, "webui/server.py", f"{line}\n")
+    assert av.check_imports(tmp_path) == []
+    for place in ("webui/a.py", "webui/__init__.py", "webui/__main__.py", "webui/other/server.py", "webui/server/a.py"):
+        write(tmp_path, place, f"def later():\n    {line}\n")  # also inside a function
+        findings = av.check_imports(tmp_path)
+        assert [(f.rule, f.path, f.line) for f in findings] == [("V-8", place, 2)]
+        (tmp_path / place).write_text("", encoding="utf-8")
+
+
+# V-T16
+@pytest.mark.parametrize("line", ["import subprocess", "from webbrowser import open", "import multiprocessing.connection"])
+def test_webui_starts_no_programs_not_even_in_the_server_file(tmp_path, line):
+    make_skeleton(tmp_path)
+    write(tmp_path, "webui/a.py", f"{line}\n")
+    write(tmp_path, "webui/server.py", f"{line}\n")
+    assert [(f.rule, f.path) for f in av.check_imports(tmp_path)] == [("V-8", "webui/a.py"), ("V-8", "webui/server.py")]
+
+
+# V-T17
+def test_the_server_file_keeps_every_other_rule(tmp_path):
+    make_skeleton(tmp_path)
+    write(tmp_path, "webui/server.py", "import socket\nimport eren.memory\nimport PyQt6\nfrom integrations import obs\n")
+    assert [(f.rule, f.line) for f in av.check_imports(tmp_path)] == [("V-8", 2), ("V-8", 3), ("V-8", 4)]
+
+
+# V-T18
+@pytest.mark.parametrize("layer, rule", [("desktop", "V-8"), ("eren", "V-8"), ("integrations", "V-8"), ("shared", "V-5")])
+def test_no_other_layer_may_import_webui(tmp_path, layer, rule):
+    make_skeleton(tmp_path)
+    write(tmp_path, f"{layer}/a.py", "import webui\nfrom webui.startup import start\n")
+    assert [(f.rule, f.line) for f in av.check_imports(tmp_path)] == [(rule, 1), (rule, 2)]
+
+
+# V-T19
+def test_a_missing_webui_folder_is_reported(tmp_path):
+    make_skeleton(tmp_path)
+    (tmp_path / "webui" / "__init__.py").unlink()
+    (tmp_path / "webui").rmdir()
+    assert [f.message for f in av.check_folders(tmp_path)] == ["required folder missing: webui/"]
 
 
 # V-R
