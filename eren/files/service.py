@@ -29,7 +29,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Protocol
 
-from eren.files.folders import FolderError, FolderStore, validate_folder
+from eren.files.folders import FolderError, FolderStore, refuse_original_kyron, validate_folder
 from eren.files.scanner import ScanReport, scan
 from shared.contracts.files import FileRecord, IndexState, IndexStatus, SearchResult
 from shared.storage.file_index import FileIndex, FileIndexError
@@ -242,6 +242,12 @@ class FileDiscovery:
         folders = self.status().folders
         if not folders:
             self._set(message="Add a folder first.")
+            return
+        try:
+            for folder in folders:  # the saved list may have been edited or be older than the guard
+                refuse_original_kyron(folder)
+        except FolderError as error:
+            self._set(message=str(error))
             return
         report = ScanReport()
         records: list[FileRecord] = []

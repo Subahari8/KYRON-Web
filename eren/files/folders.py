@@ -2,7 +2,8 @@
 
 Saved in ``%LOCALAPPDATA%\\KYRON\\files\\folders.json``. Empty by default:
 nothing is indexed until the user adds a folder. Drive roots are refused (no
-whole-drive scanning), as are missing folders, links and junctions.
+whole-drive scanning), as are missing folders, links and junctions. In KYRON Web,
+the original KYRON's folders and any folder around them are refused too.
 """
 
 from __future__ import annotations
@@ -12,9 +13,14 @@ import logging
 import os
 from pathlib import Path
 
+from shared.configuration.original_guard import PathIsolationError, guard_is_active, refuse_original_folder
+
 _LOGGER = logging.getLogger(__name__)
 
 FORMAT = "kyron-file-folders"
+ORIGINAL_FOLDER = (
+    "That folder belongs to the original KYRON, contains it, or cannot be checked, so it is not searched."
+)
 
 
 def default_files_root() -> Path:
@@ -72,13 +78,15 @@ def validate_folder(folder: str) -> str:
 
     Raises:
         FolderError: If the folder is empty, relative, missing, a link or
-            junction, or a drive root.
+            junction, a drive root, or (KYRON Web) not certainly separate from
+            the original KYRON.
     """
     if not folder or not folder.strip():
         raise FolderError("No folder was given.")
     path = Path(folder.strip())
     if not path.is_absolute():
         raise FolderError("The folder must be a full path.")
+    refuse_original_kyron(str(path))
     if path.is_symlink() or path.is_junction():
         raise FolderError("Linked folders are not indexed.")
     if not path.is_dir():
@@ -87,3 +95,19 @@ def validate_folder(folder: str) -> str:
     if Path(normalized) == Path(Path(normalized).anchor):
         raise FolderError("Whole drives are not indexed. Choose a folder inside the drive.")
     return normalized
+
+
+def refuse_original_kyron(folder: str) -> None:
+    """In KYRON Web, refuse a folder from which a search could reach the original KYRON.
+
+    Does nothing while the guard is off, as in KYRON Desktop.
+
+    Raises:
+        FolderError: If the folder is the original's, contains it, or cannot be checked.
+    """
+    if not guard_is_active():
+        return
+    try:
+        refuse_original_folder(folder)
+    except PathIsolationError:
+        raise FolderError(ORIGINAL_FOLDER) from None
