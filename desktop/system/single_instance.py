@@ -50,12 +50,12 @@ def default_folder() -> Path:
 class SingleInstance:
     """The one-instance lock and the channel to the running KYRON."""
 
-    def __init__(self) -> None:
-        """Prepare lock and channel names; performs no I/O."""
-        self._folder = default_folder()
+    def __init__(self, folder: Path | None = None, lock_name: str = LOCK_NAME) -> None:
+        """Prepare lock and channel names in ``folder`` (default: the per-user folder); performs no I/O."""
+        self._folder = folder if folder is not None else default_folder()
         identity = f"{os.environ.get('USERDOMAIN', '')}\\{getpass.getuser()}|{self._folder}".lower()
         self.channel_name = "KYRON-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
-        self._lock = QLockFile(str(self._folder / LOCK_NAME))
+        self._lock = QLockFile(str(self._folder / lock_name))
         self._lock.setStaleLockTime(0)  # stale only when its process is gone, never by age
         self._server: QLocalServer | None = None
         self._on_show: Callable[[], None] = lambda: None

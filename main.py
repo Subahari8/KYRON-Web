@@ -29,6 +29,10 @@ from desktop.system.startup_manager import ApplicationStartupError, StartupManag
 from desktop.system.tray import tell_user
 
 NO_ANSWER = "KYRON is already running but does not answer. Please wait a moment and try again."
+EXPERIMENTAL_COPY = (
+    "This is the experimental copy of KYRON, so main.py does not start it: it would use the original KYRON's "
+    "data. Start the original from its own folder."
+)
 NO_LOCK = "KYRON could not check whether it is already running, so it was not started."
 
 
@@ -69,4 +73,4 @@ def _run(app: QApplication, instance: SingleInstance) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(EXPERIMENTAL_COPY)  # printed to stderr, exit code 1 (KYRON Web Experimental, Phase 1)
