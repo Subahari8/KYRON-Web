@@ -8,7 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from eren.core.contracts import ErenUnavailableError, IndexState, InvalidRequestError
+from eren.core.contracts import (
+    ErenRequest,
+    ErenUnavailableError,
+    FacadeState,
+    IndexState,
+    InvalidRequestError,
+    RequestSource,
+)
 from eren.core.facade import WORKER_NAME, ErenFacade, create_default_facade
 from eren.files.scanner import ScanReport
 from eren.files.service import WORKER_NAME as INDEX_WORKER
@@ -108,6 +115,33 @@ def test_default_facade_keeps_file_data_in_the_per_user_folder(isolated_local_ap
     assert (files / "folders.json").exists() and (files / "index.sqlite3").exists()
 
 
+def test_no_file_work_is_accepted_while_eren_is_stopping(tmp_path: Path) -> None:
+    """The request in progress may take a while; the folder list must not change meanwhile."""
+    busy, gate = threading.Event(), threading.Event()
+
+    class Slow:
+        def handle(self, text: str) -> object:
+            busy.set()
+            gate.wait(10)
+            raise ValueError("invented")
+
+    (tmp_path / "tree").mkdir()
+    facade = ErenFacade(Slow(), files=discovery(tmp_path), stop_timeout=5.0)  # type: ignore[arg-type]
+    facade.start()
+    facade.submit(ErenRequest("invented", RequestSource.TYPED))
+    assert busy.wait(5)
+    stopping = threading.Thread(target=facade.stop)
+    stopping.start()
+    try:
+        wait_for(lambda: facade.status().state is FacadeState.STOPPED)
+        assert facade.add_index_folder(str(tmp_path / "tree")) is False
+        assert facade.remove_index_folder("x") is False and facade.reindex_files() is False
+    finally:
+        gate.set()
+        stopping.join(10)
+    assert facade.file_status().folders == ()
+
+
 def test_stop_ends_the_indexing_thread(tmp_path: Path) -> None:
     facade = create_default_facade(files_root=tmp_path / "files")
     facade.start()
@@ -117,3 +151,44 @@ def test_stop_ends_the_indexing_thread(tmp_path: Path) -> None:
 
     assert not any(t.name == INDEX_WORKER and t.is_alive() for t in threading.enumerate())
     assert facade.file_status().state is IndexState.STOPPED
+
+
+def test_accepted_file_work_stops_first_even_while_a_request_is_still_running(tmp_path: Path) -> None:
+    """One job runs and one waits when the shutdown begins; neither may write a result any more."""
+    busy, gate, scanning, go = (threading.Event() for _ in range(4))
+
+    class Slow:
+        def handle(self, text: str) -> object:
+            busy.set()
+            gate.wait(10)
+            raise ValueError("invented")
+
+    def scanner(folder: str, **_kwargs: object) -> Iterator[FileRecord]:
+        yield FileRecord("invented.txt", folder + "\\invented.txt", folder, ".txt", 1, 1.0, False)
+        scanning.set()
+        go.wait(10)
+
+    for name in ("tree", "second"):
+        (tmp_path / name).mkdir()
+    files = discovery(tmp_path, scanner=scanner)
+    facade = ErenFacade(Slow(), files=files, stop_timeout=5.0)  # type: ignore[arg-type]
+    facade.start()
+    facade.add_index_folder(str(tmp_path / "tree"))
+    assert wait_for(lambda: len(facade.file_status().folders) == 1)
+    facade.submit(ErenRequest("invented", RequestSource.TYPED))
+    assert busy.wait(5) and facade.reindex_files() and scanning.wait(5)
+    assert facade.add_index_folder(str(tmp_path / "second"))
+    stopping = [threading.Thread(target=facade.stop) for _ in range(3)]
+    for thread in stopping:
+        thread.start()
+    try:
+        assert wait_for(lambda: facade.status().state is FacadeState.STOPPED)
+        go.set()
+        assert wait_for(lambda: not any(t.name == INDEX_WORKER for t in threading.enumerate()))
+        assert any(t.name == WORKER_NAME for t in threading.enumerate())  # the request is still running
+    finally:
+        gate.set()
+        for thread in stopping:
+            thread.join(10)
+    assert files.search(1, "invented").total == 0
+    assert facade.file_status().folders == (str(tmp_path / "tree"),)

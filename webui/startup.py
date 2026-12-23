@@ -5,7 +5,7 @@
 9. EREN is created   10. EREN is started   11. the start is confirmed
 
 Nothing is written before stage 4, and no log, setting or store is opened before stage 6 has passed. If a
-stage fails, no later one runs, and what was taken is given back in reverse: EREN, logs, lock, folders.
+stage fails, no later one runs, and ``webui.shutdown`` gives back what was taken, as in a normal stop.
 
 Messages for the user and the log name the stage and the kind of problem, never a path or a
 file's content (ADR-011 D16). There is no server, page or AI here.
@@ -15,8 +15,6 @@ from __future__ import annotations
 
 import logging
 import sys
-from collections.abc import Callable
-from contextlib import ExitStack
 from dataclasses import dataclass, field
 from enum import IntEnum
 from pathlib import Path
@@ -30,6 +28,7 @@ from shared.configuration.experimental_paths import LOCK_NAME, ExperimentalPaths
 from shared.configuration.original_guard import PathIsolationError, blocked_operations, install_original_guard
 from webui.instance_lock import InstanceLock
 from webui.original_process import original_kyron_runs
+from webui.shutdown import Shutdown, StopReport, StopRequest
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,14 +46,20 @@ class ExitCode(IntEnum):
     NOT_ISOLATED = 2
     ALREADY_RUNNING = 3
     ORIGINAL_RUNNING = 4
+    WORK_UNFINISHED = 5  # EREN did not finish in time; its work ended with the program
+    CLEANUP_FAILED = 6  # stopped, but something could not be given back properly
 
 
 class StartupError(RuntimeError):
-    """The core was not started, and everything taken was given back; the message is safe to show."""
+    """The core was not started; the message is safe to show.
+
+    Everything taken was given back, unless ``work_left``: then EREN did not finish in time, and the
+    program must end now, which frees the lock.
+    """
 
     def __init__(self, stage: str, code: ExitCode, message: str) -> None:
         super().__init__(message)
-        self.stage, self.code = stage, code
+        self.stage, self.code, self.work_left = stage, code, False
 
 
 @dataclass(frozen=True)
@@ -64,69 +69,95 @@ class WebCore:
     paths: ExperimentalPaths
     settings: ConfigManager
     eren: ErenFacade
-    _cleanup: ExitStack = field(repr=False)
+    _request: StopRequest = field(repr=False)
+    _shutdown: Shutdown = field(repr=False)
 
-    def stop(self) -> None:
-        """Stop EREN, close the logs, free the lock and the folders; safe to call more than once."""
-        self._cleanup.close()
+    @property
+    def stop_requested(self) -> bool:
+        """Whether somebody asked for the stop."""
+        return self._request.requested
+
+    def request_stop(self) -> None:
+        """Ask for the stop and return at once; from any thread, any number of times."""
+        self._request.set()
+
+    def wait(self) -> None:
+        """Return once the stop has been asked for; then call ``stop()``."""
+        self._request.wait()
+
+    def stop(self) -> StopReport:
+        """Stop EREN, close the logs, free the folders and then the lock; it runs only once.
+
+        If the report says that EREN did not finish, the program must end: the lock is kept until then.
+
+        Raises:
+            RuntimeError: If called on one of EREN's threads; they use ``request_stop()``.
+        """
+        return self._shutdown.run(logging.INFO, "KYRON Web core stopped.")
 
 
-def start() -> WebCore:
+def start(request: StopRequest | None = None) -> WebCore:
     """Run every stage in order and return the started core.
+
+    Args:
+        request: Asked by Ctrl+C or the application; a new one if omitted. It does not interrupt the start.
 
     Raises:
         StartupError: If a stage failed. Its cause is the original error.
     """
     stage = "checking the installation"
+    taken = Shutdown()
     try:
-        with ExitStack() as cleanup:
-            check_location()
+        check_location()
 
-            stage = "turning on the guard for the original KYRON"
-            install_original_guard()
+        stage = "turning on the guard for the original KYRON"
+        install_original_guard()
 
-            stage = "looking for a running original KYRON"
-            _refuse_running_original(stage)
+        stage = "looking for a running original KYRON"
+        _refuse_running_original(stage)
 
-            stage = "preparing the runtime folder"
-            paths = start_paths()
-            cleanup.callback(_quietly, paths.release)
+        stage = "preparing the runtime folder"
+        paths = taken.paths = start_paths()
 
-            stage = "taking the lock"
-            lock = InstanceLock(paths.locks / LOCK_NAME)
-            if not lock.acquire():
-                raise StartupError(stage, ExitCode.ALREADY_RUNNING, "KYRON Web is already running.")
-            cleanup.callback(_quietly, lock.release)
+        stage = "taking the lock"
+        lock = InstanceLock(paths.locks / LOCK_NAME)
+        if not lock.acquire():
+            raise StartupError(stage, ExitCode.ALREADY_RUNNING, "KYRON Web is already running.")
+        taken.lock = lock
 
-            stage = "checking the runtime folder again"
-            paths.verify()
-            _refuse_running_original(stage)
+        stage = "checking the runtime folder again"
+        paths.verify()
+        _refuse_running_original(stage)
 
-            stage = "starting the logs"
-            logs = LogManager(paths.logs)
-            cleanup.callback(_quietly, logs.shutdown)
-            logs.configure()
-            cleanup.push(lambda kind, error, trace: _log_end(error, stage))
+        stage = "starting the logs"
+        logs = taken.logs = LogManager(paths.logs)
+        logs.configure()
+        taken.logging_ready = True
 
-            stage = "loading the settings"
-            settings = _load_settings(paths.settings)
-            logs.apply_settings(settings.get("logging", {}))
+        stage = "loading the settings"
+        settings = _load_settings(paths.settings)
+        logs.apply_settings(settings.get("logging", {}))
 
-            stage = "creating EREN"
-            eren = create_web_facade(paths)
-            cleanup.callback(_quietly, eren.stop)  # also after a start that failed halfway
+        stage = "creating EREN"
+        eren = taken.eren = create_web_facade(paths)
 
-            stage = "starting EREN"
+        stage = "starting EREN"
+        with taken.watch_workers():
             eren.start()
 
-            stage = "confirming the start"
-            _confirm(eren, stage)
-            _LOGGER.info("KYRON Web core started.")
-            return WebCore(paths, settings, eren, cleanup.pop_all())
-    except StartupError:
-        raise
-    except Exception as error:
-        raise _explained(stage, error) from error
+        stage = "confirming the start"
+        _confirm(eren, stage)
+        _LOGGER.info("KYRON Web core started.")
+        return WebCore(paths, settings, eren, request or StopRequest(), taken)
+    except BaseException as error:
+        report = taken.run(logging.ERROR, f"KYRON Web start failed while {stage}: {type(error).__name__}.")
+        if not isinstance(error, Exception):
+            raise
+        problem = error if isinstance(error, StartupError) else _explained(stage, error)
+        problem.work_left = not report.eren_finished
+        if problem is error:
+            raise
+        raise problem from error
 
 
 def check_location() -> None:
@@ -188,19 +219,3 @@ def _explained(stage: str, error: Exception) -> StartupError:
     if isinstance(error, ConfigurationError):
         return StartupError(stage, ExitCode.FAILED, "KYRON Web's settings file cannot be used. It was not changed.")
     return StartupError(stage, ExitCode.FAILED, f"KYRON Web failed while {stage} ({type(error).__name__}).")
-
-
-def _log_end(error: BaseException | None, stage: str) -> None:
-    """Write the last line while the logs are still open; EREN has already stopped."""
-    if error is None:
-        _LOGGER.info("KYRON Web core stopped.")
-    else:
-        _LOGGER.error("KYRON Web start failed while %s: %s.", stage, type(error).__name__)
-
-
-def _quietly(action: Callable[[], None]) -> None:
-    """Run one cleanup; a failure must not hide the reason for the stop or keep the rest from running."""
-    try:
-        action()
-    except Exception as error:  # noqa: BLE001 - recorded, as in ShutdownManager (SM-6)
-        _LOGGER.error("KYRON Web cleanup failed: %s.", type(error).__name__)

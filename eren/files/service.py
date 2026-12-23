@@ -14,6 +14,9 @@ Reworked from KYRON ``services/file_intelligence/indexer.py``,
 * ``search`` reads the index and returns at most ``result_cap`` entries. The
   facade calls it on the EREN request worker, so a long re-index never delays
   a search.
+* ``begin_stop`` is called as soon as EREN's shutdown begins: nothing new is
+  accepted, waiting requests are dropped and a running scan ends. Only a write
+  that has already begun is finished, because each one is a complete step.
 * ``stop`` ends the indexing thread within ``stop_timeout`` and never raises.
 
 Nothing here opens, writes, moves, renames or deletes a user file. Logs carry
@@ -158,6 +161,12 @@ class FileDiscovery:
         self._jobs.put(("load", ""))
         self._thread.start()
 
+    def begin_stop(self) -> None:
+        """Refuse new requests, drop the waiting ones and end a running scan; returns at once."""
+        with self._lock:  # as in _post(): a request is either refused or was there before
+            self._stopping.set()
+        self._jobs.put(_Stop())
+
     def stop(self) -> None:
         """Stop the indexing thread within ``stop_timeout``; never raises."""
         try:
@@ -165,8 +174,7 @@ class FileDiscovery:
                 if self._status.state is IndexState.STOPPED:
                     return
                 thread = self._thread
-            self._stopping.set()
-            self._jobs.put(_Stop())
+            self.begin_stop()
             if thread is not None:
                 thread.join(self._stop_timeout)
                 if thread.is_alive():
@@ -181,9 +189,9 @@ class FileDiscovery:
 
     def _post(self, kind: str, value: str) -> bool:
         with self._lock:
-            if self._status.state in (IndexState.NOT_STARTED, IndexState.STOPPED):
+            if self._stopping.is_set() or self._status.state in (IndexState.NOT_STARTED, IndexState.STOPPED):
                 return False
-        self._jobs.put((kind, value))
+            self._jobs.put((kind, value))
         return True
 
     def _run(self) -> None:
@@ -234,6 +242,7 @@ class FileDiscovery:
         remaining = tuple(f for f in current if f != folder)
         if not self._save_folders(remaining):
             return
+        # Also when the shutdown has begun meanwhile: the list and the index must fit together.
         removed = self._index.remove_under(folder)
         self._set(folders=remaining, indexed=self._index.count(), message="Folder removed from the index.")
         _LOGGER.info("Folder removed; %d entries removed.", removed)
@@ -260,7 +269,7 @@ class FileDiscovery:
                     self._set(scanned=report.scanned)
             if report.stopped or report.capped:
                 break
-        if report.stopped:
+        if report.stopped or self._stopping.is_set():  # a finished scan is not written any more either
             _LOGGER.info("Re-index stopped at shutdown; previous index kept.")
             return
         count = self._index.replace_all(records)
@@ -271,6 +280,8 @@ class FileDiscovery:
                      count, report.capped, report.skipped_links, report.unreadable)
 
     def _save_folders(self, folders: tuple[str, ...]) -> bool:
+        if self._stopping.is_set():  # checking a folder can take a while
+            return False
         try:
             self._folders.save(folders)
             return True

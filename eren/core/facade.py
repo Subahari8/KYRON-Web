@@ -375,15 +375,21 @@ class ErenFacade:
 
     def add_index_folder(self, folder: str) -> bool:
         """Ask EREN to add ``folder`` to the folders to index."""
-        return self._files is not None and self._files.add_folder(folder)
+        with self._lock:  # stop() sets STOPPED first, long before the indexing thread ends
+            running = self._state is not FacadeState.STOPPED
+            return running and self._files is not None and self._files.add_folder(folder)
 
     def remove_index_folder(self, folder: str) -> bool:
         """Ask EREN to remove ``folder`` and its entries from the index."""
-        return self._files is not None and self._files.remove_folder(folder)
+        with self._lock:
+            running = self._state is not FacadeState.STOPPED
+            return running and self._files is not None and self._files.remove_folder(folder)
 
     def reindex_files(self) -> bool:
         """Ask EREN to rebuild the index from the chosen folders."""
-        return self._files is not None and self._files.reindex()
+        with self._lock:
+            running = self._state is not FacadeState.STOPPED
+            return running and self._files is not None and self._files.reindex()
 
     def search_files(self, query: str) -> int:
         """Queue a search of indexed names; the result arrives on file observers.
@@ -435,6 +441,8 @@ class ErenFacade:
                 return
             was_started = self._thread is not None
             self._state = FacadeState.STOPPED
+        if self._files is not None:
+            self._files.begin_stop()  # now, not after the waits below: file work must not write results meanwhile
         try:
             if was_started and self._thread is not None:
                 self._queue.put(_Stop())

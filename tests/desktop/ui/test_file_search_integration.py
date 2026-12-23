@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,9 @@ from desktop.system.startup_manager import StartupManager
 from desktop.ui.file_search import FileSearchPanel
 from desktop.ui.main_window import MainWindow
 from eren.core.facade import ErenFacade, create_default_facade
+from eren.files.scanner import ScanReport
 from eren.files.service import WORKER_NAME as INDEX_WORKER
+from shared.contracts.files import FileRecord
 from tests.desktop.system.startup_support import FakeApp, RecordingTheme, RecordingWindows, make_context
 from tests.desktop.ui.test_eren_integration import _wait_for
 from tests.eren.files.support import make_tree, snapshot
@@ -111,3 +114,46 @@ def test_startup_composes_file_discovery_and_shutdown_stops_it(tmp_path: Path) -
     app.aboutToQuit.emit()
 
     assert not any(t.name == INDEX_WORKER and t.is_alive() for t in threading.enumerate())
+
+
+def test_closing_the_desktop_during_a_reindex_keeps_the_previous_index(tmp_path: Path) -> None:
+    """Index, close during a new re-index with a folder change waiting, start again: the old index is there."""
+    make_tree(tmp_path / "tree")
+    (tmp_path / "second").mkdir()
+    entered = threading.Event()
+
+    def endless_scan(folder: str, *, should_stop: Callable[[], bool], report: ScanReport,
+                     **_kwargs: object) -> Iterator[FileRecord]:
+        yield FileRecord("invented.txt", folder + "\\invented.txt", folder, ".txt", 1, 1.0, False)
+        entered.set()
+        while not should_stop():
+            time.sleep(0.005)
+        report.stopped = True
+
+    def desktop() -> tuple[FakeApp, ErenFacade]:
+        app = FakeApp()
+        facade = create_default_facade(files_root=tmp_path / "files")
+        StartupManager(make_context(tmp_path, app), theme_manager=RecordingTheme([], lambda: None),
+                       window_manager=RecordingWindows([]), assistant=facade).start()
+        return app, facade
+
+    app, facade = desktop()
+    facade.add_index_folder(str(tmp_path / "tree"))
+    facade.reindex_files()
+    assert _wait_for(lambda: facade.file_status().indexed == 8)
+    facade._files._scan = endless_scan  # type: ignore[union-attr]  # noqa: SLF001
+    facade.reindex_files()
+    assert entered.wait(5)
+    facade.add_index_folder(str(tmp_path / "second"))
+    began = time.monotonic()
+    app.aboutToQuit.emit()
+    assert time.monotonic() - began < 2
+    assert not any(t.name == INDEX_WORKER for t in threading.enumerate())
+    assert not facade.reindex_files()
+
+    app, facade = desktop()
+    try:
+        assert _wait_for(lambda: facade.file_status().indexed == 8)
+        assert facade.file_status().folders == (str(tmp_path / "tree"),)
+    finally:
+        app.aboutToQuit.emit()

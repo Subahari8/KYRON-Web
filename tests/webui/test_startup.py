@@ -231,7 +231,7 @@ def test_the_app_folder_does_not_depend_on_a_checked_module():
 
 def test_the_stages_run_in_the_required_order_and_stop_in_reverse(runtime):
     passes(TRACE + f"core = startup.start()\nassert trace == {ORDER!r}, trace\ntrace.clear()\ncore.stop()\n"
-           'assert trace == ["stop eren", "close logs", "free lock", "free folders"], trace\n'
+           'assert trace == ["stop eren", "close logs", "free folders", "free lock"], trace\n'
            "core.stop()\neverything_released()", runtime)
 
 
@@ -295,7 +295,8 @@ def test_existing_settings_are_used_and_not_rewritten(runtime):
 
 
 def test_the_command_reports_the_start_and_ends_cleanly(runtime):
-    result = run('import runpy\nrunpy.run_module("webui", run_name="__main__")', runtime)
+    result = run('real = startup.start\ndef start(*arguments):\n    core = real(*arguments)\n    core.request_stop()\n'
+                 '    return core\nstartup.start = start\nimport runpy\nrunpy.run_module("webui", run_name="__main__")', runtime)
     assert result.returncode == 0 and "KYRON Web core started" in result.stdout, result.stderr
     assert not (runtime / "locks" / experimental_paths.LOCK_NAME).exists()
 
@@ -396,8 +397,8 @@ after = trace[trace.index("FAILED") + 1:]
 assert not set(after) & set(POINTS), after  # no later stage ran
 assert error.code is ExitCode.FAILED and "private" not in str(error) and error.stage in str(error)
 assert isinstance(error.__cause__, RuntimeError)
-releases = [step for step in after if step in ("stop eren", "close logs", "free lock", "free folders")]
-assert releases == [s for s in ("stop eren", "close logs", "free lock", "free folders") if s in releases], after
+releases = [step for step in after if step in ("stop eren", "close logs", "free folders", "free lock")]
+assert releases == [s for s in ("stop eren", "close logs", "free folders", "free lock") if s in releases], after
 expected = {"location": 0, "guard": 0, "original": 0, "paths": 0, "lock": 1, "logs": 3, "settings": 3, "compose": 3, "eren": 4}
 assert len(releases) == expected[stage], after
 if stage != "lock":
@@ -443,7 +444,9 @@ everything_released()
 def test_a_failing_cleanup_does_not_hide_the_reason_or_stop_the_rest(runtime):
     passes(r'''
 from eren.core.facade import ErenFacade
+real = ErenFacade.stop
 def broken(self):
+    real(self)
     raise RuntimeError("private words")
 ErenFacade.stop = broken
 startup.blocked_operations = lambda: ("open",)
