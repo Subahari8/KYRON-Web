@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from eren.core.contracts import MissionsView
 from eren.execution.history import HISTORY_LIMIT, HistoryLoadStatus, MissionStore, StoredMissions
 from eren.execution.mission_manager import MissionManager
 from eren.execution.models import MissionSnapshot, MissionStatus
@@ -42,12 +43,31 @@ def make(tmp_path: Path) -> Iterator[Callable[[], MissionManager]]:
         manager.stop()
 
 
+class Views:
+    """Mission observer: EREN calls it after each attempt to save, also after one that failed."""
+
+    def __init__(self) -> None:
+        self.seen: list[MissionsView] = []
+
+    def on_missions(self, view: MissionsView) -> None:
+        self.seen.append(view)
+
+
 def run_one(manager: MissionManager, path: Path) -> None:
-    """Complete one mission and wait until the finished mission is saved."""
+    """Complete one mission, wait until EREN has tried to save it, and read the file once.
+
+    Reading again and again while EREN replaces the file is refused by Windows now and then. After the
+    message about the finished mission nothing is written any more, so one reading must be enough.
+    """
     before = len(manager.view(history=HISTORY_LIMIT).history)
-    manager.submit(plan("A"))
-    assert wait_for(lambda: len(manager.view(history=HISTORY_LIMIT).history) == before + 1)
-    assert wait_for(lambda: path.exists() and '"completed"' in path.read_text(encoding="utf-8"))
+    views = Views()
+    manager.add_observer(views)
+    number = manager.submit(plan("A"))
+    assert wait_for(lambda: any(view.history and view.history[0].id == number for view in list(views.seen)))
+    manager.remove_observer(views)
+    assert len(manager.view(history=HISTORY_LIMIT).history) == before + 1
+    saved = {item["id"]: item["status"] for item in json.loads(path.read_text(encoding="utf-8"))["history"]}
+    assert saved[number] == "completed"
 
 
 # -- AC-26 the store determines the status ---------------------------------------------------------
