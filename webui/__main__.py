@@ -1,21 +1,27 @@
 """``python -m webui``: start the KYRON Web core, stay open, and stop on Ctrl+C (M1 steps 4 and 5).
 
-Since M2 step 3 it also runs the one local server; the page comes later. KYRON Desktop's ``main.py`` is separate.
+Since M2 it also runs the one local server and shows the link to its page; Enter gives a new link. KYRON
+Desktop's ``main.py`` is separate.
 """
 
 from __future__ import annotations
 
+import msvcrt
 import os
 import signal
 import sys
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import TextIO
 
-from webui.gate import SignIn
+from webui.gate import CODE_SECONDS, SignIn
 from webui.messages import Messages
-from webui.server import LocalServer, PortUnavailable
+from webui.server import LocalServer, PageMissing, PortUnavailable
 from webui.shutdown import StopRequest
 from webui.startup import ExitCode, StartupError, WebCore, start
 
+KEY_SECONDS = 0.2
 READY = "KYRON core ready \u2014 AI model not connected."  # EREN's own model is not part of M2
 
 
@@ -33,14 +39,25 @@ def main() -> int:
     server: LocalServer | None = None
     port_refused = False
     try:
-        server = _server(core)
+        sign_in = SignIn()
+        server = _server(core, sign_in)
         server.start()
         _say(READY, sys.stdout)
-        _say("Press Ctrl+C to stop.", sys.stdout)
-        core.wait()
+
+        def show_link() -> None:
+            host, port = server.address
+            _say(f"Open this link within {CODE_SECONDS:.0f} seconds:\n  http://{host}:{port}/#{sign_in.new_code()}\n"
+                 "Press Enter for a new link, Ctrl+C to stop.", sys.stdout)
+
+        show_link()
+        with _on_enter(show_link, core.request_stop):
+            core.wait()
     except PortUnavailable as error:
         port_refused = True
         _say(str(error), sys.stderr)
+    except PageMissing as error:
+        _say(str(error), sys.stderr)
+        core.fail(error)
     except Exception as error:  # noqa: BLE001 - whatever it is, KYRON Web still stops in the controlled way
         core.fail(error)
     _say("KYRON Web is stopping...", sys.stdout)
@@ -64,13 +81,39 @@ def main() -> int:
     return int(ExitCode.OK)
 
 
-def _server(core: WebCore) -> LocalServer:
-    """Return the local server for ``core``. Its code is given to nobody yet, so it refuses every message."""
+def _server(core: WebCore, sign_in: SignIn) -> LocalServer:
+    """Return the local server for ``core``; if it is lost, KYRON Web stops."""
     def lost(error: Exception) -> None:
         core.fail(error)
         core.request_stop()
 
-    return LocalServer(Messages(core.eren), SignIn(), lost)
+    return LocalServer(Messages(core.eren), sign_in, lost)
+
+
+@contextmanager
+def _on_enter(action: Callable[[], None], stop: Callable[[], None]) -> Iterator[None]:
+    """Call ``action`` whenever Enter is pressed in the window. It only looks, and never waits for a key.
+
+    ``stop``: while a key is being read, Windows gives Ctrl+C as a sign instead of a signal.
+    """
+    ended = threading.Event()
+
+    def look() -> None:
+        while not ended.wait(KEY_SECONDS):
+            while msvcrt.kbhit():
+                sign = msvcrt.getwch()
+                if sign == "\r":
+                    action()
+                elif sign == "\x03":
+                    stop()
+
+    thread = threading.Thread(target=look, name="webui-keys", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        ended.set()
+        thread.join(1)
 
 
 def _say_recovery(lines: tuple[str, ...]) -> None:

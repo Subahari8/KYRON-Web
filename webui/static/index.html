@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KYRON</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>KYRON</h1>
+  <p class="states"><span id="core">Core: Unknown</span> <span id="model">AI model: Not connected</span></p>
+  <p id="notice">Test version. Please use invented data only.</p>
+</header>
+<main>
+  <ol id="talk" role="log" aria-live="polite" aria-label="Conversation"></ol>
+</main>
+<footer>
+  <p id="note" role="status"></p>
+  <form id="form">
+    <label for="text">Message to EREN</label>
+    <textarea id="text" rows="2" disabled></textarea>
+    <button id="send" type="submit" disabled>Send</button>
+  </form>
+</footer>
+<noscript>KYRON needs JavaScript from this computer. Nothing is loaded from the internet.</noscript>
+</body>
+</html>

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import socket
 import subprocess
 import sys
@@ -166,7 +167,7 @@ def test_a_program_on_all_addresses_does_not_get_kyrons_connections(place):
         other.bind(("0.0.0.0", place.port))
         other.listen()
         other.settimeout(0.2)
-        assert all(place.raw(b"GET / HTTP/1.1\r\n" + HOST + b"\r\n\r\n")[0] == 404 for _ in range(20))
+        assert all(place.raw(b"GET / HTTP/1.1\r\n" + HOST + b"\r\n\r\n")[0] == 200 for _ in range(20))
         with pytest.raises(TimeoutError):
             other.accept()
 
@@ -177,7 +178,7 @@ def test_starting_again_at_once_on_the_same_port():
     for _ in range(20):
         now = first if not held else Place(port)
         held.append(now.connect())  # stays open on this side
-        assert now.raw(b"GET / HTTP/1.1\r\n" + HOST + b"\r\n\r\n")[0] == 404
+        assert now.raw(b"GET / HTTP/1.1\r\n" + HOST + b"\r\n\r\n")[0] == 200
         assert now.server.stop()
     for connection in held:
         connection.close()
@@ -219,10 +220,33 @@ def test_without_news_the_wait_ends(place, monkeypatch):
     assert place.updates(latest)["events"] == [] and 0.5 <= time.monotonic() - begin < 3
 
 
-@pytest.mark.parametrize("target", ["/", "/app.js", "/style.css"])
-def test_there_is_no_page_yet(place, target):
+@pytest.mark.parametrize("target, name, kind", [("/", "index.html", "text/html"), ("/app.js", "app.js",
+    "text/javascript"),
+                                                ("/style.css", "style.css", "text/css")])
+def test_the_three_files_of_the_page(place, target, name, kind):
+    status, headers, body = place.raw(f"GET {target} HTTP/1.1\r\n".encode() + HOST + b"\r\n\r\n")
+    assert status == 200 and headers["content-type"] == f"{kind}; charset=utf-8"
+    assert body == (REPO_ROOT / "webui" / "static" / name).read_bytes()
+
+
+@pytest.mark.parametrize("target", ["/index.html", "/static/app.js", "/static/", "/app.js/../server.py", "/app.js.bak",
+                                    "/..\\server.py", "/%2e%2e/server.py", "/favicon.ico", "/webui/static/index.html"])
+def test_no_other_file_can_be_had(place, target):
     status, _, body = place.raw(f"GET {target} HTTP/1.1\r\n".encode() + HOST + b"\r\n\r\n")
-    assert status == 404 and "next step" in json.loads(body)["error"]
+    assert status == 404 and json.loads(body) == {"error": "There is nothing here."}
+
+
+def test_the_files_are_read_once_and_a_missing_one_is_told(tmp_path, monkeypatch):
+    for name in ("index.html", "app.js", "style.css"):
+        (tmp_path / name).write_text(f"invented {name}", encoding="utf-8")
+    monkeypatch.setattr(server, "STATIC", tmp_path)
+    place = Place()
+    (tmp_path / "index.html").write_text("changed", encoding="utf-8")
+    assert place.raw(GET + b"\r\n\r\n")[2] == b"invented index.html" and place.server.stop()
+    (tmp_path / "app.js").unlink()
+    with pytest.raises(server.PageMissing, match="app.js"):
+        Place()
+    assert threads() == []
 
 
 def test_every_answer_carries_the_protections(place):
@@ -233,7 +257,11 @@ def test_every_answer_carries_the_protections(place):
         assert headers["x-frame-options"] == "deny" and headers["connection"] == "close"
         assert headers["content-security-policy"].startswith("default-src 'none'")
         assert headers["cross-origin-resource-policy"] == "same-origin" and headers["referrer-policy"] == "no-referrer"
-        assert headers["content-type"] == "application/json; charset=utf-8"
+        assert headers["cross-origin-opener-policy"] == "same-origin"
+        rules = headers["content-security-policy"].split("; ")
+        assert {"script-src 'self'", "style-src 'self'", "connect-src 'self'", "frame-ancestors 'none'",
+            "base-uri 'none'",
+                "form-action 'none'", "require-trusted-types-for 'script'", "trusted-types 'none'"} == set(rules[1:])
         assert not any(name.startswith("access-control-") or name in ("server", "set-cookie") for name in headers)
 
 
@@ -241,7 +269,6 @@ def test_every_answer_carries_the_protections(place):
 
 
 def test_nobody_gets_in_without_a_code(place):
-    """As the command runs in this step: it shows no code, so every message is refused."""
     begin = time.monotonic()
     for code in ("", "None", "x" * 43):
         assert place.post("/api/sign-in", {"code": code})[0] == 401
@@ -279,7 +306,7 @@ GET = b"GET / HTTP/1.1\r\n" + HOST
     (GET + b"\r\nX: a\nHost: evil.example\r\n\r\n", 400), (b"GET / HTTP/1.1\n" + HOST + b"\n\n\r\n\r\n", 400),
     (GET + b"\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n", 400),
     (b"\x16\x03\x01\x02\x00\x01\x00\x01\xfc\x03\x03\r\n\r\n", 400),
-    (GET + b"\r\nContent-Length: 5\r\n\r\nhello", 400), (GET + b"\r\nX: \xff\xfe\r\n\r\n", 404)])
+    (GET + b"\r\nContent-Length: 5\r\n\r\nhello", 400), (GET + b"\r\nX: \xff\xfe\r\n\r\n", 200)])
 def test_malformed_requests(place, data, status):
     assert place.raw(data)[0] == status
 
@@ -291,14 +318,19 @@ BODY = b'{"text":"one"}'
 @pytest.mark.parametrize("lengths, status", [
     (b"Content-Length: 14\r\nContent-Length: 14", 400), (b"Content-Length: 14\r\nContent-Length: 5", 400),
     (b"Content-Length: 5\r\ncontent-length: 14", 400), (b"Content-Length: 14, 14", 400), (b"Content-Length: 14,5", 400),
-    (b"Content-Length: +14", 400), (b"Content-Length: -1", 400), (b"Content-Length: 0x0e", 400), (b"Content-Length: 1 4", 400),
-    (b"Content-Length: 14 ", 400), (b"Content-Length: 14\t", 400), (b"Content-Length: 14.0", 400), (b"Content-Length:", 400),
+    (b"Content-Length: +14", 400), (b"Content-Length: -1", 400), (b"Content-Length: 0x0e",
+        400), (b"Content-Length: 1 4", 400),
+    (b"Content-Length: 14 ", 400), (b"Content-Length: 14\t", 400), (b"Content-Length: 14.0",
+        400), (b"Content-Length:", 400),
     (b"Content-Length: \xb2", 400), (b"Content-Length : 14", 400), (b"Content_Length: 14", 411), (b"X: 1", 411),
     (b"Content-Length: 99999999999999999999", 413), (b"Content-Length: 16385", 413),
     (b"Transfer-Encoding: chunked", 400), (b"transfer-ENCODING: identity", 400), (b"Transfer-Encoding:", 400),
-    (b"Transfer-Encoding: chunked\r\nContent-Length: 14", 400), (b"Content-Length: 14\r\nTransfer-Encoding: chunked", 400),
-    (b"Transfer-Encoding : chunked\r\nContent-Length: 14", 400), (b"Transfer-Encoding\x0b: chunked\r\nContent-Length: 14", 400),
-    (b"Content-Length: 14\r\n Transfer-Encoding: chunked", 400), (b"Content-Length: 14\nTransfer-Encoding: chunked", 400)])
+    (b"Transfer-Encoding: chunked\r\nContent-Length: 14", 400), (b"Content-Length: 14\r\nTransfer-Encoding: chunked",
+        400),
+    (b"Transfer-Encoding : chunked\r\nContent-Length: 14",
+        400), (b"Transfer-Encoding\x0b: chunked\r\nContent-Length: 14", 400),
+    (b"Content-Length: 14\r\n Transfer-Encoding: chunked", 400), (b"Content-Length: 14\nTransfer-Encoding: chunked",
+        400)])
 def test_only_one_plain_length_is_accepted(place, lengths, status):
     head = SEND.replace(b"KEY", place.signed_in().key) + lengths + b"\r\n\r\n"
     assert place.raw(head + BODY)[0] == status and place.eren.requests == []
@@ -310,7 +342,8 @@ def test_the_same_request_with_one_plain_length_is_accepted(place):
     assert place.raw(head + BODY)[0] == 200 and place.eren.requests == ["one"]
 
 
-@pytest.mark.parametrize("line", [b"X:" + b" " * 16000 + b"\0", b"X:" + b"\t " * 8000 + b"\0", b"X:" + b"a" * 16000 + b"\0",
+@pytest.mark.parametrize("line", [b"X:" + b" " * 16000 + b"\0", b"X:" + b"\t " * 8000 + b"\0",
+    b"X:" + b"a" * 16000 + b"\0",
                                   b"a" * 16000, b"\r\n".join([b"a:"] * 4000)])
 def test_no_request_can_keep_the_check_busy(line):
     """While a line is checked, all of KYRON stands still, and nobody needs a key for that."""
@@ -401,7 +434,7 @@ def test_the_ninth_connection_is_told_busy_and_a_free_place_is_used_again(place)
     assert len(threads()) == 1 + server.MAX_CONNECTIONS
     held.pop().close()
     assert until(lambda: len(threads()) == server.MAX_CONNECTIONS)
-    assert place.raw(GET + b"\r\n\r\n")[0] == 404
+    assert place.raw(GET + b"\r\n\r\n")[0] == 200
     for connection in held:
         connection.close()
 
@@ -467,7 +500,7 @@ def test_many_mixed_requests_leave_nothing_behind(place):
     for worker in workers:
         worker.join(60)
     assert set(seen) <= {200, 503, 0} and seen.count(200) == len(place.eren.requests) > 10
-    assert until(lambda: len(threads()) == 1) and place.raw(GET + b"\r\n\r\n")[0] == 404 and place.lost == []
+    assert until(lambda: len(threads()) == 1) and place.raw(GET + b"\r\n\r\n")[0] == 200 and place.lost == []
 
 
 def test_an_unexpected_error_stays_in_its_request(place, monkeypatch, caplog):
@@ -479,7 +512,7 @@ def test_an_unexpected_error_stays_in_its_request(place, monkeypatch, caplog):
     monkeypatch.setattr(place.messages, "send", broken)
     status, _, body = place.post("/api/message", {"text": "one"})
     assert status == 500 and b"PRIVATE" not in body and "PRIVATE" not in caplog.text and "LookupError" in caplog.text
-    assert place.raw(GET + b"\r\n\r\n")[0] == 404
+    assert place.raw(GET + b"\r\n\r\n")[0] == 200
 
 
 # -- stopping --------------------------------------------------------------------------------------
@@ -587,6 +620,38 @@ import socket
 '''
 
 
+LINK = re.compile(r"  http://127\.0\.0\.1:\d+/#[\w-]{43}")
+PRINTED = r'''
+import builtins, ctypes
+from ctypes import wintypes
+printed, real_print = [], builtins.print
+def noted(*words, **more):
+    printed.append(" ".join(map(str, words)))
+    real_print(*words, **more)
+builtins.print = noted
+def links():
+    return [line.strip() for line in "\n".join(printed).split("\n") if line.startswith("  http://127.0.0.1:")]
+def post(what, value, key=""):
+    body = json.dumps(value).encode()
+    head = (f"POST /api/{what} HTTP/1.1\r\nHost: 127.0.0.1:4710\r\nOrigin: http://127.0.0.1:4710\r\n"
+            f"Content-Type: application/json\r\nX-KYRON-Key: {key}\r\nContent-Length: {len(body)}\r\n\r\n")
+    status, _, answer = ask(head.encode() + body)
+    return status, json.loads(answer)
+class Key(ctypes.Structure):
+    _fields_ = [("kind", wintypes.WORD), ("down", wintypes.BOOL), ("times", wintypes.WORD), ("code", wintypes.WORD),
+                ("scan", wintypes.WORD), ("sign", wintypes.WCHAR), ("state", wintypes.DWORD)]
+def type_keys(text):
+    """Put real key presses into this process's own hidden console."""
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    console = wintypes.HANDLE(kernel.CreateFileW("CONIN$", 0xC0000000, 3, None, 3, 0, None))
+    for sign in text:
+        for down in (True, False):
+            key, done = Key(1, down, 1, 13 if sign == "\r" else 0, 0, sign, 0), wintypes.DWORD()
+            assert kernel.WriteConsoleInputW(console, ctypes.byref(key), 1, ctypes.byref(done)) and done.value == 1
+'''
+
+
 def command(script: str, folder, code: int = 0) -> subprocess.CompletedProcess[str]:
     done = in_console(COMMAND + script + "\ncommand()", folder)
     assert done.returncode == code, done.stdout + done.stderr
@@ -594,7 +659,7 @@ def command(script: str, folder, code: int = 0) -> subprocess.CompletedProcess[s
     return done
 
 
-def test_the_command_tells_the_truth_and_refuses_every_message(runtime):  # noqa: F811
+def test_the_command_tells_the_truth_and_refuses_a_message_without_a_key(runtime):  # noqa: F811
     done = command(r'''
 def action(core):
     message = ask(b"POST /api/message HTTP/1.1\r\nHost: 127.0.0.1:4710\r\nOrigin: http://127.0.0.1:4710\r\n"
@@ -603,9 +668,11 @@ def action(core):
                b"Content-Type: application/json\r\nContent-Length: 14\r\n\r\n" + b'{"code":"one"}')[0]
     return [ask()[0], message, code, [t.name for t in threading.enumerate() if t.name.startswith("webui-server")]]
 meanwhile(action)''', runtime)
-    assert "ACTION [404, 401, 401, ['webui-server']]" in done.stdout
+    assert "ACTION [200, 401, 401, ['webui-server']]" in done.stdout
     lines = done.stdout.splitlines()
     assert lines[0] == "KYRON core ready \u2014 AI model not connected." and lines[-1] == "KYRON Web stopped."
+    assert lines[1] == "Open this link within 60 seconds:" and LINK.fullmatch(lines[2])
+    assert lines[3] == "Press Enter for a new link, Ctrl+C to stop."
     assert "EREN is ready" not in done.stdout + log(runtime) and "accepted" not in log(runtime)
     assert log(runtime).index("server listens") < log(runtime).index("EREN facade stopped")
 
@@ -615,9 +682,58 @@ def test_the_command_refuses_a_port_in_use_and_stops_cleanly(runtime):  # noqa: 
         other.bind(("127.0.0.1", 0))
         other.listen()
         done = command(f"server.PORT = {other.getsockname()[1]}", runtime, code=8)
-        assert f"Port {other.getsockname()[1]} is used" in done.stderr and "ready" not in done.stdout
+        assert f"Port {other.getsockname()[1]} is used" in done.stderr
+        assert "ready" not in done.stdout and "#" not in done.stdout
     assert "KYRON Web core stopped." in log(runtime) and not (runtime / "locks" / LOCK_NAME).exists()
     assert "Recovery" not in command("meanwhile(lambda core: ask()[0])", runtime).stdout  # the stop was a normal one
+
+
+def test_the_link_of_the_command_signs_in(runtime):  # noqa: F811
+    done = command(PRINTED + '''
+def action(core):
+    link = links()[0]
+    key = post("sign-in", {"code": link.split("#")[1]})[1]["key"]
+    sent = post("message", {"text": "PRIVATE-MARK"}, key)
+    news = post("updates", {"after": 0}, key)
+    end = time.monotonic() + 10
+    while len(news[1]["events"]) < 2 and time.monotonic() < end:
+        news = post("updates", {"after": news[1]["latest"]}, key)[0], post("updates", {"after": 0}, key)[1]
+    return [sent[0], news[1]["model"]["state"], [e["kind"] for e in news[1]["events"]],
+            post("sign-in",
+                {"code": link.split("#")[1]})[0], key in log(), link.split("#")[1] in log(), "PRIVATE" in log()]
+meanwhile(action)''', runtime)
+    assert "ACTION [200, 'not_connected', ['message', 'answer'], 401, False, False, False]" in done.stdout, done.stdout
+
+
+def test_enter_gives_a_new_link_and_ends_the_old_one(runtime):  # noqa: F811
+    done = command(PRINTED + '''
+def action(core):
+    type_keys("xyz\\x1b ")
+    time.sleep(0.6)
+    before = len(links())
+    type_keys("\\r")
+    end = time.monotonic() + 5
+    while len(links()) < 2 and time.monotonic() < end:
+        time.sleep(0.05)
+    old, new = links()
+    return [before, old != new, post("sign-in", {"code": old.split("#")[1]})[0], post("sign-in",
+        {"code": new.split("#")[1]})[0],
+            [t.name for t in threading.enumerate() if t.name == "webui-keys"]]
+meanwhile(action)''', runtime)
+    assert "ACTION [1, True, 401, 200, ['webui-keys']]" in done.stdout, done.stdout
+    assert done.stdout.count("Open this link within 60 seconds:") == 2
+
+
+def test_ctrl_c_that_arrives_as_a_sign_stops_too(runtime):  # noqa: F811
+    """Windows does that at the moment when a key is being read."""
+    done = command(PRINTED + "when_started(lambda core: threading.Timer(1, type_keys, ['\\x03']).start())", runtime)
+    assert "KYRON Web stopped." in done.stdout
+
+
+def test_a_missing_part_of_the_page_stops_the_command(runtime):  # noqa: F811
+    done = command("server.STATIC = runtime", runtime, code=7)
+    assert "A part of KYRON Web's page is missing (index.html)." in done.stderr and "ready" not in done.stdout
+    assert "KYRON Web core stopped." in log(runtime)
 
 
 def test_the_command_stops_if_its_server_is_lost(runtime):  # noqa: F811

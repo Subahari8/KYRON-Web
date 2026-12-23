@@ -1,8 +1,8 @@
-"""The local server of KYRON Web (M2 step 3): the only file of ``webui`` that uses the network.
+"""The local server of KYRON Web (M2 steps 3 and 4): the only file of ``webui`` that uses the network.
 
 It listens on 127.0.0.1 and nowhere else, on one fixed port that it does not share. ``webui.gate`` decides what
-is allowed, ``webui.messages`` talks to EREN; here are only connections, limits and answers. There is no page
-yet and nobody is given a code, so outside the tests every message is refused.
+is allowed, ``webui.messages`` talks to EREN; here are only connections, limits and answers. The page is three
+files, read once at the start; no address in a request ever becomes a path.
 
 Python's own web server is not used: it shares its port, looks up the computer's name, changes some addresses
 before anybody can check them, accepts odd requests, and limits only each pause, not the whole time.
@@ -19,7 +19,8 @@ import socket
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
 from eren.core.contracts import ErenUnavailableError, InvalidRequestError
 from webui.diagnostics import describe
@@ -38,18 +39,36 @@ CLOSE_SECONDS = 3.0  # then for their threads, which give up their connections
 PIECE_SECONDS = 0.25  # nobody waits longer than this without looking whether it still may
 
 _FIRST_LINE = re.compile(rb"([A-Z]{1,16}) ([\x21-\x7e]{1,2048}) HTTP/1\.1")
-_HEADER_LINE = re.compile(rb"([!#$%&'*+\-.^_`|~0-9A-Za-z]+):[ \t]*+([\t\x20-\x7e\x80-\xff]*)")  # *+ never goes back: quick
+_HEADER_LINE = re.compile(rb"([!#$%&'*+\-.^_`|~0-9A-Za-z]+):[ \t]*+([\t\x20-\x7e\x80-\xff]*)")  # *+ never goes back
 _WORDS = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found",
           405: "Method Not Allowed", 411: "Length Required", 413: "Content Too Large", 415: "Unsupported Media Type",
           500: "Internal Server Error", 503: "Service Unavailable"}
-_HEADERS = ("Content-Type: application/json; charset=utf-8", "Connection: close", "Cache-Control: no-store",
+_HEADERS = ("Connection: close", "Cache-Control: no-store",
             "X-Content-Type-Options: nosniff", "X-Frame-Options: DENY", "Referrer-Policy: no-referrer",
-            "Cross-Origin-Resource-Policy: same-origin",
-            "Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            "Cross-Origin-Resource-Policy: same-origin", "Cross-Origin-Opener-Policy: same-origin",
+            "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; "
+            "trusted-types 'none'")  # the browser itself refuses foreign code and text that would become code
+
+STATIC = Path(__file__).resolve().parent / "static"
+_FILES = {Route.PAGE: ("index.html", "text/html"), Route.SCRIPT: ("app.js", "text/javascript"),
+          Route.STYLE: ("style.css", "text/css")}
 
 
 class PortUnavailable(RuntimeError):
     """The port cannot be used; the message is safe to show."""
+
+
+class PageMissing(RuntimeError):
+    """A file of the page cannot be read; the message is safe to show."""
+
+
+@dataclass(frozen=True)
+class _Content:
+    """What an answer holds."""
+
+    kind: str
+    body: bytes
 
 
 class _Gone(Exception):
@@ -118,7 +137,11 @@ class LocalServer:
             sign_in: The code and key of this run.
             lost: Called once, on the server's thread, if the server ends although nobody stopped it.
             port: For tests only; the fixed port otherwise.
+
+        Raises:
+            PageMissing: If a file of the page cannot be read.
         """
+        self._files = _files()
         self._messages, self._gate, self._sign_in, self._lost = messages, Gate(sign_in), sign_in, lost
         self._port = PORT if port is None else port
         self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -229,7 +252,7 @@ class LocalServer:
 
     # -- one request -------------------------------------------------------------------------------
 
-    def _answer(self, client: _Connection) -> tuple[int, dict[str, object]]:
+    def _answer(self, client: _Connection) -> tuple[int, _Content]:
         name = "refused"
         try:
             deadline = time.monotonic() + REQUEST_SECONDS
@@ -241,26 +264,26 @@ class LocalServer:
         except Refused as refusal:
             if refusal.slow:
                 self._stopping.wait(SLOW_SECONDS)
-            status, content = refusal.status, {"error": str(refusal)}
+            status, content = refusal.status, _json({"error": str(refusal)})
         except (_Gone, OSError):
             raise
         except Exception as error:  # noqa: BLE001 - one broken request must not end the others
             _LOGGER.error("A request failed: %s.", describe(error))
-            status, content = 500, {"error": "KYRON Web could not handle this. The log names the kind of error."}
+            status, content = 500, _json({"error": "KYRON Web could not handle this. The log names the kind of error."})
         _LOGGER.log(logging.DEBUG if name == Route.UPDATES.value and status == 200 else logging.INFO,
                     "Request: %s %d.", name, status)
         return status, content
 
-    def _result(self, client: _Connection, route: Route, body: bytes) -> dict[str, object]:
-        if route in (Route.PAGE, Route.SCRIPT, Route.STYLE):
-            raise Refused(404, "The page comes with the next step.")
+    def _result(self, client: _Connection, route: Route, body: bytes) -> _Content:
+        if route in self._files:
+            return self._files[route]
         value = self._gate.value(route, body)
         if isinstance(value, int):
-            return asdict(self._updates(client, value))
+            return _json(asdict(self._updates(client, value)))
         if route is Route.SIGN_IN:
-            return {"key": self._sign_in.exchange(value)}
+            return _json({"key": self._sign_in.exchange(value)})
         try:
-            return {"request": self._messages.send(value)}
+            return _json({"request": self._messages.send(value)})
         except InvalidRequestError:
             raise Refused(400, "The message is empty or too long.") from None
         except ErenUnavailableError:
@@ -312,17 +335,32 @@ def _parsed(head: bytes) -> tuple[str, str, list[tuple[str, str]]]:
     return request[1].decode("ascii"), request[2].decode("ascii"), headers
 
 
-def _response(status: int, content: dict[str, object]) -> bytes:
-    body = json.dumps(content).encode("ascii")
-    lines = (f"HTTP/1.1 {status} {_WORDS[status]}", *_HEADERS, f"Content-Length: {len(body)}")
-    return "\r\n".join(lines).encode("ascii") + b"\r\n\r\n" + body
+def _files() -> dict[Route, _Content]:
+    """Read the three files of the page."""
+    found = {}
+    for route, (name, kind) in _FILES.items():
+        try:
+            found[route] = _Content(kind, (STATIC / name).read_bytes())
+        except OSError as error:
+            raise PageMissing(f"A part of KYRON Web's page is missing ({name}).") from error
+    return found
+
+
+def _json(content: dict[str, object]) -> _Content:
+    return _Content("application/json", json.dumps(content).encode("ascii"))
+
+
+def _response(status: int, content: _Content) -> bytes:
+    lines = (f"HTTP/1.1 {status} {_WORDS[status]}", f"Content-Type: {content.kind}; charset=utf-8", *_HEADERS,
+             f"Content-Length: {len(content.body)}")
+    return "\r\n".join(lines).encode("ascii") + b"\r\n\r\n" + content.body
 
 
 def _refuse_at_once(connection: socket.socket) -> None:
     """All places are taken; this must not hold up the thread that accepts."""
     try:
         connection.setblocking(False)
-        connection.sendall(_response(503, {"error": "KYRON Web is busy."}))
+        connection.sendall(_response(503, _json({"error": "KYRON Web is busy."})))
         connection.shutdown(socket.SHUT_WR)
     except OSError:
         pass
