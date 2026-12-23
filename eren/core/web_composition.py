@@ -1,0 +1,81 @@
+"""Compose EREN for KYRON Web with its own data only (M1 step 2).
+
+The stores take an optional path and, without one, use the original KYRON's folder. So every path is
+checked here **before** any store is made: it must be exactly the one planned for that store. A missing
+or different path stops the composition, and nothing falls back. The guard must already be on and the
+folders held (``start_paths()``).
+
+Composed: the Brain, missions, user memory, file search and the briefing date.
+Left out, so that this EREN cannot reach them: executors (Blender, Godot, Premiere, OBS), web commands,
+AI chat and the AI runtime. A command for an application becomes a mission that is refused; other
+messages get EREN's plain "not understood" answer.
+
+EREN writes to named loggers only (ADR-011 D16). The application attaches the log files and reads the
+application settings, with ``paths.logs`` and ``paths.settings``.
+
+The desktop composition in ``eren.core.facade`` is separate and unchanged.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from eren.conversation.continuity import BriefingDateStore
+from eren.conversation.handler import RequestHandler
+from eren.core.facade import ErenFacade, _LazyBrain
+from eren.execution.history import MissionStore
+from eren.execution.mission_manager import MissionManager
+from eren.execution.registry import ExecutorRegistry
+from eren.files.folders import FolderStore
+from eren.files.service import FileDiscovery
+from eren.memory.user_memory import UserMemory
+from shared.configuration.experimental_paths import ExperimentalPaths
+from shared.configuration.original_guard import PathIsolationError, guard_is_active
+from shared.storage.file_index import FileIndex
+
+
+def create_web_facade(paths: ExperimentalPaths) -> ErenFacade:
+    """Return EREN for KYRON Web, not started yet; reads only what the checks need and writes nothing.
+
+    Args:
+        paths: The checked paths from ``start_paths()``.
+
+    Raises:
+        PathIsolationError: If the guard is off, the folders are not held, a path is missing or not the
+            planned one, or the runtime folder holds something that is not certainly KYRON Web's own.
+    """
+    if not guard_is_active():
+        raise PathIsolationError("The guard for the original KYRON is not on.")
+    if not isinstance(paths, ExperimentalPaths):
+        raise PathIsolationError("EREN needs the checked paths of KYRON Web.")
+    if not paths.held:
+        raise PathIsolationError("The runtime folders are not protected against replacement.")
+    planned = ExperimentalPaths(_present(paths, "runtime"))
+    memory = _required(paths, planned, "memory")
+    missions = _required(paths, planned, "missions")
+    briefing = _required(paths, planned, "briefing")
+    files = _required(paths, planned, "files_root")
+    paths.verify()
+    return ErenFacade(
+        RequestHandler(_LazyBrain()),
+        missions=MissionManager(ExecutorRegistry(), MissionStore(missions)),
+        files=FileDiscovery(FileIndex(files / "index.sqlite3"), FolderStore(files / "folders.json")),
+        memory=UserMemory(memory),
+        briefings=BriefingDateStore(briefing),
+    )
+
+
+def _present(paths: ExperimentalPaths, name: str) -> Path:
+    """Return the path called ``name``; never ``None``, which a store would read as "use the original's"."""
+    path = getattr(paths, name, None)
+    if not isinstance(path, Path):
+        raise PathIsolationError(f"The path for {name} is missing.")
+    return path
+
+
+def _required(paths: ExperimentalPaths, planned: ExperimentalPaths, name: str) -> Path:
+    """Return the path called ``name`` if it is the planned one and really inside the runtime folder."""
+    path = _present(paths, name)
+    if path != getattr(planned, name):
+        raise PathIsolationError(f"The path for {name} is not the planned one.")
+    return paths.require_inside(path)

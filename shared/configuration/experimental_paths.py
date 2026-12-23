@@ -79,6 +79,11 @@ class ExperimentalPaths:
         self._held: list[int] = []
         self._close = weakref.finalize(self, _close_handles, self._held)
 
+    @property
+    def held(self) -> bool:
+        """Whether the folders are held open, so that they cannot be replaced."""
+        return bool(self._held)
+
     def all(self) -> tuple[Path, ...]:
         """Every folder and file path handed out by this object."""
         return (*self._folders, self.settings, self.ai_config, self.obs_config, self.web_config,

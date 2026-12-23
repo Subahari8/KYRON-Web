@@ -198,6 +198,14 @@ def test_the_folders_cannot_be_replaced_while_in_use(paths, tmp_path):
     paths.logs.rename(tmp_path / "moved")
 
 
+def test_held_says_whether_the_folders_are_protected(paths):
+    assert not paths.held
+    paths.prepare()
+    assert paths.held
+    paths.release()
+    assert not paths.held
+
+
 def test_a_folder_that_cannot_be_held_stops_the_start(paths, monkeypatch):
     monkeypatch.setattr(ep, "_hold_folder", lambda folder: None)
     with pytest.raises(ep.PathIsolationError):
