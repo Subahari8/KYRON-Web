@@ -18,7 +18,8 @@ const TOO_MANY = "Too many KYRON tabs are open. Please close some.";
 
 const LOOK = {Ready: "ready", Working: "working", Stopped: "stopped"}; // of EREN's core; anything else is "unknown"
 const PLACES = ["home", "create", "develop", "record", "learn", "projects", "system"]; // also the keys 1 to 7
-const TABS = ["galaxy", "notes", "flashcards"];
+const TABS = ["galaxy", "notes", "flashcards"]; // in Learn
+const DOCK = ["terminal", "problems", "output", "debug"]; // in Develop, below the editor
 
 const part = name => document.getElementById(name);
 const pause = seconds => new Promise(done => setTimeout(done, seconds * 1000));
@@ -29,7 +30,7 @@ let shown = 0; // the number of the last event on the page
 let run = null; // the key of the run whose conversation is on the page
 let sending = false;
 let place = "home";
-let left_at = null; // where the keyboard was in Create before the conversation took its place
+let left_at = document.body; // where the keyboard was before the conversation took the place of the workspace
 let frame = 0;
 
 async function ask(what, content) {
@@ -137,7 +138,7 @@ async function follow(mine) {
         return;
       }
       allow(true);
-      if (first) part("text").focus();
+      if (first && document.body.classList.contains("open")) part("text").focus();
       first = false;
     } else if (reply.status === 401) {
       end(SESSION_ENDED);
@@ -182,7 +183,7 @@ async function send() {
     return;
   }
   const mine = session;
-  const from = place;
+  const at_home = place === "home" && !document.body.classList.contains("open");
   sending = true;
   part("send").disabled = true;
   say("");
@@ -198,7 +199,7 @@ async function send() {
   if (reply === null) say("It is unknown whether EREN received your message. It was not sent again.");
   else if (reply.status === 200) {
     if (field.value === text) field.value = "";
-    if (place === from) unfold(true); // not over a workspace that was chosen meanwhile
+    if (at_home && place === "home") talk(true); // for the answer; not if another workspace was chosen meanwhile
   } else if (reply.status === 401) end(SESSION_ENDED);
   else say(reply.status === 500 ? "KYRON could not handle this." : reply.data.error);
 }
@@ -227,8 +228,15 @@ function show_place(name) {
   for (const way of document.querySelectorAll(".go")) {
     if (way.dataset.place === name) way.setAttribute("aria-current", "page");
     else way.removeAttribute("aria-current");
+    if (way.dataset.place === name) part("back").textContent = "Back to " + way.textContent.trim();
   }
-  unfold(false);
+  const about = part("missions-" + name) ? name : "now"; // what Mission Center tells about
+  for (const set of document.querySelectorAll("#missions > div")) set.hidden = set.id !== "missions-" + about;
+  const title = name === "learn" ? "Learning" : "Mission Center";
+  part("missions").querySelector("h2").textContent = part("show-missions").textContent = title;
+  part("missions").setAttribute("aria-label", title);
+  left_at = document.activeElement; // the keyboard stays at what led here
+  talk(false);
   open_missions(false);
   draw();
 }
@@ -239,36 +247,33 @@ function go(name) {
   show_place(name);
 }
 
-function show_tab(name) {
-  for (const other of TABS) {
+function show_tab(name, all) {
+  for (const other of all) {
     part(other).hidden = other !== name;
     part("tab-" + other).setAttribute("aria-selected", other === name);
   }
+  if (all === TABS) document.body.dataset.tab = name; // the galaxy uses the whole window
   draw();
 }
 
-function unfold(yes) { // outside Home the conversation opens above the message field; in Create it takes its place
+function talk(yes) { // the one conversation takes the place of the workspace, whichever it is, and gives it back
   const was = document.body.classList.contains("open");
-  if (yes && !was) left_at = place === "create" ? document.activeElement : null;
+  if (yes === was) return;
+  if (yes) left_at = document.activeElement;
   document.body.classList.toggle("open", yes);
-  part("unfold").setAttribute("aria-expanded", yes);
-  if (yes || place === "home") {
-    document.body.classList.remove("news");
-    part("unfold").querySelector("span").textContent = "Conversation";
+  if (yes) {
+    part("news").hidden = true;
     part("talk").scrollTop = part("talk").scrollHeight;
-  }
-  if (yes || !left_at) return;
-  if (place === "create") {
+    part("text").focus();
+  } else {
+    draw(); // Home has less height again, because its input is back
     document.activeElement.blur();
     left_at.focus({preventScroll: true});
   }
-  left_at = null;
 }
 
 function announce() {
-  if (place === "home" || document.body.classList.contains("open")) return;
-  document.body.classList.add("news");
-  part("unfold").querySelector("span").textContent = "New answer";
+  if (!document.body.classList.contains("open")) part("news").hidden = false;
 }
 
 function open_missions(yes) { // only where the window is too narrow to show them all the time
@@ -448,57 +453,297 @@ function draw_wave(time) { // the bright ring, its light points and the wave at 
   }
 }
 
-function draw_sky() { // a picture of what will come, without any data
-  const [pen, width, height] = sheet("sky");
-  const random = chance(23);
-  for (let i = 0; i < 130; i++) {
-    pen.fillStyle = rgba("149,161,183", 0.08 + random() * 0.3);
-    pen.fillRect(random() * width, random() * height, 1.2, 1.2);
+let zoom = 1; // of the galaxy
+
+function place_stars(width, height) { // the buttons over the sky; in a high window the galaxy stands upright
+  const upright = width < height * 1.1;
+  const middle = new Map();
+  for (const star of document.querySelectorAll("#galaxy [data-x]")) {
+    const [x, y] = [Number(star.dataset.x), Number(star.dataset.y)];
+    const [far, high] = upright ? [y, x * 0.84] : [x, y];
+    const [w, h] = [star.offsetWidth / 2 + 6, star.offsetHeight / 2 + 6];
+    const inside = (value, half, whole) => zoom > 1 ? value : Math.max(half, Math.min(whole - half, value));
+    const left = inside(((far - 0.5) * zoom + 0.5) * width, w, width);
+    const top = inside(((high - 0.5) * zoom + 0.5) * height, h, height);
+    star.style.setProperty("left", left + "px");
+    star.style.setProperty("top", top + "px");
+    middle.set(star, [left, top]);
   }
-  pen.globalCompositeOperation = "lighter";
-  const groups = [[0.24, 0.36, 13], [0.52, 0.56, 20], [0.79, 0.34, 15], [0.8, 0.78, 9]];
-  const hearts = groups.map(([gx, gy, count], group) => {
-    const [x, y] = [gx * width, gy * height];
-    const wide = Math.min(width, height) * 0.27;
-    const colour = group % 2 ? "123,92,255" : "0,205,255";
-    const mist = pen.createRadialGradient(x, y, 0, x, y, wide);
-    mist.addColorStop(0, rgba(colour, 0.17));
+  return middle;
+}
+
+const COLOURS = {cyan: "0,205,255", violet: "168,85,247", gold: "255,196,60", blue: "92,110,255", green: "30,215,130"};
+
+function draw_sky() { // the kinds of knowledge and how they belong together; there is no data in it yet
+  const [pen, width, height] = sheet("sky");
+  const middle = place_stars(width, height);
+  const random = chance(23);
+  const cloud = (x, y, far, colour, strength) => {
+    const mist = pen.createRadialGradient(x, y, 0, x, y, far);
+    mist.addColorStop(0, rgba(colour, strength));
     mist.addColorStop(1, rgba(colour, 0));
     pen.fillStyle = mist;
-    pen.fillRect(x - wide, y - wide, wide * 2, wide * 2);
-    const stars = [[x, y]];
-    pen.strokeStyle = rgba(colour, 0.42);
-    pen.lineWidth = 0.9;
-    for (let i = 0; i < count; i++) { // each one is linked to the nearest that is already there
-      const angle = random() * ROUND;
-      const far = Math.sqrt(random()) * wide;
-      const star = [x + Math.cos(angle) * far * 1.25, y + Math.sin(angle) * far * 0.8];
-      const away = other => Math.hypot(other[0] - star[0], other[1] - star[1]);
-      const next = stars.reduce((best, other) => away(other) < away(best) ? other : best);
-      stars.push(star);
+    pen.fillRect(x - far, y - far, far * 2, far * 2);
+  };
+  const short = Math.min(width, height);
+  pen.globalCompositeOperation = "lighter";
+  cloud(width * 0.08, height * 0.3, short * 0.5, COLOURS.violet, 0.13);
+  cloud(width * 0.95, height * 0.18, short * 0.42, COLOURS.blue, 0.15);
+  cloud(width * 0.2, height * 0.95, short * 0.5, COLOURS.cyan, 0.1);
+  cloud(width * 0.9, height * 0.95, short * 0.55, COLOURS.violet, 0.15);
+  for (let i = 0; i < 420; i++) {
+    pen.fillStyle = rgba(i % 5 ? "190,200,235" : "160,120,255", 0.15 + random() * 0.6);
+    const large = 0.7 + random() * 1.3;
+    pen.fillRect(random() * width, random() * height, large, large);
+  }
+  for (const [side, colour] of [[0, COLOURS.cyan], [1, COLOURS.violet]]) { // hills of light in the lower corners
+    for (let line = 0; line < 13; line++) {
+      pen.strokeStyle = rgba(colour, 0.12 + line * 0.014);
+      pen.lineWidth = 0.8;
       pen.beginPath();
-      pen.moveTo(...next);
-      pen.lineTo(...star);
+      for (let step = 0; step <= 40; step++) {
+        const along = step / 40;
+        const x = side ? width - along * width * 0.42 : along * width * 0.42;
+        const hill = Math.sin(along * 5 + line * 0.22 + side) * 0.03 + (1 - along) * 0.13;
+        pen.lineTo(x, height * (1.01 - hill * (1 - line * 0.05)) + line * 3);
+      }
       pen.stroke();
     }
-    pen.shadowColor = rgba(colour, 1);
-    pen.shadowBlur = 9;
-    stars.forEach((star, i) => {
-      pen.fillStyle = i ? rgba(colour, 0.95) : "#FFF";
-      pen.beginPath();
-      pen.arc(...star, i ? 1.3 + random() * 1.9 : 5, 0, ROUND);
-      pen.fill();
-    });
-    pen.shadowBlur = 0;
-    return [x, y];
-  });
-  pen.strokeStyle = "rgba(202,213,226,.17)";
-  for (const [from, to] of [[0, 1], [1, 2], [1, 3]]) {
+  }
+  keep_folder();
+  const heart = middle.get(part("heart"));
+  const references = part("references"); // the collections belong to it
+  const link = (from, to, colour, strength, bend) => {
+    const [mx, my] = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+    const over = [mx - (to[1] - from[1]) * bend, my + (to[0] - from[0]) * bend];
+    pen.strokeStyle = rgba(colour, strength);
+    pen.lineWidth = 1.5;
     pen.beginPath();
-    pen.moveTo(...hearts[from]);
-    pen.lineTo(...hearts[to]);
+    pen.moveTo(...from);
+    pen.quadraticCurveTo(...over, ...to);
+    pen.stroke();
+    for (const t of [0.42, 0.68]) { // light points on the way
+      const at = axis => (1 - t) ** 2 * from[axis] + 2 * t * (1 - t) * over[axis] + t ** 2 * to[axis];
+      cloud(at(0), at(1), 8, colour, 0.9);
+    }
+  };
+  let bend = 0.14;
+  for (const [star, at] of middle) {
+    if (star.id === "heart") continue;
+    const colour = COLOURS[Object.keys(COLOURS).find(name => star.classList.contains(name))];
+    const own = star.classList.contains("own");
+    const from = own ? middle.get(references) : heart;
+    link(from, at, colour, own ? 0.4 : 0.6, bend = -bend);
+    cloud(...at, star.offsetHeight * (own ? 1 : 1.05), colour, own ? 0.16 : 0.34);
+  }
+  const R = part("heart").offsetWidth / 2;
+  cloud(...heart, R * 2.1, COLOURS.violet, 0.6);
+  cloud(heart[0] - R * 0.7, heart[1] + R * 0.3, R * 1.4, COLOURS.cyan, 0.35);
+  for (let ring = 0; ring < 5; ring++) { // like a planet
+    pen.strokeStyle = rgba(ring % 2 ? COLOURS.violet : COLOURS.cyan, 0.55 - ring * 0.08);
+    pen.lineWidth = 2.4 - ring * 0.35;
+    pen.beginPath();
+    pen.ellipse(...heart, R * (1.36 + ring * 0.07), R * (0.34 + ring * 0.025), -0.09, 0, ROUND);
     pen.stroke();
   }
+}
+
+// -- the floating panel with the contents of a star. The page can read no files: the folders are the planned order,
+// and everything in them is empty until a source is connected -------------------------------------------------
+
+const KINDS = ["Videos", "Pictures", "Documents", "Other files"]; // what a collection of references can hold
+const INSIDE = {
+  "Notes": ["Editing workflows", "Software commands", "Research", "Tutorials", "Project ideas", "Personal knowledge",
+    "Technical documentation"],
+  "EREN experience": ["Verified experience", "Unverified notes"],
+  "Resources": ["Documents", "Links", "Other files"],
+  "References": [...document.querySelectorAll(".star.own")].map(star => star.textContent.trim()),
+};
+const SYMBOLS = {"Videos": "run", "Pictures": "image", "Documents": "pdf", "Verified experience": "guard"};
+for (const star of document.querySelectorAll(".star")) {
+  SYMBOLS[star.textContent.trim()] = star.querySelector("use").getAttribute("href").slice(3);
+}
+const EDGE = 8; // between the panel and what it must not cover
+let folder = []; // the names from the star down to the open folder; empty: the panel is closed
+let folder_star = null; // the star that opened it
+let panel = null; // where the panel lies: x, y, w, h
+
+function folders_in(names) {
+  if (names.length === 1) return INSIDE[names[0]] || [];
+  return names[0] === "References" && names.length === 2 ? KINDS : [];
+}
+
+function symbol(name) {
+  const icon = part("folder-icon").firstElementChild.cloneNode(true);
+  icon.querySelector("use").setAttribute("href", "#i-" + (SYMBOLS[name] || "projects"));
+  return icon;
+}
+
+function show_folder(names) {
+  folder = names;
+  const name = names.at(-1);
+  part("folder-icon").replaceChildren(symbol(name));
+  part("folder-name").textContent = name;
+  part("folder-text").textContent = names.length > 1 ? "Part of " + names.at(-2) : folder_star.dataset.about;
+  part("folder-path").textContent = names.join(" › ");
+  part("folder-back").disabled = names.length === 1;
+  const inside = folders_in(names);
+  part("folder-items").replaceChildren(...inside.map(one => {
+    const line = document.createElement("li");
+    const way = document.createElement("button");
+    const words = document.createElement("span");
+    const state = document.createElement("small");
+    way.type = "button";
+    words.textContent = one;
+    state.textContent = "Empty";
+    way.append(symbol(one), words, state);
+    way.addEventListener("click", () => {
+      show_folder([...names, one]);
+      part("folder-back").focus(); // the pressed button is gone; the keyboard stays in the panel
+    });
+    line.append(way);
+    return line;
+  }));
+  part("folder-items").hidden = !inside.length;
+  part("folder-empty").hidden = inside.length > 0;
+  part("folder-hint").textContent = inside.length ? "Select a folder to see what is in it."
+    : "Nothing is connected yet.";
+}
+
+function open_folder(star) {
+  const name = star.textContent.trim();
+  const colour = Object.keys(COLOURS).find(one => star.classList.contains(one));
+  part("folder").classList.remove(...Object.keys(COLOURS));
+  part("folder").classList.add(colour);
+  folder_star = star;
+  part("folder").hidden = false;
+  show_folder(star.classList.contains("own") ? ["References", name] : [name]);
+  put_folder(near_star(star));
+  part("folder").focus({preventScroll: true});
+}
+
+function close_folder() {
+  if (!folder.length) return;
+  folder = [];
+  part("folder").hidden = true;
+  for (const star of document.querySelectorAll(".star")) star.setAttribute("aria-pressed", false);
+  folder_star.focus({preventScroll: true});
+}
+
+function space() { // the galaxy, KYRON in its middle, and the smallest useful panel
+  const [width, height] = [part("galaxy").clientWidth, part("galaxy").clientHeight];
+  const heart = part("heart");
+  const [x, y] = [parseFloat(heart.style.left), parseFloat(heart.style.top)];
+  const [w, h] = [heart.offsetWidth / 2 + EDGE, heart.offsetHeight / 2 + EDGE];
+  const least = {w: Math.min(260, width - 2 * EDGE), h: 140};
+  return {width, height, least, left: x - w, right: x + w, top: y - h, bottom: y + h};
+}
+
+const covers = (box, all) => box.x < all.right && box.x + box.w > all.left
+  && box.y < all.bottom && box.y + box.h > all.top;
+
+function largest(all, at) { // the free field beside, above or below KYRON that suits the star best
+  const fields = [
+    {x: 0, y: 0, w: all.left, h: all.height}, {x: all.right, y: 0, w: all.width - all.right, h: all.height},
+    {x: 0, y: 0, w: all.width, h: all.top}, {x: 0, y: all.bottom, w: all.width, h: all.height - all.bottom},
+  ].map(field => ({x: field.x + EDGE, y: field.y + EDGE, w: field.w - 2 * EDGE, h: field.h - 2 * EDGE}));
+  const worth = field => Math.min(field.w / 420, 1) * Math.min(field.h / 340, 1);
+  const away = field => Math.hypot(Math.max(field.x - at.x, 0, at.x - field.x - field.w),
+    Math.max(field.y - at.y, 0, at.y - field.y - field.h)) / 4000;
+  return fields.reduce((best, field) => worth(field) - away(field) > worth(best) - away(best) ? field : best);
+}
+
+function near_star(star) { // beside it, else below or above it, so that the star stays visible where there is room
+  const all = space();
+  const at = {x: parseFloat(star.style.left), y: parseFloat(star.style.top)};
+  const field = largest(all, at);
+  const [far, high] = [star.offsetWidth / 2 + EDGE, star.offsetHeight / 2 + EDGE];
+  const [left, right] = [at.x - far - field.x, field.x + field.w - at.x - far];
+  const [above, below] = [at.y - high - field.y, field.y + field.h - at.y - high];
+  const beside = Math.max(left, right) >= 340;
+  const under = !beside && Math.max(above, below) >= 300;
+  const w = Math.min(500, beside ? Math.max(left, right) : field.w);
+  const h = Math.min(w < 420 ? 510 : 400, under ? Math.max(above, below) : field.h); // narrow: more rows of tiles
+  const x = !beside ? at.x - w / 2 : right >= w ? at.x + far : at.x - far - w;
+  const y = !under ? at.y - h / 2 : below >= h ? at.y + high : at.y - high - h;
+  return {w, h, x: Math.max(field.x, Math.min(field.x + field.w - w, x)),
+    y: Math.max(field.y, Math.min(field.y + field.h - h, y))};
+}
+
+function put_folder(box) { // the nearest place that leaves KYRON free
+  const all = space();
+  const w = Math.max(all.least.w, Math.min(all.width - 2 * EDGE, box.w));
+  const h = Math.max(all.least.h, Math.min(all.height - 2 * EDGE, box.h));
+  const inside = (x, y) => ({w, h, x: Math.max(EDGE, Math.min(all.width - EDGE - w, x)),
+    y: Math.max(EDGE, Math.min(all.height - EDGE - h, y))});
+  const wish = inside(box.x, box.y);
+  const places = [wish, inside(all.left - w, wish.y), inside(all.right, wish.y), inside(wish.x, all.top - h),
+    inside(wish.x, all.bottom)].filter(place => !covers(place, all));
+  const far = place => Math.hypot(place.x - wish.x, place.y - wish.y);
+  if (places.length) panel = places.reduce((best, place) => far(place) < far(best) ? place : best);
+  else { // it is too large for every side
+    const field = largest(all, {x: wish.x + w / 2, y: wish.y + h / 2});
+    panel = {x: field.x, y: field.y, w: Math.min(w, field.w), h: Math.min(h, field.h)};
+  }
+  const style = part("folder").style;
+  for (const [name, value] of [["left", panel.x], ["top", panel.y], ["width", panel.w], ["height", panel.h]]) {
+    style.setProperty(name, value + "px");
+  }
+}
+
+function keep_folder() { // after another window size or zoom
+  if (folder.length) put_folder(panel);
+}
+
+function size_folder(w, h) { // the upper left corner stays; it ends at KYRON and at the edge
+  const all = space();
+  const box = {...panel, w: Math.max(all.least.w, Math.min(all.width - EDGE - panel.x, w)),
+    h: Math.max(all.least.h, Math.min(all.height - EDGE - panel.y, h))};
+  if (covers(box, all)) {
+    if (panel.x + panel.w <= all.left) box.w = Math.min(box.w, all.left - panel.x);
+    else if (panel.y + panel.h <= all.top) box.h = Math.min(box.h, all.top - panel.y);
+  }
+  put_folder(box);
+}
+
+function pull(handle, act) { // with mouse, pen or finger
+  handle.addEventListener("pointerdown", event => {
+    const button = event.target.closest("button");
+    if (event.button || button && button !== handle && button !== part("folder-move")) return;
+    const from = {...panel};
+    const move = now => act(from, now.clientX - event.clientX, now.clientY - event.clientY);
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+    };
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  });
+}
+
+function by_keys(handle, act) {
+  handle.addEventListener("keydown", event => {
+    const way = {ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24]}[event.key];
+    if (!way) return;
+    event.preventDefault();
+    act({...panel}, ...way);
+  });
+}
+
+function show_as(list) {
+  part("folder-items").classList.toggle("lines", list);
+  part("folder-list").setAttribute("aria-pressed", list);
+  part("folder-grid").setAttribute("aria-pressed", !list);
+}
+
+function resize_galaxy(size) {
+  zoom = Math.max(0.7, Math.min(1.9, size));
+  part("galaxy").style.setProperty("--zoom", zoom);
+  draw();
 }
 
 function draw() {
@@ -522,19 +767,61 @@ function draw() {
 // -- start ----------------------------------------------------------------------------------------------------
 
 for (const way of document.querySelectorAll(".go")) way.addEventListener("click", () => go(way.dataset.place));
-for (const name of TABS) part("tab-" + name).addEventListener("click", () => show_tab(name));
+for (const all of [TABS, DOCK]) {
+  for (const name of all) part("tab-" + name).addEventListener("click", () => show_tab(name, all));
+}
 part("to-galaxy").addEventListener("click", () => {
-  show_tab("galaxy");
+  show_tab("galaxy", TABS);
   go("learn");
 });
-part("unfold").addEventListener("click", () => unfold(!document.body.classList.contains("open")));
-part("back").addEventListener("click", () => unfold(false));
+part("nearer").addEventListener("click", () => resize_galaxy(zoom * 1.2));
+part("farther").addEventListener("click", () => resize_galaxy(zoom / 1.2));
+part("whole").addEventListener("click", () => resize_galaxy(1));
+for (const star of document.querySelectorAll(".star")) star.addEventListener("click", () => {
+  for (const other of document.querySelectorAll(".star")) other.setAttribute("aria-pressed", other === star);
+  const about = part("galaxy-about");
+  about.querySelector("b").textContent = star.textContent.trim();
+  about.querySelector("p").textContent = star.dataset.about + " Empty until this is connected.";
+  open_folder(star);
+});
+part("folder-close").addEventListener("click", close_folder);
+part("folder-back").addEventListener("click", () => {
+  show_folder(folder.slice(0, -1));
+  if (part("folder-back").disabled) part("folder").focus({preventScroll: true});
+});
+part("folder-list").addEventListener("click", () => show_as(true));
+part("folder-grid").addEventListener("click", () => show_as(false));
+part("folder-size").addEventListener("click", () => {
+  const field = largest(space(), {x: panel.x + panel.w / 2, y: panel.y + panel.h / 2});
+  const wide = {x: field.x, y: field.y, w: Math.min(field.w, 760), h: Math.min(field.h, 620)};
+  put_folder(panel.w * panel.h < wide.w * wide.h * 0.9 ? wide : near_star(folder_star));
+});
+const shift = (from, x, y) => put_folder({...from, x: from.x + x, y: from.y + y});
+const stretch = (from, x, y) => size_folder(from.w + x, from.h + y);
+pull(part("folder-head"), shift);
+by_keys(part("folder-move"), shift);
+pull(part("folder-grip"), stretch);
+by_keys(part("folder-grip"), stretch);
+part("to-markers").addEventListener("click", () => {
+  document.body.classList.add("markers");
+  part("to-recordings").focus();
+});
+part("to-recordings").addEventListener("click", () => {
+  document.body.classList.remove("markers");
+  part("to-markers").focus();
+});
+part("flip").addEventListener("click", () => {
+  const back = part("card-back").hidden;
+  part("card-back").hidden = !back;
+  part("card-front").hidden = back;
+  part("flip").textContent = back ? "Show the front" : "Show the back";
+});
+part("tools").querySelector("button").addEventListener("click", () => part("text").focus()); // "Type"
+part("news").addEventListener("click", () => talk(true));
+part("back").addEventListener("click", () => talk(false));
 for (const way of document.querySelectorAll("[data-go]")) way.addEventListener("click", () => {
   if (way.dataset.go !== "conversation") go(way.dataset.go);
-  else {
-    unfold(true);
-    part("text").focus();
-  }
+  else talk(true);
 });
 part("show-missions").addEventListener("click", () => {
   open_missions(true);
@@ -547,11 +834,10 @@ part("close-missions").addEventListener("click", () => {
 addEventListener("keydown", event => {
   if (event.ctrlKey && event.key.toLowerCase() === "k") {
     event.preventDefault();
-    const yes = place === "home" || !document.body.classList.contains("open");
-    unfold(yes);
-    if (yes || place !== "create") part("text").focus(); // Create gets the keyboard back where it was
+    talk(!document.body.classList.contains("open"));
   } else if (event.key === "Escape") {
-    unfold(false);
+    if (place === "learn" && !document.body.classList.contains("open") && !part("galaxy").hidden) close_folder();
+    talk(false);
     open_missions(false);
   } else if (!event.ctrlKey && !event.altKey && !event.metaKey && event.target !== part("text")) {
     if (PLACES[event.key - 1]) go(PLACES[event.key - 1]);

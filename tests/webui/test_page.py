@@ -78,10 +78,17 @@ class Tab(Target):
 
     def write(self, text: str, press: str = "Enter", **more: object) -> None:
         """Type ``text`` into the message field and press a key, as a user does."""
+        self.talk()
         self.run("document.getElementById('text').focus()")
         self.ask("Input.insertText", text=text)
         if press:
             self.key(press, **more)
+
+    def talk(self) -> None:
+        """Open the conversation with Ctrl+K, unless it is open already."""
+        if not self.run("document.getElementById('lines').getClientRects().length > 0"):
+            for kind in ("rawKeyDown", "keyUp"):
+                self.ask("Input.dispatchKeyEvent", type=kind, key="k", code="KeyK", windowsVirtualKeyCode=75, modifiers=2)
 
     def key(self, name: str, **more: object) -> None:
         code = {"Enter": 13, "Tab": 9}[name]
@@ -272,6 +279,8 @@ def test_a_browser_that_does_not_close_when_asked_is_ended_by_force(tmp_path, mo
 def test_two_tabs_with_their_own_links_show_the_same(brave, site, tab):
     second = brave.tab(site.link())
     tab.write("from the first")
+    second.until("document.getElementById('core') && document.getElementById('core').innerText.includes('Ready')")
+    second.talk()
     second.shows("from the first")
     second.write("from the second")
     for each in (tab, second):  # one of them may get it a moment later
@@ -355,6 +364,7 @@ def test_kyron_stopped_and_started_again_under_an_open_page(brave, monkeypatch):
     tab.until("document.getElementById('core').innerText.includes('Ready')")
     for number in range(1, 4):
         site.messages.on_result(result(number, f"old answer {number}"))
+    tab.talk()
     tab.shows("old answer 3")
     tab.write("kept text", "")
     site.server.stop()
@@ -367,6 +377,7 @@ def test_kyron_stopped_and_started_again_under_an_open_page(brave, monkeypatch):
         tab.go(again.link())  # in the same tab, without loading the page again
         tab.until("document.getElementById('core').innerText.includes('Ready')")
         assert tab.run("document.getElementById('text').value") == "kept text"
+        tab.talk()
         tab.key("Enter")
         assert until(lambda: again.eren.requests == ["kept text"])
         tab.shows("kept text")
@@ -407,6 +418,7 @@ def test_a_lost_connection_is_shown_and_comes_back(tab, site, monkeypatch):
     assert tab.text("core") == "Core: Unknown" and tab.run("document.getElementById('text').disabled")
     monkeypatch.setattr(server.LocalServer, "_answer", real)
     tab.until("document.getElementById('core').innerText === 'Core: Ready'", 12)  # at most the longest pause
+    tab.talk()
     assert [text for _, text in tab.lines()] == ["EREN\nfirst"]
     assert "No connection" not in tab.text("note") and not tab.run("document.getElementById('text').disabled")
 
@@ -550,7 +562,7 @@ def test_what_does_not_work_yet_says_so_and_nothing_is_invented(tab):
     for name in ("notes", "flashcards", "galaxy"):
         tab.run(f"document.getElementById('tab-{name}').click()")
         assert "Coming soon" in tab.text(name)
-        assert tab.run("[...document.querySelectorAll('[role=tabpanel]')].filter(e => !e.hidden)"
+        assert tab.run("[...document.querySelectorAll('#place-learn [role=tabpanel]')].filter(e => !e.hidden)"
                        ".map(e => e.id)") == [name]
 
 
@@ -566,38 +578,35 @@ def test_the_conversation_goes_along_into_every_workspace(tab, site):
     tab.write("a begun text 3", "")  # the number is text, not a way to another workspace
     assert places(tab)[0] == ["home"]
     way(tab, "projects")
-    assert tab.run("document.getElementById('text').value") == "a begun text 3"
-    lines = "document.getElementById('lines').getClientRects().length > 0"
-    assert not tab.run(lines)
+    assert tab.run("document.getElementById('text').value") == "a begun text 3" and not tab.run(MODE)
     press(tab, "k", ctrlKey=True)
-    assert tab.run(lines) and tab.run("document.activeElement.id") == "text"
+    assert tab.run(MODE) and tab.run("document.activeElement.id") == "text"
     assert "Nothing has been said yet" in tab.text("lines")
-    press(tab, "Escape")
-    assert not tab.run(lines)
     tab.run("document.getElementById('send').click()")
     assert until(lambda: site.eren.requests == ["a begun text 3"])
-    tab.until(lines)  # after sending, it opens for the answer
-    assert "a begun text 3" in tab.text("talk")
+    tab.until("document.getElementById('talk').innerText.includes('a begun text 3')")
     way(tab, "create")
     site.messages.on_result(result(1, "the answer"))
-    tab.until("document.getElementById('unfold').innerText === 'New answer'")
-    tab.run("document.getElementById('unfold').click()")
-    assert "the answer" in tab.text("talk") and tab.text("unfold") == "Conversation"
+    tab.until(NEW)
+    tab.run("document.getElementById('news').click()")
+    assert tab.run(MODE) and "the answer" in tab.text("talk") and not tab.run(NEW)
 
 
-NEW = "document.getElementById('unfold').innerText === 'New answer'"
+MODE = "document.getElementById('lines').getClientRects().length > 0"  # the conversation is in the middle of the window
+NEW = "document.getElementById('news').getClientRects().length > 0"  # the status bar tells of a new answer
 OPEN = "document.body.classList.contains('open')"
 
 
 def test_only_an_answer_after_a_reload_is_announced_as_new(tab, site):
     """The conversation so far comes back with the reload; it is no news."""
+    tab.talk()
     site.messages.on_result(result(1, "an old answer"))
     tab.shows("an old answer")
     way(tab, "learn")
     tab.ask("Page.reload")
     tab.until("document.readyState === 'complete' && document.querySelectorAll('#talk li').length === 1 && "
               "document.getElementById('core').innerText === 'Core: Ready'")
-    assert places(tab)[0] == ["learn"] and tab.text("unfold") == "Conversation"
+    assert places(tab)[0] == ["learn"] and not tab.run(MODE) and not tab.run(NEW)
     site.messages.on_result(result(2, "a new answer"))
     tab.until(NEW)
 
@@ -614,7 +623,7 @@ def test_an_answer_that_came_while_the_connection_was_lost_is_announced(tab, sit
     site.messages.on_status(FacadeStatus(FacadeState.PROCESSING))  # ends the request that is still waiting
     tab.shows("No connection to KYRON. Trying again")
     site.messages.on_result(result(1, "came meanwhile"))
-    assert tab.text("unfold") == "Conversation"
+    assert not tab.run(NEW)
     monkeypatch.setattr(server.LocalServer, "_answer", real)
     tab.until(NEW, 12)
 
@@ -638,26 +647,26 @@ def test_the_conversation_does_not_open_over_a_workspace_chosen_meanwhile(tab, s
     confirm.set()
     tab.until("document.getElementById('text').value === ''")  # confirmed
     assert places(tab)[0] == [then] and not tab.run(OPEN)
-    if then != "home":
-        site.messages.on_result(result(1, "the answer"))
-        tab.until(NEW)  # so the answer is not missed
+    site.messages.on_result(result(1, "the answer"))
+    tab.until(NEW)  # so the answer is not missed
 
 
 @pytest.mark.parametrize("name, says, not_any_more", [
     ("system", "", "The settings of KYRON"),
-    ("projects", "The missions and files of one project.", "in one place"),
-    ("record", "Record your screen and find the moments you marked.", "good moments"),
-    ("learn", "Collect your notes and see how they connect.", "belongs together")])
+    ("projects", "", "in one place"),
+    ("record", "", "good moments"),
+    ("learn", "Your notes will appear here as stars.", "belongs together")])
 def test_the_corrected_wording(tab, name, says, not_any_more):
+    size(tab, 1366, 768)
     way(tab, name)
     assert says in tab.text(f"place-{name}") and not_any_more not in tab.text(f"place-{name}")
 
 
 def test_settings_is_still_listed_as_coming_soon(tab):
     way(tab, "system")
-    row = tab.run("[...document.querySelectorAll('#place-system .plan li')].map(e => [...e.children].map(c => c.innerText))"
-                  ".find(cells => cells[0] === 'Settings')")
-    assert row == ["Settings", "", "Coming soon"]
+    size(tab, 1920, 1080)
+    tools = tab.text("quick-tools")
+    assert "Settings" in tools and "Coming soon" in tools
 
 
 def test_erens_core_shows_the_real_state(brave, site, tab):
@@ -700,6 +709,7 @@ def test_nothing_moves_if_windows_shall_show_fewer_animations(tab, site):
 
 
 def test_the_logo_is_shown_in_system(tab, site):
+    size(tab, 1920, 1080)
     way(tab, "system")
     tab.until("document.querySelector('.logo').naturalWidth > 0")
     assert tab.run("document.querySelector('.logo').src") == site.address + "/logo.webp"
@@ -708,14 +718,16 @@ def test_the_logo_is_shown_in_system(tab, site):
 @pytest.mark.parametrize("width, height", [(1920, 1080), (1366, 768), (1024, 768), (768, 1024), (390, 844), (360, 560)])
 def test_everything_can_be_reached_at_every_size(tab, site, width, height):
     site.messages.on_result(result(1, "x" * 600))
-    tab.shows("xxx")
+    tab.until("document.querySelectorAll('#talk li').length === 1")
     tab.ask("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False)
     inside = ("(() => [...document.querySelectorAll('.go, #text, #send, #notice, #core, #to-galaxy, #show-missions')]"
               ".filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.top < 0 "
               "|| r.right > innerWidth + 1 || r.bottom > innerHeight + 1); }).map(e => e.id || e.innerText))()")
     for name in PLACES:
         way(tab, name)
-        assert tab.run(inside) == [] and tab.run("document.documentElement.scrollWidth <= innerWidth"), name
+        for _ in range(2):  # without and with the conversation
+            assert tab.run(inside) == [] and tab.run("document.documentElement.scrollWidth <= innerWidth"), name
+            press(tab, "k", ctrlKey=True)
     shown = "document.getElementById('missions').getBoundingClientRect().left < innerWidth && " \
             "getComputedStyle(document.getElementById('missions')).visibility === 'visible'"
     if width <= 1240:
@@ -728,11 +740,12 @@ def test_everything_can_be_reached_at_every_size(tab, site, width, height):
         assert tab.run(shown)
 
 
-# -- the workspace Create ----------------------------------------------------------------------------
-
-SECTIONS = ["Quick create", "Recent creations", "AI inspiration", "Quick actions", "Continue current project",
-            "Favourite templates"]
-MODE = "getComputedStyle(document.getElementById('talk-head')).display !== 'none'"  # the conversation fills the middle
+ASIDES = {
+    "record": ["Record control", "Scene management", "Audio levels", "Recent recordings"],
+    "projects": ["Project details", "Project actions", "Project assets", "EREN voice command"],
+    "system": ["System controls", "System security", "System maintenance", "Backup & restore"],
+    "learn": ["Learning cards", "EREN experience", "Summaries", "Recently added"],
+}
 
 
 def size(tab: Tab, width: int, height: int) -> None:
@@ -747,6 +760,193 @@ def seen(tab: Tab, selector: str) -> bool:
         return r.width > 0 && getComputedStyle(e).visibility === 'visible' && e.contains(top); }})()""")
 
 
+# -- the one conversation in all seven workspaces -----------------------------------------------------
+
+AROUND = ["#side .go[data-place=home]", "#side .go[data-place=system]", "#missions h2", "#core", "#model", "#notice"]
+WORKSPACE = "[...document.querySelectorAll('#stage *')].filter(e => e.getClientRects().length)"
+
+
+@pytest.mark.parametrize("name", PLACES)
+def test_the_conversation_is_hidden_until_ctrl_k_and_after_it(tab, site, name):
+    size(tab, 1920, 1080)
+    way(tab, name)
+    if name == "learn":
+        tab.run("document.getElementById('tab-notes').click()")
+    for _ in range(2):
+        assert not tab.run(MODE)
+        if name == "home":  # only Home has the message field, as a part of the workspace
+            assert seen(tab, "#text") and not seen(tab, "#back")
+        else:
+            assert tab.run("[...document.querySelectorAll('#conversation *')].every(e => !e.getClientRects().length)")
+            assert tab.run("document.getElementById('stage').clientHeight === "
+                           "document.querySelector('main').clientHeight")
+        assert tab.run(WORKSPACE + ".some(e => getComputedStyle(e).visibility === 'visible')")
+        assert all(seen(tab, part) for part in AROUND)
+        press(tab, "k", ctrlKey=True)
+        assert tab.run(MODE) and seen(tab, "#text") and seen(tab, "#back")
+        assert tab.run("document.activeElement.id") == "text" and tab.text("back").lower() == f"back to {name}"
+        assert tab.run(WORKSPACE + ".every(e => getComputedStyle(e).visibility === 'hidden')")  # replaced, not covered
+        assert all(seen(tab, part) for part in AROUND) and places(tab)[0] == [name]
+        press(tab, "k", ctrlKey=True)
+    tab.ask("Page.reload")
+    tab.until("document.readyState === 'complete' && document.getElementById('core').innerText === 'Core: Ready'")
+    assert places(tab)[0] == [name] and not tab.run(MODE)
+
+
+@pytest.mark.parametrize("name", PLACES)
+def test_ctrl_k_brings_every_workspace_back_as_it_was(tab, name):
+    size(tab, 1280, 300)  # lower than any real window, so that there is something to scroll
+    way(tab, name)
+    if name == "learn":
+        tab.run("document.getElementById('tab-notes').click()")
+    tab.run("document.querySelector('#stage > :not([hidden])').scrollTop = 40")
+    tab.run(f"document.querySelector('.go[data-place={name}]').focus()")
+    state = ("JSON.stringify([document.activeElement.dataset.place, document.querySelector('#stage > :not([hidden])')"
+             ".scrollTop, " + WORKSPACE + ".map(e => [e.id, e.getBoundingClientRect(), e.innerText])])")
+    before = tab.run(state)
+    assert name not in ("create", "develop") or json.loads(before)[1] == 40
+    press(tab, "k", ctrlKey=True)
+    assert tab.run(MODE)
+    press(tab, "k", ctrlKey=True)
+    assert not tab.run(MODE) and tab.run(state) == before
+
+
+SIZES = [(1920, 1080), (1366, 768), (1280, 720), (1024, 768), (768, 1024), (390, 844), (360, 560)]
+
+
+@pytest.mark.parametrize("width, height", SIZES)
+def test_no_workspace_has_to_be_scrolled(tab, width, height):
+    size(tab, width, height)
+    cut = ("[...document.querySelectorAll('#stage > :not([hidden]), #stage > :not([hidden]) :is(section, header, h2, "
+           "[role=tabpanel], .app)')].filter(e => e.getClientRects().length && (e.scrollHeight > e.clientHeight + 1 || "
+           "e.scrollWidth > e.clientWidth + 1)).map(e => [e.id || e.textContent.trim().slice(0, 20), e.scrollHeight, "
+           "e.clientHeight, e.scrollWidth, e.clientWidth])")
+    for name in PLACES:
+        way(tab, name)
+        for tab_ in ("notes", "flashcards", "galaxy") if name == "learn" else [None]:
+            if tab_:
+                tab.run(f"document.getElementById('tab-{tab_}').click()")
+            assert tab.run(cut) == [], name
+            titles = "[...document.querySelectorAll('#stage > :not([hidden]) :is(h2, .plan b)')]"
+            assert tab.run(titles + ".every(e => e.closest('[hidden]') || e.getClientRects().length)"), name  # all there
+    way(tab, "system")
+    assert tab.run("document.querySelector('.logo').getBoundingClientRect().bottom <= "
+                   "document.getElementById('stage').getBoundingClientRect().bottom")
+
+
+SPILLED = """[...document.querySelectorAll('#stage > :not([hidden]) *, #missions *')].filter(e =>
+    !e.closest('#name') && e.getClientRects().length && getComputedStyle(e).visibility === 'visible'
+    && [...e.childNodes].some(c => c.nodeType === 3 && c.textContent.trim())).map(e => {
+    const words = document.createRange(); words.selectNodeContents(e);
+    const text = words.getBoundingClientRect(), box = e.closest('li, button, .cells div, .rows div, .fact, section, div, aside')
+        .getBoundingClientRect();
+    const card = e.closest('section, .fact') || document.body, frame = card.getBoundingClientRect();
+    const margin = parseFloat(getComputedStyle(card).paddingRight); // the free edge inside a card stays free as well
+    return [e.textContent.trim().slice(0, 24), Math.round(Math.max(text.right - box.right, box.left - text.left,
+        text.right - frame.right + margin))]; })
+    .filter(one => one[1] > 1)"""
+
+
+@pytest.mark.parametrize("width, height", [*SIZES, (1536, 1080), (1536, 730), (1320, 768), (1300, 900), (1280, 1080), (1260, 900),
+                                           (1241, 720), (1241, 768), (1241, 1080), (901, 768), (900, 1080), (721, 1080),
+                                           (721, 768), (721, 600)])
+def test_no_text_sticks_out_of_its_box(tab, width, height):
+    size(tab, width, height)
+    if width <= 1240:  # there the column at the side has to slide away first
+        tab.until("getComputedStyle(document.getElementById('missions')).visibility === 'hidden'")
+    for name in PLACES:
+        way(tab, name)
+        for tab_ in ("notes", "flashcards", "galaxy") if name == "learn" else [None]:
+            if tab_:
+                tab.run(f"document.getElementById('tab-{tab_}').click()")
+            assert tab.run(SPILLED) == [], (name, tab_)
+
+
+def test_what_kyron_has_to_tell_is_seen_without_the_conversation(tab, site):
+    """The hidden conversation must not hide that nothing works any more."""
+    site.server.stop()
+    tab.until("document.getElementById('core').innerText !== 'Core: Ready'")
+    for _ in range(2):
+        tab.until("document.getElementById('note').textContent !== ''")
+        assert seen(tab, "#note")
+        press(tab, "k", ctrlKey=True)
+
+
+@pytest.mark.parametrize("width, height", SIZES)
+def test_mission_center_has_the_same_cards_in_every_workspace(tab, width, height):
+    size(tab, width, height)
+    cards = ("[...document.querySelectorAll('#missions section')].filter(e => e.getClientRects().length).map(e => {"
+             "const s = getComputedStyle(e), h = getComputedStyle(e.querySelector('h3')); return [s.borderRadius, "
+             "s.borderTopWidth, s.backgroundColor, h.textTransform, e.querySelectorAll(':scope > .icon').length, "
+             "e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1]; })")
+    looks = []
+    for name in PLACES:
+        way(tab, name)
+        if name == "learn":
+            tab.run("document.getElementById('tab-notes').click()")  # the galaxy has no column at the side
+        if width <= 1240:
+            tab.run("document.getElementById('show-missions').click()")
+        found = tab.run(cards)
+        assert len(found) >= 4 and all(card[3:] == ["uppercase", 1, True] for card in found), (name, found)
+        looks += found
+        assert tab.run("(e => e.scrollHeight <= e.clientHeight && e.scrollWidth <= e.clientWidth)"
+                       "(document.getElementById('missions'))"), name
+        rings = tab.run("[...document.querySelectorAll('#missions .share')].map(e => e.getBoundingClientRect().width)"
+                        ".filter(Boolean)")
+        assert len(rings) == (name in ("home", "create", "develop")) and all(ring > 240 for ring in rings)
+        assert not re.search("[0-9]", tab.text("missions"))  # an empty ring, no invented share
+    assert all(look == looks[0] for look in looks)
+    if width <= 1240:
+        tab.until("document.getElementById('close-missions').getBoundingClientRect().right <= innerWidth")
+        assert seen(tab, "#close-missions")
+
+
+@pytest.mark.parametrize("width, height", SIZES)
+def test_home_has_the_input_under_eren(tab, width, height):
+    size(tab, width, height)
+    tools = "[...document.querySelectorAll('#tools button')].map(e => [e.innerText.trim(), e.disabled])"
+    assert tab.run(tools) == [["Type", False], ["File", True], ["Image", True], ["PDF", True], ["Code", True]]
+    assert tab.run("document.getElementById('mic').disabled") and seen(tab, "#mic") and seen(tab, "#send")
+    said = tab.run("document.getElementById('conversation').innerText")
+    assert "coming soon" in said.lower() and "listening" not in tab.run("document.body.innerText").lower()
+    core, field, main = boxes(tab, "#name", "#form", "main")
+    assert core["bottom"] <= field["top"] and field["left"] >= main["left"] and field["right"] <= main["right"]
+    tab.run("document.querySelector('#tools button').click()")
+    assert tab.run("document.activeElement.id") == "text" and not tab.run(MODE)
+
+
+def test_a_message_from_home_opens_the_conversation_for_the_answer(tab, site):
+    tab.run("document.getElementById('text').focus()")
+    tab.ask("Input.insertText", text="from Home")
+    tab.key("Enter")
+    assert until(lambda: site.eren.requests == ["from Home"])
+    tab.until(MODE)
+    site.messages.on_result(result(1, "the answer"))
+    tab.shows("the answer")
+    assert not seen(tab, "#tools button") and tab.run("document.querySelectorAll('textarea').length") == 1
+    press(tab, "k", ctrlKey=True)
+    assert not tab.run(MODE) and seen(tab, "#text") and seen(tab, "#name") and not tab.run(NEW)
+
+
+def test_a_new_answer_is_told_in_the_status_bar_also_at_home(tab, site):
+    assert not tab.run(NEW)
+    site.messages.on_result(result(1, "the answer"))
+    tab.until(NEW)
+    assert not tab.run(MODE) and seen(tab, "#news") and "the answer" not in tab.run("document.body.innerText")
+    press(tab, "k", ctrlKey=True)
+    assert seen(tab, "#talk li") and not tab.run(NEW)
+
+
+# -- the workspace Create ----------------------------------------------------------------------------
+
+SECTIONS = ["Quick create", "Recent creations", "AI inspiration", "Quick actions", "Continue current project",
+            "Favourite templates"]
+
+
+def boxes(tab: Tab, *selectors: str) -> list[dict]:
+    return tab.run(f"{json.dumps(selectors)}.map(s => document.querySelector(s).getBoundingClientRect().toJSON())")
+
+
 @pytest.fixture
 def create(tab) -> Tab:
     size(tab, 1920, 1080)
@@ -754,20 +954,71 @@ def create(tab) -> Tab:
     return tab
 
 
-def test_create_shows_its_sections_without_a_banner(create):
-    titles = create.run("[...document.querySelectorAll('#place-create h2')].map(e => e.innerText)")
+def test_create_shows_its_sections(create):
+    titles = create.run("[...document.querySelectorAll('#place-create h2')].map(e => e.textContent)")
     assert titles == SECTIONS and create.run("document.querySelectorAll('#place-create h1').length") == 1
-    assert "hub" not in create.text("place-create").lower()
-    first = create.run("document.querySelector('#place-create h2').getBoundingClientRect().top")
-    assert first < 160  # the sections begin right at the top
+
+
+def test_the_create_hub_tells_honestly_about_project_stage_and_recommendation(create):
+    assert create.run("document.getElementById('h-create').textContent") == "Create Hub"
+    found = create.run("[...document.querySelectorAll('#making > div')].map(e => [...e.children].map(c => "
+                       "c.innerText.split('\\n').filter(Boolean)))")
+    assert found == [[["CURRENT PROJECT"], ["None open"]],
+                     [["CURRENT STAGE"], ["Ideation", "Planning", "Creation", "Editing", "Export"]],
+                     [["AI RECOMMENDATION"], ["EREN can suggest a next step once its AI model is connected."]]]
+    # no stage is claimed: none is marked, and all look alike
+    assert create.run("document.querySelectorAll('#making [aria-current]').length") == 0
+    looks = create.run("[...document.querySelectorAll('#making li')].map(e => [getComputedStyle(e).color, "
+                       "getComputedStyle(e.querySelector('i')).borderColor])")
+    assert len(looks) == 5 and all(look == looks[0] for look in looks)
+    buttons = create.run("[...document.querySelectorAll('#create-hub button')].map(e => [e.innerText, e.disabled])")
+    assert buttons == [["Go to Projects", False], ["Not now", True]]
+    create.run("document.querySelector('#create-hub button').click()")
+    assert places(create)[0] == ["projects"]
+
+
+@pytest.mark.parametrize("width, height", [*SIZES, (1536, 730), (1280, 600)])
+def test_the_create_hub_is_a_real_header_at_every_size(create, width, height):
+    size(create, width, height)
+    if width <= 1240:
+        create.until("getComputedStyle(document.getElementById('missions')).visibility === 'hidden'")
+    hub, words, making, quick = boxes(create, "#create-hub", "#create-hub .words", "#making", "#quick")
+    assert abs(hub["width"] - quick["width"]) < 1 and hub["bottom"] <= quick["top"]  # the whole width, above the rest
+    assert seen(create, "#h-create") and "None open" in create.text("making")
+    if width > 720:
+        art, end = boxes(create, "#create-hub .art", "#create-hub .pair")
+        assert hub["height"] >= 130 and 90 <= art["width"] and art["right"] <= min(words["left"], making["left"])
+        assert all(inner["top"] >= hub["top"] and inner["bottom"] <= hub["bottom"] for inner in (art, words, making, end))
+        assert "Export" in create.text("making") and "AI model" in create.text("making")
+        assert seen(create, "#create-hub button")
+    assert create.run("(e => e.scrollHeight <= e.clientHeight)(document.getElementById('place-create'))")
+    titles = create.run("[...document.querySelectorAll('#place-create h2')].every(e => e.getClientRects().length)")
+    assert titles  # every section is still below it
+
+
+def test_create_is_laid_out_like_the_reference(create):
+    quick, recent, ideas, actions, current, templates, stage = boxes(
+        create, "#quick", "#recent-creations", "#ideas", "#quick-actions", "#current", "#templates", "#stage")
+    whole = quick["width"]
+    for row in ([recent, ideas, actions], [current, templates]):  # under the quick start: three beside each other, two
+        assert len({round(e["top"]) for e in row}) == len({round(e["bottom"]) for e in row}) == 1
+        assert all(one["right"] <= next_["left"] for one, next_ in zip(row, row[1:]))
+        assert abs(row[0]["left"] - quick["left"]) < 1 and abs(row[-1]["right"] - quick["right"]) < 1
+    assert quick["bottom"] <= recent["top"] and recent["bottom"] <= current["top"]
+    assert 0.38 < current["width"] / whole < 0.45 and 0.30 < recent["width"] / whole < 0.37
+    assert create.run("(e => e.scrollHeight <= e.clientHeight)(document.getElementById('place-create'))")
+    assert stage["bottom"] - templates["bottom"] < 30  # it fills the window
 
 
 def test_create_offers_openshot_and_obs_and_says_that_they_are_not_connected(create):
-    apps = create.run("[...document.querySelectorAll('#place-create .app')].map(e => e.innerText.split('\\n')"
-                      ".map(s => s.trim()).filter(Boolean))")
-    assert [app[0] for app in apps] == ["OpenShot", "OBS Studio"]
-    assert all("Not connected" in app and "Coming soon" in app for app in apps)
+    tiles = create.run("[...document.querySelectorAll('#place-create .app')].map(e => e.innerText.split('\\n')"
+                       ".map(s => s.trim()).filter(Boolean))")
+    assert [tile[0] for tile in tiles] == ["OpenShot", "OBS Studio", "New folder", "Import assets"]
+    assert all("Coming soon" in tile for tile in tiles)
+    assert ["Not connected" in tile for tile in tiles] == [True, True, False, False]  # two applications, two actions
     assert create.run("document.querySelectorAll('.app :is(a, button), button.app').length") == 0  # nothing to press
+    assert create.run("[...document.querySelectorAll('#current button')].map(e => [e.innerText, e.disabled])") == [
+        ["Continue", True], ["Project details", True]]
 
 
 @pytest.mark.parametrize("name", ["Blender", "Adobe", "Premiere", "Godot", "After Effects", "Photoshop"])
@@ -780,7 +1031,7 @@ def test_create_invents_nothing(create):
     assert not re.search(r"[0-9]", text) and "\\" not in text and ".exe" not in text
     for title in ("Recent creations", "AI inspiration", "Continue current project", "Favourite templates"):
         assert "Coming soon" in create.run("[...document.querySelectorAll('#place-create section')].find("
-                                           f"e => e.querySelector('h2').innerText === {json.dumps(title)}).innerText")
+                                           f"e => e.querySelector('h2').textContent === {json.dumps(title)}).innerText")
 
 
 def test_ctrl_k_replaces_create_by_the_conversation_and_brings_it_back(create, site):
@@ -800,13 +1051,12 @@ def test_ctrl_k_replaces_create_by_the_conversation_and_brings_it_back(create, s
 
 
 def test_create_comes_back_as_it_was_left(create):
-    size(create, 1280, 620)
+    size(create, 1280, 330)  # lower than any real window, so that there is something to scroll
     create.run("document.querySelector('#place-create').scrollTop = 90")
-    create.run("document.querySelector('#place-create [data-go=projects]').focus({preventScroll: true})")
+    create.run("document.querySelector('#quick-actions [data-go=projects]').focus({preventScroll: true})")
     create.run("document.getElementById('text').value = 'a begun text'")
     state = ("[document.getElementById('place-create').scrollTop, document.activeElement.dataset.go, "
-             "document.getElementById('text').value, document.getElementById('stage').clientHeight, "
-             "JSON.stringify(document.getElementById('form').getBoundingClientRect())]")
+             "document.getElementById('text').value, document.getElementById('stage').clientHeight]")
     before = create.run(state)
     assert before[0] == 90
     keys = ("void document.activeElement.dispatchEvent(new KeyboardEvent('keydown', "
@@ -814,12 +1064,12 @@ def test_create_comes_back_as_it_was_left(create):
     create.run(keys)
     assert create.run(MODE) and create.run("document.activeElement.id") == "text"
     during = create.run(state)
-    assert during[2:] == before[2:]  # the message field has not moved and keeps its text
+    assert during[2:] == before[2:]  # the begun text and the size of the workspace stay
     create.run(keys)
     assert not create.run(MODE) and create.run(state) == before
 
 
-@pytest.mark.parametrize("leave", ["Escape", "back", "unfold"])
+@pytest.mark.parametrize("leave", ["Escape", "back"])
 def test_there_are_other_ways_back_to_create(create, leave):
     create.run("document.querySelector('#place-create [data-go=conversation]').click()")
     assert create.run(MODE) and create.run("document.activeElement.id") == "text"
@@ -833,7 +1083,7 @@ def test_there_are_other_ways_back_to_create(create, leave):
 def test_navigation_missions_and_status_stay_visible_in_both_modes(create):
     for _ in range(2):
         for part in ("#side .go[data-place=home]", "#side .go[data-place=system]", "#missions h2", "#core", "#model",
-                     "#notice", "#text"):
+                     "#notice"):
             assert seen(create, part), part
         press(create, "k", ctrlKey=True)
     press(create, "k", ctrlKey=True)
@@ -847,7 +1097,7 @@ def test_navigation_missions_and_status_stay_visible_in_both_modes(create):
 def test_the_quick_actions_only_lead_to_what_is_there(create):
     for name in ("record", "projects"):
         way(create, "create")
-        create.run(f"document.querySelector('#place-create [data-go={name}]').click()")
+        create.run(f"document.querySelector('#quick-actions [data-go={name}]').click()")
         assert places(create)[0] == [name]
 
 
@@ -860,19 +1110,8 @@ def test_the_conversation_is_one_and_the_same_everywhere(create, site):
     site.messages.on_result(result(1, "the answer"))
     create.shows("the answer")
     way(create, "home")
+    create.talk()
     assert [text for _, text in create.lines()] == ["You\none", "EREN\nthe answer"]
-
-
-def test_ctrl_k_works_as_before_at_home_and_elsewhere(create, site):
-    site.messages.on_result(result(1, "the answer"))
-    way(create, "home")
-    create.shows("the answer")
-    press(create, "k", ctrlKey=True)
-    assert create.run("document.activeElement.id") == "text" and seen(create, "#name") and seen(create, "#talk li")
-    assert not create.run(MODE)
-    way(create, "projects")
-    press(create, "k", ctrlKey=True)
-    assert seen(create, "#talk li") and seen(create, "#h-projects") and not create.run(MODE)  # over it, not instead
 
 
 @pytest.mark.parametrize("width, height", [(1920, 1080), (1366, 768), (1024, 768), (768, 1024), (390, 844), (360, 560)])
@@ -884,10 +1123,12 @@ def test_create_and_its_conversation_fit_every_size(create, site, width, height)
         create.until("getComputedStyle(document.getElementById('missions')).visibility === 'hidden'")
     for _ in range(2):
         assert create.run("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("
-                          "'#place-create, #lines, #talk')].every(e => e.scrollWidth <= e.clientWidth + 1)")
+                          "'#place-create, #place-create section, #lines, #talk')]"
+                          ".every(e => e.scrollWidth <= e.clientWidth + 1 && (e.localName !== 'section' "
+                          "|| e.id === 'place-create' || e.scrollHeight <= e.clientHeight + 1))")
         assert create.run("[...document.querySelectorAll('#text, #send, #notice, .go')].every(e => {"
                           "const r = e.getBoundingClientRect(); "
-                          "return r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })")
+                          "return !r.width || r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })")
         press(create, "k", ctrlKey=True)
     press(create, "k", ctrlKey=True)
     assert seen(create, "#back") and (width > 1240 or seen(create, "#show-missions"))
@@ -895,6 +1136,646 @@ def test_create_and_its_conversation_fit_every_size(create, site, width, height)
                      "b = document.getElementById('show-missions').getBoundingClientRect(); "
                      "return b.width > 0 && a.right > b.left && a.bottom > b.top; })()")
     assert not cut
+
+
+# -- the workspace Develop ---------------------------------------------------------------------------
+
+PANELS = ["Quick actions", "Project explorer", "Editor", "System output", "Recent files", "Code snippets", "Testing",
+          "Git panel"]
+DOCK = {"terminal": "Terminal", "problems": "Problems", "output": "Output", "debug": "Debug console"}
+OVERVIEW = [["Current project", "None open", "Its kind and folder will be shown here."],
+            ["Current task", "None", "What you are working on will be shown here."],
+            ["Build status", "Not connected", "No build has been started from here."],
+            ["Git status", "Not connected", "Branch and changes are unknown."]]
+
+
+@pytest.fixture
+def develop(tab) -> Tab:
+    size(tab, 1920, 1080)
+    way(tab, "develop")
+    return tab
+
+
+def test_develop_shows_all_its_sections(develop):
+    words = "e => e.textContent"  # on the screen some titles are in capitals
+    assert develop.run("document.getElementById('h-develop').textContent") == "Develop Hub"
+    assert develop.run(f"[...document.querySelectorAll('#place-develop h2')].map({words})") == PANELS
+    pairs = f"[...document.querySelectorAll('#overview > div')].map(e => [...e.children].map({words}))"
+    assert develop.run(pairs) == OVERVIEW
+    assert develop.run(f"[...document.querySelectorAll('#place-develop [role=tab]')].map({words})") == [*DOCK.values()]
+    rows = ("[...document.querySelectorAll('#place-develop section')]"
+            f".map(e => [...e.querySelectorAll('dt')].map({words}))")
+    assert [row for row in develop.run(rows) if row] == [
+        ["Duration", "Status", "Memory usage", "CPU usage", "Threads"],
+        ["Unit tests", "Integration tests", "System tests", "Coverage"],
+        ["Branch", "Changes", "Staged changes", "Unstaged changes"]]
+
+
+def test_develop_is_laid_out_like_the_reference(develop):
+    hub, explorer, editor, dock, system, cards, stage = boxes(develop, "#hub", "#explorer", "#editor", "#dock",
+                                                              "#system-output", "#cards", "#stage")
+    whole = hub["width"]
+    assert hub["bottom"] <= explorer["top"] and abs(explorer["top"] - editor["top"]) < 1
+    assert explorer["right"] <= editor["left"] and abs(explorer["bottom"] - dock["bottom"]) < 1  # the whole height
+    assert dock["top"] >= editor["bottom"] and abs(dock["left"] - editor["left"]) < 1  # the terminal under the editor
+    assert dock["right"] <= system["left"] and abs(system["right"] - editor["right"]) < 1  # and its output beside it
+    assert abs(system["top"] - dock["top"]) < 1 and abs(system["bottom"] - dock["bottom"]) < 1
+    assert cards["top"] >= dock["bottom"] and cards["bottom"] <= stage["bottom"]
+    assert develop.run("(e => e.scrollHeight <= e.clientHeight)(document.getElementById('place-develop'))")
+    assert 0.20 < explorer["width"] / whole < 0.27 and 0.70 < editor["width"] / whole < 0.80
+    assert 0.60 < dock["width"] / editor["width"] < 0.72
+    row = boxes(develop, "#recent", "#snippets", "#testing", "#git")
+    assert len({round(e["top"]) for e in row}) == 1 and [e["left"] for e in row] == sorted(e["left"] for e in row)
+    emblem, project, build, runs = boxes(develop, "#emblem", "#overview", "#overview > div:nth-child(3)", "#runs")
+    assert emblem["right"] <= project["left"] and build["right"] <= runs["left"]
+
+
+@pytest.mark.parametrize("width, height", [*SIZES, (1536, 730), (1280, 600)])
+def test_the_develop_hub_is_a_real_header_at_every_size(develop, width, height):
+    size(develop, width, height)
+    if width <= 1240:
+        develop.until("getComputedStyle(document.getElementById('missions')).visibility === 'hidden'")
+    hub, text, runs, bench = boxes(develop, "#hub", "#hub-text", "#runs", "#bench")
+    assert hub["bottom"] <= bench["top"] and abs(hub["width"] - bench["width"]) < 1 and seen(develop, "#h-develop")
+    if width > 720:
+        emblem, box = boxes(develop, "#emblem", "#hub-box")
+        assert emblem["width"] >= 90 and emblem["right"] <= min(text["left"], box["left"]) and text["bottom"] <= box["top"] + 1
+        parts = boxes(develop, *(f"#overview > div:nth-child({number})" for number in range(1, 5)))
+        assert parts[0]["bottom"] <= parts[1]["top"] + 1 and parts[0]["right"] <= parts[2]["left"] + 1  # two and two
+        assert all(part["right"] <= runs["left"] + 1 and part["bottom"] <= hub["bottom"] for part in parts)
+        assert all(e["top"] >= hub["top"] and e["bottom"] <= hub["bottom"] for e in (emblem, box, runs))
+    assert develop.run("(e => e.scrollHeight <= e.clientHeight)(document.getElementById('place-develop'))")
+
+
+def test_the_quick_actions_of_develop_cannot_be_used_yet(develop):
+    names = "[...document.querySelectorAll('#runs button, #cards button')].map(e => [e.innerText, e.disabled])"
+    assert develop.run(names) == [[name, True] for name in (
+        "Run project", "Debug", "Build", "Open terminal", "Run all tests", "Commit changes", "View on GitHub")]
+    assert "Coming soon" in develop.text("runs")
+
+
+def test_develop_says_honestly_what_it_cannot_do(develop):
+    names = ("explorer", "editor", "system-output", "recent", "snippets", "testing", "git")
+    texts = {name: develop.text(name) for name in names}
+    assert all("Coming soon" in text or "Not connected" in text for text in texts.values()), texts
+    assert "No project is open" in texts["explorer"] and "No file is open" in texts["editor"]
+    assert "cannot open or save files" in texts["editor"] and "Not connected" in texts["git"]
+    for name, title in DOCK.items():
+        develop.run(f"document.getElementById('tab-{name}').click()")
+        shown = develop.run("[...document.querySelectorAll('#dock [role=tabpanel]:not([hidden])')].map(e => e.id)")
+        assert shown == [name] and develop.text(name) and develop.text(f"tab-{name}").lower() == title.lower()
+    assert "cannot run commands" in develop.run("document.getElementById('terminal').textContent")
+
+
+def test_develop_invents_nothing(develop):
+    everything = develop.run("document.getElementById('place-develop').textContent + "
+                             "document.getElementById('missions-develop').textContent")
+    assert not re.search(r"[0-9]|\\|/|\.(py|js|exe|json)|passed|failed|commit [a-f]|main\b", everything), everything
+
+
+def test_develop_has_nothing_to_type_into_and_asks_the_server_for_nothing_new(develop, site):
+    """No terminal, editor or file address behind the scenes: the page knows the same addresses as before."""
+    assert develop.run("document.querySelectorAll('#place-develop :is(input, textarea, select, [contenteditable], "
+                       "form, iframe, a)').length") == 0
+    develop.run("document.querySelectorAll('#place-develop button').forEach(e => e.click())")
+    time.sleep(0.3)
+    asked = develop.run("performance.getEntriesByType('resource').map(e => new URL(e.name).pathname)")
+    known = {"/api/sign-in", "/api/updates", "/app.js", "/style.css", "/logo.webp"}
+    assert set(asked) - {"/favicon.ico"} <= known  # Brave itself looks for a favicon, in every workspace
+    script = (REPO_ROOT / "webui" / "static" / "app.js").read_text(encoding="utf-8")
+    assert set(re.findall(r'ask\("([a-z-]+)"', script)) == {"sign-in", "updates", "message"}
+    assert {route for route, _ in gate._ROUTES.items()} == {
+        "/", "/app.js", "/style.css", "/logo.webp", "/api/sign-in", "/api/message", "/api/updates"}
+    assert site.eren.requests == []
+
+
+def test_mission_center_fits_create_and_develop_and_shows_the_missions_elsewhere(develop):
+    titles = ("[...document.querySelectorAll('#missions h3')].filter(e => e.getClientRects().length)"
+              ".map(e => e.textContent)")
+    missions = ["Current mission", "Current task", "Progress", "Next actions", "Activity feed"]
+    assert develop.run("document.querySelectorAll('aside').length") == 1 and seen(develop, "#missions h2")
+    assert develop.run(titles) == ["Active project", "Progress", "Recent commits", "Development tools", "Next steps"]
+    creation = ["Active project", "Creation queue", "Progress", "Assets needed", "Next steps"]
+    for name in PLACES:
+        if name != "develop":
+            way(develop, name)
+            if name == "learn":
+                develop.run("document.getElementById('tab-notes').click()")
+            assert develop.run("document.querySelector('#missions h2').textContent") == (
+                "Learning" if name == "learn" else "Mission Center")
+            assert develop.run(titles) == {"home": missions, "create": creation, **ASIDES}[name], name
+
+
+def test_ctrl_k_replaces_develop_by_the_conversation_and_brings_it_back_as_it_was(develop, site):
+    size(develop, 1280, 620)
+    develop.run("document.getElementById('tab-problems').click()")
+    develop.run("document.getElementById('tab-problems').focus({preventScroll: true})")
+    develop.run("document.getElementById('text').value = 'a begun text'")
+    state = ("[document.activeElement.id, "
+             "document.getElementById('problems').hidden, document.getElementById('text').value]")
+    before = develop.run(state)
+    assert before[:2] == ["tab-problems", False]
+    keys = ("void document.activeElement.dispatchEvent(new KeyboardEvent('keydown', "
+            "{key: 'k', ctrlKey: true, bubbles: true}))")
+    develop.run(keys)
+    assert develop.run(MODE) and develop.run("document.activeElement.id") == "text"
+    assert develop.text("back") == "Back to Develop" and develop.run(state)[2:] == before[2:]
+    assert develop.run("[...document.querySelectorAll('#place-develop, #place-develop *')]"
+                       ".every(e => getComputedStyle(e).visibility === 'hidden')")
+    develop.run(keys)
+    assert not develop.run(MODE) and develop.run(state) == before
+
+
+@pytest.mark.parametrize("leave", ["Escape", "back"])
+def test_there_are_other_ways_back_to_develop(develop, leave):
+    press(develop, "k", ctrlKey=True)
+    assert develop.run(MODE)
+    if leave == "Escape":
+        press(develop, "Escape")
+    else:
+        develop.run(f"document.getElementById('{leave}').click()")
+    assert not develop.run(MODE) and seen(develop, "#h-develop")
+
+
+def test_navigation_missions_and_status_stay_visible_around_develop(develop, site):
+    for _ in range(2):
+        for part in ("#side .go[data-place=home]", "#side .go[data-place=system]", "#missions h2", "#core", "#model",
+                     "#notice"):
+            assert seen(develop, part), part
+        press(develop, "k", ctrlKey=True)
+    press(develop, "k", ctrlKey=True)
+    develop.write("from Develop")
+    assert until(lambda: site.eren.requests == ["from Develop"])
+    site.messages.on_result(result(1, "the answer"))
+    develop.shows("the answer")
+    way(develop, "create")  # the same conversation, and Create still has its own way back
+    assert not develop.run(MODE) and seen(develop, "#h-create")
+    press(develop, "k", ctrlKey=True)
+    assert develop.run(MODE) and develop.text("back") == "Back to Create" and "the answer" in develop.text("talk")
+    way(develop, "home")
+    assert not develop.run(MODE) and seen(develop, "#name")
+    develop.talk()
+    assert len(develop.lines()) == 2
+
+
+@pytest.mark.parametrize("width, height", [(1920, 1080), (1366, 768), (1024, 768), (768, 1024), (390, 844), (360, 560)])
+def test_develop_and_its_conversation_fit_every_size(develop, width, height):
+    size(develop, width, height)
+    if width <= 1240:
+        develop.until("getComputedStyle(document.getElementById('missions')).visibility === 'hidden'")
+    assert develop.run("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("
+                       "'#place-develop, #place-develop section')].every(e => e.scrollWidth <= e.clientWidth + 1 "
+                       "&& (e.id === 'place-develop' || e.scrollHeight <= e.clientHeight + 1))")
+    # nothing is cut off or lies over something else
+    panels = boxes(develop, "#hub", "#explorer", "#editor", "#dock", "#system-output", "#recent", "#snippets",
+                   "#testing", "#git")
+    assert all(a["width"] > 100 and a["height"] > 20 for a in panels)
+    assert all(a["right"] <= b["left"] + 1 or b["right"] <= a["left"] + 1 or a["bottom"] <= b["top"] + 1
+               or b["bottom"] <= a["top"] + 1 for a in panels for b in panels if a is not b)
+    press(develop, "k", ctrlKey=True)
+    assert develop.run(MODE) and seen(develop, "#back") and seen(develop, "#text")
+    assert width > 1240 or seen(develop, "#show-missions")
+    assert max(e["height"] for e in boxes(develop, *(f"#runs .{name}" for name in ("run", "debug", "build", "terminal")))
+               ) < 40  # each name in one line
+
+
+# -- the headers of Record, Projects and System --------------------------------------------------------
+
+HUBS = {
+    "record": ("Recording Hub", "Capture. Create. (Streaming planned for later)", {
+        "Recording status": ["Not connected", "File size", "None", "Frame rate", "None"],
+        "Session info": ["Project", "None", "Scene", "None", "Resolution", "None", "Frame rate", "None"],
+        "Next step": ["Connect OBS Studio", "KYRON cannot start a recording yet.", "Start recording", "Coming soon"]}),
+    "projects": ("Projects Hub", "Your work. Organized. Always ready.", {
+        "Total projects": ["None yet", "All time"], "Active projects": ["None yet", "In progress"],
+        "Completed projects": ["None yet", "Completed"], "Total size": ["Not measured", "Across all projects"],
+        "This month": ["Not measured", "Activity"]}),
+    "system": ("System Hub", "Optimize. Secure. Maintain.", {
+        "System health": ["Not measured", "Coming soon"], "Uptime": ["Not measured", "Since the last start"],
+        "Updates": ["Not checked", "Coming soon"], "Security": ["Not checked", "No scan is connected"]}),
+}
+
+
+@pytest.mark.parametrize("name", HUBS)
+def test_the_header_tells_only_what_is_known(tab, name):
+    size(tab, 1920, 1080)
+    way(tab, name)
+    title, slogan, facts = HUBS[name]
+    assert tab.run(f"document.getElementById('h-{name}').textContent") == title
+    assert tab.run(f"document.querySelector('#place-{name} .hub .words p').textContent") == slogan
+    found = tab.run(f"[...document.querySelectorAll('#place-{name} .fact')].map(e => [e.querySelector('h3').textContent, "
+                    "e.innerText.split('\\n').map(s => s.trim()).filter(Boolean).slice(1)])")
+    assert [[one, [word.lower() for word in words]] for one, words in found] == [
+        [one, [word.lower() for word in words]] for one, words in facts.items()]
+    header = tab.run(f"document.querySelector('#place-{name} .hub').innerText").lower()
+    for claim in ("live", "excellent", "protected", "up to date", "no threats", "running", "stop recording"):
+        assert claim not in header, claim
+    assert not re.search(r"[0-9%]", header)
+    assert tab.run(f"[...document.querySelectorAll('#place-{name} .hub button')].every(e => e.disabled)")
+
+
+@pytest.mark.parametrize("width, height", [*SIZES, (1536, 730), (1280, 600)])
+@pytest.mark.parametrize("name", HUBS)
+def test_the_header_is_at_the_top_at_every_size(tab, name, width, height):
+    size(tab, width, height)
+    way(tab, name)
+    if width <= 1240:
+        tab.until("getComputedStyle(document.getElementById('missions')).visibility === 'hidden'")
+    hub, words, below = boxes(tab, *(f"#place-{name} {part}" for part in (".hub", ".words", ".row")))
+    assert hub["bottom"] <= below["top"] and seen(tab, f"#h-{name}")
+    if width > 720:
+        art, *facts = boxes(tab, f"#place-{name} .hub .art", *(
+            f"#place-{name} .fact:nth-child({number + 1})" for number in range(len(HUBS[name][2]))))
+        assert hub["height"] >= 120 and art["width"] >= 90 and art["right"] <= words["left"] + 1
+        assert len({round(e["top"]) for e in facts}) == 1  # beside each other
+        assert all(hub["left"] <= e["left"] and e["right"] <= hub["right"] and e["bottom"] <= hub["bottom"] for e in facts)
+        assert tab.run(f"[...document.querySelectorAll('#place-{name} .fact')].every(e => "
+                       "e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1)")
+
+
+BOARDS = {
+    "projects": [["Recent projects"], ["Project overview", "Activity timeline", "Project types"],
+                 ["Quick filters", "Favourite projects", "Project shortcuts", "Storage usage"]],
+    "system": [["Performance overview", "Storage overview"], ["System information", "Startup apps", "Network overview"],
+               ["Drivers", "Quick tools", "Power management"]],
+}
+
+
+@pytest.mark.parametrize("name", BOARDS)
+def test_the_workspace_has_the_sections_of_its_reference(tab, name):
+    size(tab, 1920, 1080)
+    way(tab, name)
+    rows = tab.run(f"[...document.querySelectorAll('#place-{name} .row')].map(e => "
+                   "[...e.querySelectorAll('h2')].map(c => c.textContent))")
+    assert rows == BOARDS[name]
+    places_ = tab.run(f"[...document.querySelectorAll('#place-{name} .row')].map(e => [...e.children].map(c => "
+                      "c.getBoundingClientRect().toJSON()))")
+    for row in places_:  # the sections of a row stand beside each other and end at the same height
+        assert len({round(e["top"]) for e in row}) == len({round(e["bottom"]) for e in row}) == 1
+        assert all(one["right"] <= next_["left"] for one, next_ in zip(row, row[1:]))
+    assert all(one[0]["bottom"] <= next_[0]["top"] for one, next_ in zip(places_, places_[1:]))
+    assert tab.run("document.getElementById('stage').getBoundingClientRect().bottom") - places_[-1][0]["bottom"] < 30
+
+
+def test_record_is_laid_out_like_its_reference(tab):
+    size(tab, 1920, 1080)
+    way(tab, "record")
+    assert tab.run("[...document.querySelectorAll('#place-record h2')].map(e => e.textContent)") == [
+        "Preview", "Audio mixer", "Scene sources", "Recording metrics", "Quick actions", "Recording schedule",
+        "Export presets"]
+    assert tab.run("[...document.querySelectorAll('#place-record h2')].every(e => e.querySelector('.icon'))")
+    preview, mixer, sources, metrics, quick, schedule, presets, stage = boxes(
+        tab, *(f"#place-record .row > section:nth-child({number})" for number in range(1, 8)), "#stage")
+    assert preview["width"] > 0.6 * (mixer["right"] - preview["left"]) and preview["height"] > 0.4 * stage["height"]
+    for one in (mixer, sources, schedule, presets):  # the stack at the right
+        assert one["left"] >= preview["right"] and abs(one["right"] - mixer["right"]) < 1
+    assert mixer["bottom"] <= sources["top"] and abs(sources["bottom"] - preview["bottom"]) < 1
+    assert schedule["bottom"] <= presets["top"] and abs(presets["bottom"] - metrics["bottom"]) < 1
+    assert metrics["top"] >= preview["bottom"] and metrics["right"] <= quick["left"]
+    assert abs(quick["right"] - preview["right"]) < 1 and stage["bottom"] - presets["bottom"] < 30
+
+
+def test_a_button_shows_the_voice_markers_in_place_of_the_recent_recordings(tab):
+    shown = "['recent-recordings', 'voice-markers'].map(e => document.getElementById(e).getClientRects().length > 0)"
+    for width, height in ((1920, 1080), (1366, 768), (390, 844)):
+        size(tab, width, height)
+        way(tab, "record")
+        if width <= 1240:
+            tab.run("document.getElementById('show-missions').click()")
+            tab.until("document.getElementById('missions').getBoundingClientRect().right <= innerWidth")
+        assert tab.run(shown) == [True, False] and "None yet" in tab.text("recent-recordings")
+        for name, button, after in (("recent-recordings", "to-markers", [False, True]),
+                                    ("voice-markers", "to-recordings", [True, False])):
+            one, aside = boxes(tab, f"#{name}", "#missions")
+            assert aside["bottom"] - one["bottom"] < 20 and seen(tab, f"#{button}"), (width, name)  # it fills the space
+            assert tab.run("(e => e.scrollHeight <= e.clientHeight)(document.getElementById('missions'))")
+            tab.run(f"document.getElementById('{button}').click()")
+            assert tab.run(shown) == after
+    assert tab.text("core") == "Core: Ready" and "Not connected" in tab.run(
+        "document.querySelector('#place-record .state').textContent")  # looking at the panel claims no recording
+
+
+@pytest.mark.parametrize("name", ["record", *BOARDS])
+def test_the_workspace_pretends_nothing(tab, name):
+    size(tab, 1920, 1080)
+    way(tab, name)
+    sections = tab.run(f"[...document.querySelectorAll('#place-{name} .row > section, #missions-{name} > section')]"
+                       ".filter(e => e.getClientRects().length).map(e => e.innerText)")
+    honest = ("coming soon", "not connected", "not measured", "not checked", "none yet")
+    assert all(any(word in text.lower() for word in honest) for text in sections), sections
+    values = tab.run(f"[...document.querySelectorAll(':is(#place-{name}, #missions-{name}) :is(dd:not(.known), .rings small, "
+                     ".mixer small, .fact > b)')].map(e => e.textContent)")
+    assert len(values) > 15 and set(values) <= {"None", "None yet", "Not connected", "Not measured", "Not checked",
+                                                "Coming soon", "Connect OBS Studio"}, values  # not one invented value
+    said = tab.run(f"document.getElementById('place-{name}').textContent + "
+                   f"document.getElementById('missions-{name}').textContent").lower()
+    for claim in ("excellent", "up to date", "protected", "successful", "fully charged", "blender", "godot", "premiere",
+                  "adobe", "photoshop", "unreal", "sync to", "github", "collaboration", "samurai", "tsushima"):
+        assert claim not in said, claim
+    assert tab.run(f"[...document.querySelectorAll('#place-{name} button, #missions-{name} button:not(.turn)')]"
+                   ".every(e => e.disabled)")  # nothing that cannot work can be pressed
+    assert tab.run(f"document.querySelectorAll(':is(#place-{name}, #missions-{name}) "
+                   ":is(input, textarea, select, form, a, iframe)').length") == 0
+
+
+def test_the_voice_markers_need_no_typing_and_claim_nothing(tab):
+    size(tab, 1920, 1080)
+    way(tab, "record")
+    tab.run("document.getElementById('to-markers').click()")
+    words = tab.text("voice-markers")
+    for command in ("EREN, mark this", "important moment", "funny moment", "add timestamp", "No markers yet", "Coming soon"):
+        assert command in words, command
+    assert tab.run("document.querySelectorAll('#voice-markers :is(input, textarea)').length") == 0  # by voice
+    parts = "[...document.querySelector('#%s .voice').children].map(e => e.className || e.localName)"
+    assert tab.run(parts % "voice-markers") == tab.run(parts % "voice-command")  # one voice box, used twice
+
+
+def test_projects_has_the_small_voice_box_and_system_has_none(tab):
+    size(tab, 1920, 1080)
+    way(tab, "projects")
+    box, aside = boxes(tab, "#voice-command", "#missions")
+    assert box["height"] < 0.25 * aside["height"] and "Coming soon" in tab.text("voice-command")
+    way(tab, "system")
+    assert tab.run("document.querySelectorAll('#place-system .voice, #missions-system .voice').length") == 0
+    assert (tab.text("system-core"), tab.text("system-model")) == ("Ready", "Not connected")  # these are real
+
+
+# -- the workspace Learn -----------------------------------------------------------------------------
+
+KNOWLEDGE = ["Notes", "Learning cards", "EREN experience", "Projects", "Flashcards", "Resources", "Videos", "Folders",
+             "Images", "References"]
+COLLECTIONS = ["Reels and Shorts", "YouTube videos", "Editing techniques", "Transitions and effects", "Colour grading",
+               "Sound and music", "Visual inspiration"]
+
+
+@pytest.fixture
+def learn(tab) -> Tab:
+    size(tab, 1920, 1080)
+    way(tab, "learn")
+    return tab
+
+
+def test_learn_has_three_tabs_and_begins_with_the_galaxy(learn):
+    tabs = "[...document.querySelectorAll('#place-learn [role=tab]')].map(e => e.textContent.trim())"
+    assert learn.run(tabs) == ["Knowledge Galaxy", "Notes", "Flashcards"] and learn.text("h-learn") == "Learn"
+    assert seen(learn, "#galaxy canvas") or seen(learn, "#galaxy")
+    assert not learn.run("document.getElementById('missions').getClientRects().length")
+
+
+@pytest.mark.parametrize("width, height", SIZES)
+def test_the_galaxy_fills_the_window(learn, width, height):
+    size(learn, width, height)
+    # the browser tells the page of the new size only after its next picture; then the sky is drawn again
+    learn.until("(e => e.width === e.clientWidth && e.height === e.clientHeight)(document.getElementById('sky'))")
+    galaxy, main = boxes(learn, "#galaxy", "main")
+    assert main["right"] >= width - 1 and galaxy["width"] >= main["width"] - 1  # no column at the side
+    assert galaxy["height"] >= main["height"] - (70 if width > 720 else 120) and galaxy["bottom"] <= main["bottom"] + 1
+    assert learn.run("document.querySelectorAll('#galaxy section').length") == 0  # and no cards in it
+    assert seen(learn, "#core") and seen(learn, ".go[data-place=home]")
+    assert not learn.run("document.getElementById('show-missions').getClientRects().length")
+    stars = learn.run("[...document.querySelectorAll('.star, #galaxy-tools, #galaxy-about, #heart')]"
+                      ".map(e => [e.textContent.trim().slice(0, 20), e.getBoundingClientRect().toJSON()])")
+    assert len(stars) == len(KNOWLEDGE) + len(COLLECTIONS) + 3
+    for number, (name, one) in enumerate(stars):  # each one is whole and free of the others
+        assert one["left"] >= galaxy["left"] - 1 and one["right"] <= galaxy["right"] + 1, name
+        assert one["top"] >= galaxy["top"] - 1 and one["bottom"] <= galaxy["bottom"] + 1, name
+        for other, two in stars[number + 1:]:
+            assert (one["right"] <= two["left"] + 1 or two["right"] <= one["left"] + 1 or one["bottom"] <= two["top"] + 1
+                    or two["bottom"] <= one["top"] + 1), (name, other)
+
+
+def test_the_galaxy_shows_the_kinds_of_knowledge_and_the_collections_as_empty(learn):
+    names = "[...document.querySelectorAll('.star%s')].map(e => e.textContent.trim())"
+    assert learn.run(names % ":not(.own)") == KNOWLEDGE and learn.run(names % ".own") == COLLECTIONS
+    assert "Your notes will appear here" in learn.text("galaxy-about") and "Coming soon" in learn.text("galaxy-about")
+    for number in range(len(KNOWLEDGE) + len(COLLECTIONS)):
+        learn.run(f"document.querySelectorAll('.star')[{number}].click()")
+        name = learn.run(f"document.querySelectorAll('.star')[{number}].textContent.trim()")
+        assert learn.text("galaxy-about").startswith(name) and "Empty" in learn.text("galaxy-about")
+        assert learn.run("[...document.querySelectorAll('.star[aria-pressed=true]')].map(e => e.textContent.trim())") == [name]
+    assert not re.search("[0-9]", learn.text("galaxy"))
+
+
+def test_the_galaxy_can_be_made_larger_and_smaller(learn):
+    where = ("JSON.stringify([...document.querySelectorAll('.star, #heart')].map(e => e.getBoundingClientRect()))")
+    first, sky = learn.run(where), picture(learn, "sky")
+    learn.run("document.getElementById('nearer').click()")
+    assert learn.run(where) != first and picture(learn, "sky") != sky  # stars and their links go together
+    outer = "(e => [e.x, e.y])(document.querySelector('.star[data-x=\"0.92\"]').getBoundingClientRect())"
+    larger = learn.run(outer)
+    learn.run("document.getElementById('whole').click()")
+    assert learn.run(where) == first and larger[0] > learn.run(outer)[0] + 40  # the outer ones had gone outwards
+    for _ in range(20):
+        learn.run("document.getElementById('farther').click()")
+    assert learn.run("document.querySelector('#heart').getBoundingClientRect().width") > 30
+
+
+# the floating panel with the contents of a star
+
+STAR = "[...document.querySelectorAll('.star')].find(e => e.textContent.trim() === %s)"
+FOLDERS = "[...document.querySelectorAll('#folder-items button')].map(e => e.querySelector('span').textContent)"
+OPEN_PANEL = "document.getElementById('folder').getClientRects().length > 0"
+
+
+def choose(tab: Tab, name: str) -> None:
+    tab.run(STAR % json.dumps(name) + ".click()")
+
+
+def mouse(tab: Tab, *points: tuple[float, float]) -> None:
+    """Press at the first point, move over the others and let go at the last."""
+    for kind, (x, y) in [("mouseMoved", points[0]), ("mousePressed", points[0]),
+                         *(("mouseMoved", point) for point in points[1:]), ("mouseReleased", points[-1])]:
+        tab.ask("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left",
+                buttons=0 if kind == "mouseReleased" or (kind, (x, y)) == ("mouseMoved", points[0]) else 1, clickCount=1)
+
+
+def middle(tab: Tab, selector: str) -> tuple[float, float]:
+    box, = boxes(tab, selector)
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def panel_is_free(tab: Tab) -> bool:
+    """The panel lies in the galaxy and not over KYRON in its middle."""
+    panel, galaxy, heart = boxes(tab, "#folder", "#galaxy", "#heart")
+    inside = (panel["left"] >= galaxy["left"] - 1 and panel["right"] <= galaxy["right"] + 1
+              and panel["top"] >= galaxy["top"] - 1 and panel["bottom"] <= galaxy["bottom"] + 1)
+    return inside and (panel["right"] <= heart["left"] + 1 or panel["left"] >= heart["right"] - 1
+                       or panel["bottom"] <= heart["top"] + 1 or panel["top"] >= heart["bottom"] - 1)
+
+
+def test_a_star_opens_its_panel_over_the_galaxy_and_closing_gives_the_galaxy_back(learn):
+    address, where = learn.run("location.href"), "JSON.stringify([...document.querySelectorAll('.star, #heart')]" \
+                     ".map(e => e.getBoundingClientRect()))"
+    before = learn.run(where)
+    assert not learn.run(OPEN_PANEL)
+    x, y = learn.run("(r => [r.x + r.width / 2, r.y + r.height / 2])(" + STAR % '"References"' + ".getBoundingClientRect())")
+    mouse(learn, (x, y))  # one real click
+    assert learn.run(OPEN_PANEL) and learn.text("folder-name") == "References" and panel_is_free(learn)
+    assert learn.run("location.href") == address and learn.run(where) == before and seen(learn, "#heart")
+    look = learn.run("(s => [s.backgroundColor, s.backdropFilter])(getComputedStyle(document.getElementById('folder')))")
+    assert re.fullmatch(r"rgba\(.*, 0\.\d+\)", look[0]) and "blur" in look[1]  # the galaxy shines through
+    learn.run("document.getElementById('folder-close').click()")
+    assert not learn.run(OPEN_PANEL) and learn.run(where) == before
+    assert learn.run("document.activeElement.textContent.trim()") == "References"  # the keyboard is back at the star
+
+
+def test_on_a_large_screen_the_panel_opens_beside_its_star(learn):
+    for name in KNOWLEDGE + COLLECTIONS:
+        choose(learn, name)
+        star = learn.run(STAR % json.dumps(name) + ".getBoundingClientRect().toJSON()")
+        box, = boxes(learn, "#folder")
+        assert (box["left"] >= star["right"] or box["right"] <= star["left"] or box["top"] >= star["bottom"]
+                or box["bottom"] <= star["top"]), name
+        assert box["width"] >= 330 and box["height"] >= 300, name
+
+
+def test_folders_are_browsed_inside_the_panel_and_back(learn):
+    choose(learn, "References")
+    assert learn.run(FOLDERS) == COLLECTIONS and learn.run("document.getElementById('folder-back').disabled")
+    learn.run("document.querySelector('#folder-items button').click()")
+    assert learn.text("folder-name") == "Reels and Shorts" and "References" in learn.text("folder-path")
+    assert learn.run(FOLDERS) == ["Videos", "Pictures", "Documents", "Other files"]
+    learn.run("document.querySelectorAll('#folder-items button')[1].click()")
+    assert learn.text("folder-name") == "Pictures" and learn.run(FOLDERS) == []
+    assert "Nothing is here yet" in learn.text("folder") and "Coming soon" in learn.text("folder")
+    learn.run("document.getElementById('folder-back').click()")
+    assert learn.text("folder-name") == "Reels and Shorts"
+    learn.run("document.getElementById('folder-back').click()")
+    assert learn.text("folder-name") == "References" and learn.run(FOLDERS) == COLLECTIONS
+    choose(learn, "Colour grading")  # a collection opens inside References, so Back leads there
+    assert learn.text("folder-name") == "Colour grading"
+    learn.run("document.getElementById('folder-back').click()")
+    assert learn.text("folder-name") == "References"
+
+
+def test_the_panel_invents_no_content(learn):
+    for name in KNOWLEDGE + COLLECTIONS:
+        choose(learn, name)
+        said = learn.text("folder")
+        assert not re.search(r"[0-9]|items|\.(mp4|png|jpg|pdf|txt)", said) and "Coming soon" in said, (name, said)
+        assert learn.run("[...document.querySelectorAll('#folder-items small')].every(e => e.textContent === 'Empty')")
+        assert learn.text("galaxy-about").startswith(name)  # the box below still tells about the star
+    assert learn.run("document.querySelectorAll('#folder :is(input, img, a, iframe)').length") == 0
+
+
+@pytest.mark.parametrize("width, height", [*SIZES, (1536, 730)])
+def test_the_panel_of_every_star_leaves_kyron_free_at_every_size(learn, width, height):
+    size(learn, width, height)
+    learn.until("(e => e.width === e.clientWidth && e.height === e.clientHeight)(document.getElementById('sky'))")
+    for name in KNOWLEDGE + COLLECTIONS:
+        choose(learn, name)
+        assert panel_is_free(learn), name
+        assert seen(learn, "#folder-close") and seen(learn, "#folder-name") and seen(learn, "#heart"), name
+        assert learn.run("(e => e.scrollWidth <= e.clientWidth)(document.getElementById('folder'))"), name
+        learn.run("document.getElementById('folder-close').click()")
+
+
+def test_the_panel_can_be_moved_but_never_over_kyron(learn):
+    choose(learn, "References")
+    first, = boxes(learn, "#folder")
+    x, y = middle(learn, "#folder-name")
+    mouse(learn, (x, y), (x - 30, y - 20), (x - 90, y - 60))
+    second, = boxes(learn, "#folder")
+    assert abs(second["x"] - max(first["x"] - 90, 208)) < 12 and abs(second["y"] - (first["y"] - 60)) < 12
+    x, y = middle(learn, "#folder-name")
+    mouse(learn, (x, y), (x + 200, y), middle(learn, "#heart"))
+    assert panel_is_free(learn)
+    mouse(learn, middle(learn, "#folder-name"), (1900, 1000), (4000, 4000))
+    assert panel_is_free(learn)
+    learn.run("document.getElementById('folder-move').focus()")
+    before, = boxes(learn, "#folder")
+    learn.run("void document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true}))")
+    after, = boxes(learn, "#folder")
+    assert after["y"] < before["y"] and after["width"] == before["width"] and panel_is_free(learn)
+
+
+def test_the_panel_can_be_made_larger_and_smaller(learn):
+    choose(learn, "Notes")
+    first, = boxes(learn, "#folder")
+    x, y = middle(learn, "#folder-grip")
+    mouse(learn, (x, y), (x - 40, y - 30), (x - 80, y - 60))
+    second, = boxes(learn, "#folder")
+    assert abs(second["width"] - first["width"] + 80) < 6 and abs(second["height"] - first["height"] + 60) < 6
+    x, y = middle(learn, "#folder-grip")
+    mouse(learn, (x, y), (x - 900, y - 900))
+    small, = boxes(learn, "#folder")
+    assert small["width"] >= 240 and small["height"] >= 130 and seen(learn, "#folder-close")
+    learn.run("document.getElementById('folder-grip').focus()")
+    learn.run("void document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}))")
+    assert boxes(learn, "#folder")[0]["width"] > small["width"] and panel_is_free(learn)
+    learn.run("document.getElementById('folder-size').click()")
+    large, = boxes(learn, "#folder")
+    assert large["width"] > small["width"] and large["height"] > small["height"] and panel_is_free(learn)
+
+
+def test_the_panel_works_with_the_keyboard_alone(learn):
+    learn.run(STAR % '"References"' + ".focus()")
+    learn.key("Enter")
+    assert learn.run(OPEN_PANEL) and learn.run("document.getElementById('folder').contains(document.activeElement)")
+    for _ in range(12):  # the Tab key reaches the first folder
+        if learn.run("!!document.activeElement.closest('#folder-items')"):
+            break
+        learn.key("Tab")
+    learn.key("Enter")
+    assert learn.text("folder-name") == "Reels and Shorts"
+    assert learn.run("document.getElementById('folder').contains(document.activeElement)")  # it is not lost
+    press(learn, "Escape")
+    assert not learn.run(OPEN_PANEL) and learn.run("document.activeElement.textContent.trim()") == "References"
+
+
+def test_the_galaxy_still_works_under_the_panel(learn):
+    choose(learn, "References")
+    for button in ("nearer", "nearer", "nearer", "farther", "whole"):
+        learn.run(f"document.getElementById('{button}').click()")
+        assert learn.run(OPEN_PANEL) and panel_is_free(learn), button
+    learn.run("document.getElementById('folder-list').click()")
+    assert learn.run("document.getElementById('folder-list').getAttribute('aria-pressed')") == "true"
+    lit = "['folder-grid', 'folder-list'].map(e => getComputedStyle(document.getElementById(e)).backgroundColor)"
+    assert len(set(learn.run(lit))) == 2  # the chosen view is highlighted
+    tops = learn.run("[...document.querySelectorAll('#folder-items button')].map(e => e.getBoundingClientRect().top)")
+    assert len(set(tops)) == len(COLLECTIONS)  # one below the other
+    press(learn, "k", ctrlKey=True)
+    assert learn.run(MODE) and not seen(learn, "#folder")
+    press(learn, "k", ctrlKey=True)
+    assert seen(learn, "#folder-name")
+    way(learn, "home")
+    way(learn, "learn")
+    assert seen(learn, "#folder-name")  # as it was left
+
+
+def test_the_notes_are_ready_for_notes_and_claim_none(learn):
+    learn.run("document.getElementById('tab-notes').click()")
+    titles = "[...document.querySelectorAll('#%s h2')].map(e => e.textContent)"
+    assert learn.run(titles % "notes") == ["Notes", "Note", "Related notes", "Collections", "Review history"]
+    text = learn.text("notes")
+    for word in ("Search notes", "All notes", "Editing workflows", "Software commands", "Research", "Tutorials",
+                 "Project ideas", "Personal knowledge", "Technical documentation", "New note", "No note is open"):
+        assert word in text, word
+    assert learn.run("[...document.querySelectorAll('#notes button')].every(e => e.disabled)")
+    assert seen(learn, "#missions h2") and learn.text("missions").startswith("LEARNING")
+
+
+def test_a_card_shows_front_and_back_and_is_only_an_example(learn):
+    learn.run("document.getElementById('tab-flashcards').click()")
+    for width, height in reversed(SIZES):
+        size(learn, width, height)
+        if width <= 1240:  # there the column at the side has to slide away first
+            learn.until("getComputedStyle(document.getElementById('missions')).visibility === 'hidden'")
+        assert seen(learn, "#flip"), width  # it can be turned in every window
+    assert "EXAMPLE" in learn.text("example") and "not a real experience" in learn.text("example")
+    assert "Why did the video export fail?" in learn.text("example") and "Lesson" not in learn.text("example")
+    learn.run("document.getElementById('flip').click()")
+    back = learn.text("example")
+    assert all(word in back for word in ("Problem", "Cause", "Solution", "Verification", "Lesson"))
+    assert "Why did" not in back and learn.text("flip") == "Show the front"
+    learn.run("document.getElementById('flip').click()")
+    assert "Why did the video export fail?" in learn.text("example")
+    fields = learn.run("[...document.querySelectorAll('#fields li')].map(e => e.textContent)")
+    assert fields == ["Problem", "Cause", "Solution", "Verification", "Lessons learned", "Related application",
+                      "Related project", "Tags", "Date recorded"]
+    library = learn.text("library")
+    assert "Verified experience" in library and "Unverified notes" in library and library.count("None yet") == 2
+    assert "Only a solution that was checked" in library
 
 
 # -- attacks ---------------------------------------------------------------------------------------
@@ -1035,6 +1916,7 @@ def test_the_script_replaces_nothing_of_the_browser(tab):
 def test_the_page_fits_a_small_window(tab, site):
     site.messages.on_result(result(1, "x" * 600))
     tab.ask("Emulation.setDeviceMetricsOverride", width=360, height=560, deviceScaleFactor=1, mobile=False)
+    tab.talk()
     tab.shows("xxx")
     assert tab.run("document.documentElement.scrollWidth <= 360 && document.getElementById('send')"
                    ".getBoundingClientRect().bottom <= 560") is True
@@ -1058,6 +1940,7 @@ def test_the_later_values_of_the_model_are_known(tab, site, monkeypatch, value, 
 
     monkeypatch.setattr(server.LocalServer, "_result", other)
     site.messages.on_result(result(1, "news"))
+    tab.talk()
     tab.shows("news")
     site.messages.on_result(result(2, "more"))
     tab.shows("more")

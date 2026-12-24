@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/style.css">
 <script src="/app.js" defer></script>
 </head>
-<body data-core="unknown" data-place="home">
+<body data-core="unknown" data-place="home" data-tab="galaxy">
 <svg class="unseen" aria-hidden="true">
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M6 9.500V20h12V9.500"/></symbol>
   <symbol id="i-create" viewBox="0 0 24 24"><path d="M12 3v6m0 6v6M3 12h6m6 0h6M7 7l2 2m6 6l2 2M17 7l-2 2m-6 6l-2 2"/></symbol>
@@ -18,7 +18,56 @@
   <symbol id="i-system" viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9M13 7a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M6 17a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0"/></symbol>
   <symbol id="i-galaxy" viewBox="0 0 24 24"><path d="M6 7l6 4 7-5M12 11l-3 7M12 11l7 5M5 7a1.200 1.200 0 1 0 2 0 1.200 1.200 0 1 0-2 0M18 6a1.200 1.200 0 1 0 2 0 1.200 1.200 0 1 0-2 0M8 18a1.200 1.200 0 1 0 2 0 1.200 1.200 0 1 0-2 0M18 16a1.200 1.200 0 1 0 2 0 1.200 1.200 0 1 0-2 0"/></symbol>
   <symbol id="i-cut" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 10h18M7 6v4m5-4v4m5-4v4M10 13l4 2-4 2z"/></symbol>
-  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8L7 19l1.1-5.5L4 9.7 9.6 9z"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 4v11m-4-4l4 4 4-4M4 15v5h16v-5"/></symbol>
+  <symbol id="i-talk" viewBox="0 0 24 24"><path d="M4 5h16v11h-9l-4 4v-4H4z"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v4M12 18v4M2 12h4M18 12h4"/></symbol>
+  <symbol id="i-task" viewBox="0 0 24 24"><path d="M20 11v9H4V4h11M8 11l4 4 8-9"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7l4 1.5V12c0 2.5-2 4-4 5-2-1-4-2.5-4-5V8.5z"/></symbol>
+  <symbol id="i-feed" viewBox="0 0 24 24"><path d="M12 6C10 4 7 4 4 4v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 9v6M9.5 12.5L12 15l2.5-2.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1"/></symbol>
+  <symbol id="i-git" viewBox="0 0 24 24"><path d="M7 5a2 2 0 1 0 0 .1M7 7v10M7 17a2 2 0 1 0 .1 0M17 7a2 2 0 1 0 .1 0M17 11c0 3-4 3-10 5"/></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.5.5.5 1.1.5 1.6h6c0-.5 0-1.1.5-1.6A6 6 0 0 0 12 3z"/></symbol>
+  <symbol id="i-dot" viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z" fill="currentColor"/></symbol>
+  <symbol id="i-done" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12l3 3 5-6"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 24 24"><path d="M4 6c0-4 16-4 16 0s-16 4-16 0zM4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0"/></symbol>
+  <symbol id="i-rise" viewBox="0 0 24 24"><path d="M4 19l5-7 4 3 6-10M14 5h5v5"/></symbol>
+  <symbol id="i-guard" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-5"/></symbol>
+  <symbol id="i-turn" viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M12 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM7 21h10l-2-4H9z"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 9c1.5 1.5 1.5 4.5 0 6M18.5 6.5c3 3 3 8 0 11"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9c5-5 13-5 18 0M6 13c3.5-3.5 8.5-3.5 12 0M9 16.5c2-1.5 4-1.5 6 0M12 20h.1"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M7 3h10v18l-5-4-5 4z"/></symbol>
+  <symbol id="i-bin" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-cards" viewBox="0 0 24 24"><path d="M4 8h13v11H4zM7 8V5h13v11h-3M7 12h7M7 15h4"/></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24"><path d="M12 5a3 3 0 0 0-5.5 1A3.5 3.5 0 0 0 4 11a3.5 3.5 0 0 0 2 6 3 3 0 0 0 6 1zM12 5a3 3 0 0 1 5.5 1A3.5 3.5 0 0 1 20 11a3.5 3.5 0 0 1-2 6 3 3 0 0 1-6 1zM8 10c1 0 2 .5 2 2M16 10c-1 0-2 .5-2 2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 13l9 5 9-5"/></symbol>
+  <symbol id="i-bars" viewBox="0 0 24 24"><path d="M4 13h3v7H4zM10 8h3v12h-3zM16 4h3v16h-3z"/></symbol>
+  <symbol id="i-playing" viewBox="0 0 24 24"><path d="M3 4h18v12H3zM9 20h6M12 16v4M10 7.5l4.5 2.5-4.5 2.5z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+  <symbol id="i-whole" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></symbol>
+  <symbol id="i-tiles" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></symbol>
+  <symbol id="i-run" viewBox="0 0 24 24"><path d="M7 4l12 8-12 8z"/></symbol>
+  <symbol id="i-debug" viewBox="0 0 24 24"><path d="M8 9a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0zM12 9v10M8 12H3m5 4l-4 3m4-10L4 6m12 6h5m-5 4l4 3m-4-10l4-3"/></symbol>
+  <symbol id="i-build" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 9l3 3-3 3m6 0h4"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L3 10l7 3 3 7zM21 3L10 13"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M8 21h8"/></symbol>
+  <symbol id="i-type" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM7 10h.1M11 10h.1M15 10h.1M8 14h8"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M19 11l-7.5 7.5a4.5 4.5 0 0 1-6.4-6.4L13 4.2a3 3 0 0 1 4.3 4.3l-7.8 7.8a1.5 1.5 0 0 1-2.1-2.1L14 7.6"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 8.5h.1"/></symbol>
+  <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></symbol>
 </svg>
 <div id="kyron">
   <nav id="side" aria-label="Workspaces">
@@ -47,139 +96,499 @@
         <div id="name"><h1>EREN</h1><p id="state">Not connected</p></div>
         <button type="button" id="to-galaxy" class="quiet"><svg class="icon" aria-hidden="true"><use href="#i-galaxy"/></svg><span>Knowledge Galaxy</span></button>
       </section>
-      <section class="place wide" id="place-create" aria-labelledby="h-create" hidden>
-        <h1 id="h-create">Create</h1>
+      <section class="place" id="place-create" aria-labelledby="h-create" hidden>
+        <div id="create-hub">
+          <svg class="art" viewBox="0 0 200 200" aria-hidden="true">
+            <defs>
+              <linearGradient id="cre-edge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#B04CFF"/><stop offset=".5" stop-color="#7B5CFF"/><stop offset="1" stop-color="#19B5FF"/></linearGradient>
+              <radialGradient id="cre-light"><stop offset="0" stop-color="#6A4BFF" stop-opacity=".5"/><stop offset="1" stop-color="#6A4BFF" stop-opacity="0"/></radialGradient>
+            </defs>
+            <circle cx="100" cy="100" r="58" fill="url(#cre-light)"/>
+            <g fill="none" stroke="url(#cre-edge)">
+              <g stroke-opacity=".45"><path d="M100 6v7" transform="rotate(0 100 100)"/><path d="M100 6v7" transform="rotate(15 100 100)"/><path d="M100 6v7" transform="rotate(30 100 100)"/><path d="M100 6v7" transform="rotate(45 100 100)"/><path d="M100 6v7" transform="rotate(60 100 100)"/><path d="M100 6v7" transform="rotate(75 100 100)"/><path d="M100 6v7" transform="rotate(90 100 100)"/><path d="M100 6v7" transform="rotate(105 100 100)"/><path d="M100 6v7" transform="rotate(120 100 100)"/><path d="M100 6v7" transform="rotate(135 100 100)"/><path d="M100 6v7" transform="rotate(150 100 100)"/><path d="M100 6v7" transform="rotate(165 100 100)"/><path d="M100 6v7" transform="rotate(180 100 100)"/><path d="M100 6v7" transform="rotate(195 100 100)"/><path d="M100 6v7" transform="rotate(210 100 100)"/><path d="M100 6v7" transform="rotate(225 100 100)"/><path d="M100 6v7" transform="rotate(240 100 100)"/><path d="M100 6v7" transform="rotate(255 100 100)"/><path d="M100 6v7" transform="rotate(270 100 100)"/><path d="M100 6v7" transform="rotate(285 100 100)"/><path d="M100 6v7" transform="rotate(300 100 100)"/><path d="M100 6v7" transform="rotate(315 100 100)"/><path d="M100 6v7" transform="rotate(330 100 100)"/><path d="M100 6v7" transform="rotate(345 100 100)"/></g>
+              <circle cx="100" cy="100" r="92" stroke-opacity=".3"/><circle cx="100" cy="100" r="84" stroke-opacity=".6" stroke-dasharray="70 18 6 18"/>
+              <circle cx="100" cy="100" r="72" stroke-width="9" stroke-opacity=".9"/><circle cx="100" cy="100" r="61" stroke-opacity=".55"/><circle cx="100" cy="100" r="54" stroke-opacity=".35" stroke-dasharray="3 5"/>
+              <path d="M100 62l33 19v38l-33 19-33-19V81z" stroke-width="3" stroke-linejoin="round"/><path d="M67 81l33 19 33-19M100 100v38" stroke-width="2.5" stroke-linejoin="round"/><path d="M100 62v38M67 119l33-19 33 19" stroke-opacity=".45"/>
+            </g>
+            <g fill="#9F7BFF"><circle cx="14" cy="38" r="1.5"/><circle cx="30" cy="170" r="1.2"/><circle cx="182" cy="30" r="1.6"/><circle cx="190" cy="150" r="1.2"/><circle cx="8" cy="112" r="1"/><circle cx="168" cy="186" r="1.4"/><circle cx="56" cy="8" r="1"/><circle cx="194" cy="88" r="1"/></g>
+          </svg>
+          <div class="words">
+            <h1 id="h-create">Create Hub</h1>
+            <p>Your ideas. EREN brings them to life.</p>
+          </div>
+          <dl id="making">
+            <div><dt>Current project</dt><dd>None open</dd></div>
+            <div><dt>Current stage</dt><dd><ol><li><i><svg class="icon" aria-hidden="true"><use href="#i-bulb"/></svg></i>Ideation</li><li><i><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg></i>Planning</li><li><i><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg></i>Creation</li><li><i><svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg></i>Editing</li><li><i><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg></i>Export</li></ol></dd></div>
+            <div><dt>AI recommendation</dt><dd>EREN can suggest a next step once its AI model is connected.</dd></div>
+          </dl>
+          <div class="pair"><button type="button" class="main" data-go="projects">Go to Projects</button><button type="button" disabled>Not now</button></div>
+          <svg class="art film" viewBox="0 0 200 200" aria-hidden="true">
+            <ellipse cx="104" cy="120" rx="92" ry="74" fill="url(#cre-light)"/>
+            <g fill="none" stroke="url(#cre-edge)" stroke-width="4" stroke-linejoin="round" transform="rotate(4 100 100)"><path d="M34 88h132v78H34zM34 66h132v22H34zM34 62l126-36 6 20-126 36zM60 66L48 88m44-22L80 88m44-22l-12 22m44-22l-12 22M58 55l18 15m14-24l18 15m14-24l18 15"/><path d="M90 108l28 18-28 18z"/></g>
+            <g fill="#9F7BFF"><circle cx="18" cy="60" r="1.8"/><circle cx="10" cy="104" r="1.2"/><circle cx="24" cy="150" r="1.6"/><circle cx="186" cy="50" r="1.4"/><circle cx="192" cy="120" r="1.8"/><circle cx="180" cy="176" r="1.2"/><circle cx="70" cy="186" r="1.4"/><circle cx="130" cy="14" r="1.2"/></g>
+          </svg>
+        </div>
         <div class="desk">
-          <section class="whole">
-            <h2>Quick create</h2>
+          <section id="quick">
+            <h2><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Quick create</h2>
             <ul>
-              <li class="app">
-                <svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg>
-                <h3>OpenShot</h3>
-                <p>Edit a video</p>
-                <span class="real">Not connected</span><span class="soon">Coming soon</span>
-              </li>
-              <li class="app">
-                <svg class="icon" aria-hidden="true"><use href="#i-record"/></svg>
-                <h3>OBS Studio</h3>
-                <p>Record your screen</p>
-                <span class="real">Not connected</span><span class="soon">Coming soon</span>
-              </li>
+              <li class="app"><svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg><h3>OpenShot</h3><p>Edit a video</p><span class="real">Not connected</span><span class="soon">Coming soon</span></li>
+              <li class="app"><svg class="icon" aria-hidden="true"><use href="#i-record"/></svg><h3>OBS Studio</h3><p>Record your screen</p><span class="real">Not connected</span><span class="soon">Coming soon</span></li>
+              <li class="app"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><h3>New folder</h3><p>For a new project</p><span class="soon">Coming soon</span></li>
+              <li class="app"><svg class="icon" aria-hidden="true"><use href="#i-import"/></svg><h3>Import assets</h3><p>Pictures, sound, video</p><span class="soon">Coming soon</span></li>
             </ul>
           </section>
-          <section>
-            <header><h2>Recent creations</h2><span class="soon">Coming soon</span></header>
-            <p>What you make with KYRON will be listed here.</p>
+          <section id="recent-creations">
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg>Recent creations</h2><span class="soon">Coming soon</span></header>
+            <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg><p>What you make with KYRON will be listed here.</p></div>
           </section>
-          <section>
-            <header><h2>AI inspiration</h2><span class="soon">Coming soon</span></header>
-            <p>Ideas from EREN, once its AI model is connected.</p>
+          <section id="ideas">
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-create"/></svg>AI inspiration</h2><span class="soon">Coming soon</span></header>
+            <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-create"/></svg><p>Ideas from EREN, once its AI model is connected.</p></div>
           </section>
-          <section>
-            <h2>Quick actions</h2>
+          <section id="quick-actions">
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Quick actions</h2></header>
             <div class="actions">
-              <button type="button" class="quiet" data-go="conversation">Talk to EREN</button>
-              <button type="button" class="quiet" data-go="record">Go to Record</button>
-              <button type="button" class="quiet" data-go="projects">Go to Projects</button>
+              <button type="button" data-go="conversation"><svg class="icon" aria-hidden="true"><use href="#i-talk"/></svg>Talk to EREN</button>
+              <button type="button" data-go="record"><svg class="icon" aria-hidden="true"><use href="#i-record"/></svg>Go to Record</button>
+              <button type="button" data-go="projects"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg>Go to Projects</button>
             </div>
           </section>
-          <section>
-            <header><h2>Continue current project</h2><span class="soon">Coming soon</span></header>
-            <p>The project you worked on last will wait here.</p>
+          <section id="current">
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Continue current project</h2><span class="soon">Coming soon</span></header>
+            <div class="resume">
+              <span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg></span>
+              <p>The project you worked on last will wait here.</p>
+              <div><button type="button" disabled>Continue</button><button type="button" disabled>Project details</button></div>
+            </div>
           </section>
-          <section class="whole">
-            <header><h2>Favourite templates</h2><span class="soon">Coming soon</span></header>
-            <p>Styles and layouts you want to use again.</p>
+          <section id="templates">
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg>Favourite templates</h2><span class="soon">Coming soon</span></header>
+            <div class="frames" aria-hidden="true"><span class="frame"></span><span class="frame"></span><span class="frame"></span><span class="frame"></span><span class="frame"></span><span class="frame"></span></div>
+            <p>Styles and layouts you want to use again will be shown here.</p>
           </section>
         </div>
       </section>
       <section class="place" id="place-develop" aria-labelledby="h-develop" hidden>
-        <h1 id="h-develop">Develop</h1>
-        <p class="aim">Read code and see where a project stands.</p>
-        <ul class="plan">
-          <li><b>Project explorer</b><span>The folders and files of a project.</span><span class="soon">Coming soon</span></li>
-          <li><b>Code viewer</b><span>Read a file, without changing it.</span><span class="soon">Coming soon</span></li>
-          <li><b>Git</b><span>The branch, changes and last commits.</span><span class="soon">Coming soon</span></li>
-        </ul>
+        <div id="hub">
+          <svg id="emblem" viewBox="0 0 200 200" aria-hidden="true">
+            <defs>
+              <linearGradient id="dev-edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3D7BFF"/><stop offset="1" stop-color="#B04CFF"/></linearGradient>
+              <radialGradient id="dev-light"><stop offset="0" stop-color="#5B4BFF" stop-opacity=".55"/><stop offset="1" stop-color="#5B4BFF" stop-opacity="0"/></radialGradient>
+            </defs>
+            <ellipse cx="100" cy="156" rx="98" ry="40" fill="url(#dev-light)"/>
+            <g fill="none" stroke="url(#dev-edge)">
+              <path d="M8 176h22l8-8M20 190h34l8-9M192 176h-22l-8-8M180 190h-34l-8-9M14 160h12M186 160h-12" stroke-opacity=".5"/><path d="M58 20v26M142 14v30M30 84v26M170 78v30" stroke-opacity=".3"/>
+              <path d="M22 158v12c0 13 35 22 78 22s78-9 78-22v-12" fill="#0A0B2A" fill-opacity=".7"/><ellipse cx="100" cy="158" rx="78" ry="21" stroke-width="1.5"/>
+              <path d="M38 146v9c0 10 28 17 62 17s62-7 62-17v-9" fill="#0E0D38" fill-opacity=".8"/><ellipse cx="100" cy="146" rx="62" ry="16" stroke-width="2.5"/>
+              <ellipse cx="100" cy="145" rx="46" ry="11" stroke-opacity=".7"/><ellipse cx="100" cy="144" rx="30" ry="7" stroke-opacity=".9"/>
+            </g>
+            <path d="M100 10l54 30v62l-54 30-54-30V40z" fill="#0A0B2A" fill-opacity=".9" stroke="url(#dev-edge)" stroke-width="4" stroke-linejoin="round"/>
+            <path d="M100 20l45 25v52l-45 25-45-25V45z" fill="none" stroke="url(#dev-edge)" stroke-opacity=".5" stroke-linejoin="round"/>
+            <path d="M83 55L66 71l17 16m34-32l17 16-17 16m-10-39L93 94" fill="none" stroke="#B7C2FF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <g fill="#8F7BFF"><circle cx="26" cy="70" r="1.5"/><circle cx="38" cy="30" r="1.1"/><circle cx="172" cy="44" r="1.5"/><circle cx="182" cy="92" r="1.2"/><circle cx="18" cy="118" r="1.2"/><circle cx="164" cy="126" r="1.5"/><circle cx="120" cy="8" r="1.1"/><circle cx="60" cy="130" r="1.1"/><circle cx="8" cy="176" r="2"/><circle cx="20" cy="190" r="2"/><circle cx="192" cy="176" r="2"/><circle cx="180" cy="190" r="2"/></g>
+          </svg>
+          <div id="hub-text">
+            <h1 id="h-develop">Develop Hub</h1>
+            <p>Code. Build. Debug. Deploy.</p>
+          </div>
+          <div id="hub-box">
+            <dl id="overview">
+              <div><dt>Current project</dt><dd>None open</dd><dd class="note">Its kind and folder will be shown here.</dd></div>
+              <div><dt>Current task</dt><dd>None</dd><dd class="note">What you are working on will be shown here.</dd></div>
+              <div><dt>Build status</dt><dd><svg class="icon" aria-hidden="true"><use href="#i-done"/></svg>Not connected</dd><dd class="note">No build has been started from here.</dd></div>
+              <div><dt>Git status</dt><dd><svg class="icon" aria-hidden="true"><use href="#i-git"/></svg>Not connected</dd><dd class="note">Branch and changes are unknown.</dd></div>
+            </dl>
+            <div id="runs" role="group" aria-labelledby="h-runs">
+              <header><h2 id="h-runs">Quick actions</h2><span class="soon">Coming soon</span></header>
+              <button type="button" class="run" disabled><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>Run project</button>
+              <button type="button" class="debug" disabled><svg class="icon" aria-hidden="true"><use href="#i-debug"/></svg>Debug</button>
+              <button type="button" class="build" disabled><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg>Build</button>
+              <button type="button" class="terminal" disabled><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>Open terminal</button>
+            </div>
+          </div>
+        </div>
+        <div id="bench">
+            <section id="explorer">
+              <header><h2>Project explorer</h2><span class="soon">Coming soon</span></header>
+              <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><p>No project is open.</p><p>KYRON cannot read project files yet.</p></div>
+            </section>
+            <section id="editor">
+              <header><h2>Editor</h2><span class="soon">Coming soon</span></header>
+              <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-develop"/></svg><p>No file is open.</p><p>KYRON cannot open or save files yet.</p></div>
+            </section>
+            <section id="dock" aria-label="Terminal, problems, output and debug console">
+              <div class="tabs" role="tablist" aria-label="Below the editor">
+                <button type="button" role="tab" id="tab-terminal" aria-controls="terminal" aria-selected="true">Terminal</button>
+                <button type="button" role="tab" id="tab-problems" aria-controls="problems" aria-selected="false">Problems</button>
+                <button type="button" role="tab" id="tab-output" aria-controls="output" aria-selected="false">Output</button>
+                <button type="button" role="tab" id="tab-debug" aria-controls="debug" aria-selected="false">Debug console</button>
+              </div>
+              <div id="terminal" role="tabpanel" aria-labelledby="tab-terminal"><p>This page cannot run commands on your computer.</p><span class="soon">Coming soon</span></div>
+              <div id="problems" role="tabpanel" aria-labelledby="tab-problems" hidden><p>No project is checked, so there is nothing to show.</p><span class="soon">Coming soon</span></div>
+              <div id="output" role="tabpanel" aria-labelledby="tab-output" hidden><p>Nothing is built or run from here yet.</p><span class="soon">Coming soon</span></div>
+              <div id="debug" role="tabpanel" aria-labelledby="tab-debug" hidden><p>No program is being debugged.</p><span class="soon">Coming soon</span></div>
+            </section>
+            <section id="system-output">
+              <header><h2>System output</h2><span class="soon">Coming soon</span></header>
+              <dl><div><dt>Duration</dt><dd>None</dd></div><div><dt>Status</dt><dd>None</dd></div><div><dt>Memory usage</dt><dd>None</dd></div><div><dt>CPU usage</dt><dd>None</dd></div><div><dt>Threads</dt><dd>None</dd></div></dl>
+            </section>
+        </div>
+        <div id="cards">
+            <section id="recent">
+              <header><h2>Recent files</h2><span class="soon">Coming soon</span></header>
+              <p>The files you opened last will be listed here.</p>
+            </section>
+            <section id="snippets">
+              <header><h2>Code snippets</h2><span class="soon">Coming soon</span></header>
+              <p>Pieces of code you want to use again will be kept here.</p>
+            </section>
+            <section id="testing">
+              <header><h2>Testing</h2><span class="soon">Coming soon</span></header>
+              <dl><div><dt>Unit tests</dt><dd>Not run</dd></div><div><dt>Integration tests</dt><dd>Not run</dd></div><div><dt>System tests</dt><dd>Not run</dd></div><div><dt>Coverage</dt><dd>Not measured</dd></div></dl>
+              <button type="button" disabled>Run all tests</button>
+            </section>
+            <section id="git">
+              <header><h2>Git panel</h2><span class="real">Not connected</span></header>
+              <dl><div><dt>Branch</dt><dd>Unknown</dd></div><div><dt>Changes</dt><dd>Unknown</dd></div><div><dt>Staged changes</dt><dd>Unknown</dd></div><div><dt>Unstaged changes</dt><dd>Unknown</dd></div></dl>
+              <div class="pair"><button type="button" disabled>Commit changes</button><button type="button" disabled>View on GitHub</button></div>
+            </section>
+        </div>
       </section>
       <section class="place" id="place-record" aria-labelledby="h-record" hidden>
-        <h1 id="h-record">Record</h1>
-        <p class="aim">Record your screen and find the moments you marked.</p>
-        <ul class="plan">
-          <li><b>Recording</b><span>Start and stop a recording after a clear command.</span><span class="soon">Coming soon</span></li>
-          <li><b>Markers</b><span>Mark a moment while you record.</span><span class="soon">Coming soon</span></li>
-          <li><b>Recordings</b><span>Your finished recordings in one list.</span><span class="soon">Coming soon</span></li>
-        </ul>
+        <div class="hub">
+          <svg class="art" viewBox="0 0 200 200" aria-hidden="true">
+            <defs><linearGradient id="rec-edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF5AA0"/><stop offset="1" stop-color="#4D7BFF"/></linearGradient><radialGradient id="rec-light"><stop offset="0" stop-color="#5B4BFF" stop-opacity=".6"/><stop offset="1" stop-color="#5B4BFF" stop-opacity="0"/></radialGradient></defs>
+            <ellipse cx="100" cy="162" rx="98" ry="36" fill="url(#rec-light)"/><g fill="none" stroke="url(#rec-edge)"><ellipse cx="100" cy="166" rx="88" ry="23" stroke-opacity=".4"/><path d="M34 154v10c0 9 30 17 66 17s66-8 66-17v-10" stroke-width="1.5"/><ellipse cx="100" cy="154" rx="66" ry="17" stroke-width="2.5"/><ellipse cx="100" cy="152" rx="44" ry="10" stroke-opacity=".6"/></g>
+            <circle cx="100" cy="78" r="66" fill="none" stroke="#FF4D6A" stroke-width="3" stroke-opacity=".85"/><circle cx="100" cy="78" r="74" fill="none" stroke="#FF4D6A" stroke-opacity=".3" stroke-dasharray="40 14"/><g fill="none" stroke="url(#rec-edge)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="78" y="28" width="44" height="78" rx="22" fill="#0A0B2A"/><path d="M80 52h16m8 0h16M80 64h16m8 0h16M80 76h16m8 0h16" stroke-width="2.5"/><path d="M66 78v8a34 34 0 0 0 68 0v-8M100 120v26M84 148h32"/></g>
+          </svg>
+          <div class="words"><h1 id="h-record">Recording Hub</h1><p>Capture. Create. (Streaming planned for later)</p></div>
+          <div class="facts">
+            <div class="fact"><h3>Recording status</h3><b class="state">Not connected</b><dl><div><dt>File size</dt><dd>None</dd></div><div><dt>Frame rate</dt><dd>None</dd></div></dl></div>
+            <div class="fact"><h3>Session info</h3><dl><div><dt>Project</dt><dd>None</dd></div><div><dt>Scene</dt><dd>None</dd></div><div><dt>Resolution</dt><dd>None</dd></div><div><dt>Frame rate</dt><dd>None</dd></div></dl></div>
+            <div class="fact"><h3>Next step</h3><b>Connect OBS Studio</b><small>KYRON cannot start a recording yet.</small><div class="pair"><button type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-dot"/></svg>Start recording</button><span class="soon">Coming soon</span></div></div>
+          </div>
+        </div>
+        <div class="row r-record">
+          <section>
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg>Preview</h2><span class="soon">Coming soon</span></header>
+            <div class="screen"><svg class="waves" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="wav-edge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4A3BFF"/><stop offset=".5" stop-color="#5B2FE0" stop-opacity=".25"/><stop offset="1" stop-color="#D44BFF"/></linearGradient></defs><g fill="none" stroke="url(#wav-edge)" stroke-width="1.5"><path d="M0 20C130 60 200 150 330 150S480 90 600 4" stroke-opacity="0.75"/><path d="M0 29C130 73 200 152 330 151S480 101 600 17" stroke-opacity="0.67"/><path d="M0 38C130 86 200 154 330 152S480 112 600 30" stroke-opacity="0.59"/><path d="M0 47C130 99 200 156 330 153S480 123 600 43" stroke-opacity="0.51"/><path d="M0 56C130 112 200 158 330 154S480 134 600 56" stroke-opacity="0.43"/><path d="M0 65C130 125 200 160 330 155S480 145 600 69" stroke-opacity="0.35"/><path d="M0 74C130 138 200 162 330 156S480 156 600 82" stroke-opacity="0.27"/><path d="M0 83C130 151 200 164 330 157S480 167 600 95" stroke-opacity="0.19"/></g><path d="M0 40C130 90 200 158 330 158S480 130 600 30V160H0z" fill="url(#wav-edge)" fill-opacity=".16"/></svg><div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-playing"/></svg><p>No picture yet.</p><p>OBS Studio is not connected.</p></div></div>
+          </section>
+          <section>
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg>Audio mixer</h2><span class="soon">Coming soon</span></header>
+            <ul class="mixer"><li><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg><b>Desktop audio</b><small>Not connected</small><i class="scale" aria-hidden="true"></i></li><li><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><b>Microphone</b><small>Not connected</small><i class="scale" aria-hidden="true"></i></li><li><svg class="icon" aria-hidden="true"><use href="#i-cam"/></svg><b>Webcam microphone</b><small>Not connected</small><i class="scale" aria-hidden="true"></i></li><li><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg><b>System audio</b><small>Not connected</small><i class="scale" aria-hidden="true"></i></li></ul>
+          </section>
+          <section>
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>Scene sources</h2><span class="soon">Coming soon</span></header>
+            <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><p>No sources yet.</p><p>Webcam, screen, windows and pictures will be listed here.</p></div>
+          </section>
+          <section>
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-bars"/></svg>Recording metrics</h2><span class="soon">Coming soon</span></header>
+            <dl class="cells"><div><dt>CPU usage</dt><dd>Not measured</dd></div><div><dt>GPU usage</dt><dd>Not measured</dd></div><div><dt>Memory usage</dt><dd>Not measured</dd></div><div><dt>Disk space</dt><dd>Not measured</dd></div><div><dt>Dropped frames</dt><dd>Not measured</dd></div><div><dt>Bitrate</dt><dd>Not measured</dd></div><div><dt>Recording quality</dt><dd>Not measured</dd></div><div><dt>Average FPS</dt><dd>Not measured</dd></div></dl>
+          </section>
+          <section>
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Quick actions</h2><span class="soon">Coming soon</span></header>
+            <ul class="items"><li><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg>Studio mode</li><li><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg>Settings</li><li><svg class="icon" aria-hidden="true"><use href="#i-import"/></svg>Output settings</li><li><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg>Audio settings</li><li><svg class="icon" aria-hidden="true"><use href="#i-cam"/></svg>Start virtual camera</li><li><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg>Open recording folder</li></ul>
+          </section>
+          <section>
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Recording schedule</h2><span class="soon">Coming soon</span></header>
+            <div class="calm"><b>No scheduled recordings.</b><p>Plan your recordings in advance.</p></div>
+          </section>
+          <section>
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-pdf"/></svg>Export presets</h2><span class="soon">Coming soon</span></header>
+            <ul class="items two"><li><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>YouTube video</li><li><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>YouTube Shorts</li><li><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>Instagram Reels</li><li><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg>Custom export</li></ul>
+          </section>
+        </div>
       </section>
-      <section class="place wide" id="place-learn" aria-labelledby="h-learn" hidden>
-        <h1 id="h-learn">Learn</h1>
-        <p class="aim">Collect your notes and see how they connect.</p>
-        <div class="tabs" role="tablist" aria-label="Learn">
-          <button type="button" role="tab" id="tab-galaxy" aria-controls="galaxy" aria-selected="true">Knowledge Galaxy</button>
-          <button type="button" role="tab" id="tab-notes" aria-controls="notes" aria-selected="false">Notes</button>
-          <button type="button" role="tab" id="tab-flashcards" aria-controls="flashcards" aria-selected="false">Flashcards</button>
+      <section class="place" id="place-learn" aria-labelledby="h-learn" hidden>
+        <div id="learn-top">
+          <svg class="book" viewBox="0 0 200 110" aria-hidden="true"><defs><linearGradient id="lea-edge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7B5CFF"/><stop offset="1" stop-color="#19B5FF"/></linearGradient><radialGradient id="lea-light"><stop offset="0" stop-color="#5B4BFF" stop-opacity=".6"/><stop offset="1" stop-color="#5B4BFF" stop-opacity="0"/></radialGradient></defs><ellipse cx="100" cy="92" rx="96" ry="20" fill="url(#lea-light)"/><g fill="#0E0D38" stroke="url(#lea-edge)" stroke-width="3" stroke-linejoin="round"><path d="M100 26C82 12 56 10 38 14v66c18-4 44-2 62 12 18-14 44-16 62-12V14c-18-4-44-2-62 12z"/><path d="M100 26v66M50 28c12-2 26 0 38 7M50 42c12-2 26 0 38 7M50 56c12-2 26 0 38 7M150 28c-12-2-26 0-38 7M150 42c-12-2-26 0-38 7M150 56c-12-2-26 0-38 7" fill="none" stroke-width="1.6"/></g></svg>
+          <div class="words"><h1 id="h-learn">Learn</h1><p>Capture, organize and connect your knowledge.</p></div>
+          <div class="tabs" role="tablist" aria-label="Learn">
+            <button type="button" role="tab" id="tab-galaxy" aria-controls="galaxy" aria-selected="true"><svg class="icon" aria-hidden="true"><use href="#i-galaxy"/></svg>Knowledge Galaxy</button>
+            <button type="button" role="tab" id="tab-notes" aria-controls="notes" aria-selected="false"><svg class="icon" aria-hidden="true"><use href="#i-pdf"/></svg>Notes</button>
+            <button type="button" role="tab" id="tab-flashcards" aria-controls="flashcards" aria-selected="false"><svg class="icon" aria-hidden="true"><use href="#i-cards"/></svg>Flashcards</button>
+          </div>
         </div>
         <div id="galaxy" role="tabpanel" aria-labelledby="tab-galaxy">
           <canvas id="sky" aria-hidden="true"></canvas>
-          <div><span class="soon">Coming soon</span><p>Your notes will appear here as stars. Notes that belong together will be linked.</p></div>
+          <p id="heart" data-x=".57" data-y=".47"><b>KYRON</b>Learn</p>
+          <div role="group" aria-label="Kinds of knowledge and your collections">
+            <button type="button" class="star cyan" aria-pressed="false" data-x="0.47" data-y="0.13" data-about="What you write down."><svg class="icon" aria-hidden="true"><use href="#i-pdf"/></svg><span>Notes</span></button>
+            <button type="button" class="star gold" aria-pressed="false" data-x="0.66" data-y="0.13" data-about="Short cards you want to repeat."><svg class="icon" aria-hidden="true"><use href="#i-cards"/></svg><span>Learning cards</span></button>
+            <button type="button" class="star violet" aria-pressed="false" data-x="0.82" data-y="0.24" data-about="Solutions EREN has checked, so that it does not repeat a mistake."><svg class="icon" aria-hidden="true"><use href="#i-brain"/></svg><span>EREN experience</span></button>
+            <button type="button" class="star blue" aria-pressed="false" data-x="0.92" data-y="0.47" data-about="What belongs to one of your projects."><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><span>Projects</span></button>
+            <button type="button" class="star green" aria-pressed="false" data-x="0.84" data-y="0.72" data-about="Questions and answers from solved problems."><svg class="icon" aria-hidden="true"><use href="#i-done"/></svg><span>Flashcards</span></button>
+            <button type="button" class="star blue" aria-pressed="false" data-x="0.68" data-y="0.84" data-about="Documents, links and other files."><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span>Resources</span></button>
+            <button type="button" class="star violet" aria-pressed="false" data-x="0.5" data-y="0.85" data-about="Videos you give to EREN."><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg><span>Videos</span></button>
+            <button type="button" class="star cyan" aria-pressed="false" data-x="0.37" data-y="0.7" data-about="Folders you allow KYRON to read."><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><span>Folders</span></button>
+            <button type="button" class="star violet" aria-pressed="false" data-x="0.36" data-y="0.26" data-about="Pictures you give to EREN."><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg><span>Images</span></button>
+            <button type="button" id="references" class="star gold" aria-pressed="false" data-x="0.235" data-y="0.47" data-about="Your own collections. EREN shall use them later when it helps you edit."><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><span>References</span></button>
+            <button type="button" class="star own gold" aria-pressed="false" data-x="0.2" data-y="0.14" data-about="A collection of references you fill yourself."><svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg><span>Reels and Shorts</span></button>
+            <button type="button" class="star own gold" aria-pressed="false" data-x="0.085" data-y="0.25" data-about="A collection of references you fill yourself."><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg><span>YouTube videos</span></button>
+            <button type="button" class="star own gold" aria-pressed="false" data-x="0.075" data-y="0.42" data-about="A collection of references you fill yourself."><svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg><span>Editing techniques</span></button>
+            <button type="button" class="star own gold" aria-pressed="false" data-x="0.085" data-y="0.57" data-about="A collection of references you fill yourself."><svg class="icon" aria-hidden="true"><use href="#i-turn"/></svg><span>Transitions and effects</span></button>
+            <button type="button" class="star own gold" aria-pressed="false" data-x="0.19" data-y="0.73" data-about="A collection of references you fill yourself."><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><span>Colour grading</span></button>
+            <button type="button" class="star own gold" aria-pressed="false" data-x="0.2" data-y="0.33" data-about="A collection of references you fill yourself."><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg><span>Sound and music</span></button>
+            <button type="button" class="star own gold" aria-pressed="false" data-x="0.23" data-y="0.645" data-about="A collection of references you fill yourself."><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg><span>Visual inspiration</span></button>
+          </div>
+          <div id="folder" role="dialog" aria-labelledby="folder-name" tabindex="-1" hidden>
+            <div id="folder-head">
+              <span id="folder-icon"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg></span>
+              <div><b id="folder-name"></b><p id="folder-text"></p></div>
+              <button type="button" id="folder-move" aria-label="Move the panel with the arrow keys"><svg class="icon" aria-hidden="true"><use href="#i-move"/></svg></button>
+              <button type="button" id="folder-size" aria-label="Larger or smaller panel"><svg class="icon" aria-hidden="true"><use href="#i-whole"/></svg></button>
+              <button type="button" id="folder-close" aria-label="Close the panel"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+            </div>
+            <div id="folder-bar">
+              <button type="button" id="folder-back" disabled><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Back</button>
+              <span id="folder-path"></span>
+              <button type="button" id="folder-grid" aria-pressed="true" aria-label="Show as tiles"><svg class="icon" aria-hidden="true"><use href="#i-tiles"/></svg></button>
+              <button type="button" id="folder-list" aria-pressed="false" aria-label="Show as a list"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg></button>
+            </div>
+            <ul id="folder-items"></ul>
+            <div id="folder-empty"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><p><b>Nothing is here yet.</b> Files will be shown with their picture, name and type.</p></div>
+            <div id="folder-foot"><span id="folder-hint" role="status"></span><span class="soon">Coming soon</span></div>
+            <button type="button" id="folder-grip" aria-label="Change the size with the arrow keys"></button>
+          </div>
+          <div id="galaxy-tools" role="group" aria-label="Size of the galaxy">
+            <button type="button" id="nearer" aria-label="Larger"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button><button type="button" id="farther" aria-label="Smaller"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button><button type="button" id="whole" aria-label="Show everything"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg></button>
+          </div>
+          <div id="galaxy-about" role="status"><b>Knowledge Galaxy</b><p>Your notes will appear here as stars. Notes that belong together will be linked.</p><span class="soon">Coming soon</span></div>
         </div>
         <div id="notes" role="tabpanel" aria-labelledby="tab-notes" hidden>
-          <ul class="plan"><li><b>Notes</b><span>Write down what you learn.</span><span class="soon">Coming soon</span></li></ul>
+          <div class="row r-notes-top">
+            <section>
+              <header><h2>Notes</h2><span class="soon">Coming soon</span></header>
+              <p class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Search notes</p><ul class="items"><li><svg class="icon" aria-hidden="true"><use href="#i-pdf"/></svg>All notes</li><li><svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg>Editing workflows</li><li><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>Software commands</li><li><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Research</li><li><svg class="icon" aria-hidden="true"><use href="#i-learn"/></svg>Tutorials</li><li><svg class="icon" aria-hidden="true"><use href="#i-bulb"/></svg>Project ideas</li><li><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg>Personal knowledge</li><li><svg class="icon" aria-hidden="true"><use href="#i-develop"/></svg>Technical documentation</li></ul><button type="button" class="new" disabled><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New note</button>
+            </section>
+            <section>
+              <header><h2>Note</h2><span class="hint">Tags and links to other notes will stand here.</span><span class="soon">Coming soon</span></header>
+              <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-pdf"/></svg><p>No note is open.</p><p>You will write, search, sort and tag your notes here.</p></div>
+            </section>
+          </div>
+          <div class="row r-notes-low">
+            <section>
+              <header><h2>Related notes</h2><span class="soon">Coming soon</span></header>
+              <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-galaxy"/></svg><p>Notes that belong together will be listed here.</p></div>
+            </section>
+            <section>
+              <header><h2>Collections</h2><span class="soon">Coming soon</span></header>
+              <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><p>The reference collections of a note will be listed here.</p></div>
+            </section>
+            <section>
+              <header><h2>Review history</h2><span class="soon">Coming soon</span></header>
+              <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><p>Nothing has been reviewed yet.</p></div>
+            </section>
+          </div>
         </div>
         <div id="flashcards" role="tabpanel" aria-labelledby="tab-flashcards" hidden>
-          <ul class="plan"><li><b>Flashcards</b><span>Practise with questions and answers.</span><span class="soon">Coming soon</span></li></ul>
+          <div class="row r-cards">
+            <section id="library">
+              <header><h2>EREN's experience</h2><span class="soon">Coming soon</span></header>
+              <p class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Search experience</p><dl class="rows"><div><dt>Verified experience</dt><dd>None yet</dd></div><div><dt>Unverified notes</dt><dd>None yet</dd></div></dl><p class="rule"><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg>Only a solution that was checked counts as experience. A failed attempt never does.</p>
+            </section>
+            <section id="example">
+              <header><h2>Example</h2><span class="real">Your example, not a real experience</span></header>
+              <div id="card"><div id="card-front"><svg class="icon" aria-hidden="true"><use href="#i-bulb"/></svg><p>Why did the video export fail?</p></div><div id="card-back" hidden><dl class="rows"><div><dt>Problem</dt><dd>The video export failed.</dd></div><div><dt>Cause</dt><dd>The export settings were wrong.</dd></div><div><dt>Solution</dt><dd>The settings were corrected.</dd></div><div><dt>Verification</dt><dd>The next export worked.</dd></div><div><dt>Lesson</dt><dd>Check the settings before trying again.</dd></div></dl></div></div><button type="button" id="flip">Show the back</button>
+            </section>
+            <section id="fields">
+              <header><h2>What a card holds</h2><span class="soon">Coming soon</span></header>
+              <ul class="items"><li><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Problem</li><li><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg>Cause</li><li><svg class="icon" aria-hidden="true"><use href="#i-bulb"/></svg>Solution</li><li><svg class="icon" aria-hidden="true"><use href="#i-done"/></svg>Verification</li><li><svg class="icon" aria-hidden="true"><use href="#i-learn"/></svg>Lessons learned</li><li><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg>Related application</li><li><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg>Related project</li><li><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg>Tags</li><li><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Date recorded</li></ul>
+            </section>
+          </div>
         </div>
       </section>
       <section class="place" id="place-projects" aria-labelledby="h-projects" hidden>
-        <h1 id="h-projects">Projects</h1>
-        <p class="aim">Your projects, missions and files.</p>
-        <ul class="plan">
-          <li><b>Projects</b><span>The missions and files of one project.</span><span class="soon">Coming soon</span></li>
-          <li><b>Mission Manager</b><span>Missions with their steps and history.</span><span class="soon">Coming soon</span></li>
-          <li><b>File search</b><span>Find files in the folders you allow.</span><span class="soon">Coming soon</span></li>
-        </ul>
+        <div class="hub">
+          <svg class="art" viewBox="0 0 200 200" aria-hidden="true">
+            <defs><linearGradient id="pro-edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3D7BFF"/><stop offset="1" stop-color="#B04CFF"/></linearGradient><radialGradient id="pro-light"><stop offset="0" stop-color="#5B4BFF" stop-opacity=".6"/><stop offset="1" stop-color="#5B4BFF" stop-opacity="0"/></radialGradient></defs>
+            <ellipse cx="100" cy="162" rx="98" ry="36" fill="url(#pro-light)"/><g fill="none" stroke="url(#pro-edge)"><ellipse cx="100" cy="166" rx="88" ry="23" stroke-opacity=".4"/><path d="M34 154v10c0 9 30 17 66 17s66-8 66-17v-10" stroke-width="1.5"/><ellipse cx="100" cy="154" rx="66" ry="17" stroke-width="2.5"/><ellipse cx="100" cy="152" rx="44" ry="10" stroke-opacity=".6"/></g>
+            <g fill="#0A0B2A" stroke="url(#pro-edge)" stroke-width="3.5" stroke-linejoin="round"><path d="M86 30l60 10v70H86z"/><path d="M74 40l60 10v70H74z"/><path d="M62 50l60 10v70H62z"/><path d="M50 62l28 5 8 10 58 10v58l-94-16z" fill="#160F4A"/></g><path d="M96 46l38 6M84 56l38 6M72 66l20 3" fill="none" stroke="#8FA0FF" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <div class="words"><h1 id="h-projects">Projects Hub</h1><p>Your work. Organized. Always ready.</p></div>
+          <div class="facts">
+            <div class="fact"><h3>Total projects</h3><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg><b>None yet</b><small>All time</small></div>
+            <div class="fact"><h3>Active projects</h3><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><b>None yet</b><small>In progress</small></div>
+            <div class="fact"><h3>Completed projects</h3><svg class="icon" aria-hidden="true"><use href="#i-done"/></svg><b>None yet</b><small>Completed</small></div>
+            <div class="fact"><h3>Total size</h3><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg><b>Not measured</b><small>Across all projects</small></div>
+            <div class="fact"><h3>This month</h3><svg class="icon" aria-hidden="true"><use href="#i-rise"/></svg><b>Not measured</b><small>Activity</small></div>
+          </div>
+          <blockquote>“The best way to predict the future is to invent it.” <cite>Alan Kay</cite></blockquote>
+        </div>
+        <div class="row r-projects-top">
+          <section>
+            <header><h2>Recent projects</h2><span class="soon">Coming soon</span></header>
+            <div class="recents" aria-hidden="true"><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span></div><p class="under">The projects you worked on last will be shown here.</p>
+          </section>
+        </div>
+        <div class="row r-projects-mid">
+          <section>
+            <header><h2>Project overview</h2><span class="soon">Coming soon</span></header>
+            <div class="donut"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><dl class="rows"><div><dt>In progress</dt><dd>None yet</dd></div><div><dt>Completed</dt><dd>None yet</dd></div><div><dt>Planning</dt><dd>None yet</dd></div><div><dt>On hold</dt><dd>None yet</dd></div></dl></div>
+          </section>
+          <section>
+            <header><h2>Activity timeline</h2><span class="soon">Coming soon</span></header>
+            <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><p>Nothing has happened yet.</p><p>Changes to your projects will be listed here.</p></div>
+          </section>
+          <section>
+            <header><h2>Project types</h2><span class="soon">Coming soon</span></header>
+            <dl class="rows"><div><dt>Video</dt><dd>None yet</dd></div><div><dt>Recording</dt><dd>None yet</dd></div><div><dt>Code</dt><dd>None yet</dd></div><div><dt>Learning</dt><dd>None yet</dd></div><div><dt>Other</dt><dd>None yet</dd></div></dl>
+          </section>
+        </div>
+        <div class="row r-projects-low">
+          <section>
+            <header><h2>Quick filters</h2><span class="soon">Coming soon</span></header>
+            <ul class="items"><li><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg>All projects</li><li><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>In progress</li><li><svg class="icon" aria-hidden="true"><use href="#i-done"/></svg>Completed</li><li><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg>Planning</li><li><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg>On hold</li></ul>
+          </section>
+          <section>
+            <header><h2>Favourite projects</h2><span class="soon">Coming soon</span></header>
+            <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><p>Projects you mark will be kept here.</p></div>
+          </section>
+          <section>
+            <header><h2>Project shortcuts</h2><span class="soon">Coming soon</span></header>
+            <ul class="tiles"><li><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg>New project</li><li><svg class="icon" aria-hidden="true"><use href="#i-import"/></svg>Import project</li><li><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Open folder</li><li><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg>Back up projects</li><li><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg>Compress</li><li><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg>Project template</li></ul>
+          </section>
+          <section>
+            <header><h2>Storage usage</h2><span class="soon">Coming soon</span></header>
+            <div class="donut"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><dl class="rows"><div><dt>Projects</dt><dd>Not measured</dd></div><div><dt>Assets</dt><dd>Not measured</dd></div><div><dt>Exports</dt><dd>Not measured</dd></div><div><dt>Cache</dt><dd>Not measured</dd></div></dl></div>
+          </section>
+        </div>
       </section>
       <section class="place" id="place-system" aria-labelledby="h-system" hidden>
-        <h1 id="h-system">System</h1>
-        <p class="aim">How KYRON is doing on this computer.</p>
-        <ul class="plan">
-          <li><b>EREN Core</b><span>Answers your messages.</span><span class="real" id="system-core">Unknown</span></li>
-          <li><b>AI model</b><span>EREN answers without a model for now.</span><span class="real" id="system-model">Not connected</span></li>
-          <li><b>Connection</b><span>KYRON is reachable only from this computer.</span><span class="real">127.0.0.1:4710</span></li>
-          <li><b>Health</b><span>Processor, memory and storage.</span><span class="soon">Coming soon</span></li>
-          <li><b>Settings</b><span></span><span class="soon">Coming soon</span></li>
-        </ul>
-        <img class="logo" src="/logo.webp" loading="lazy" width="380" height="380" alt="The KYRON logo: a mechanical and a human hand meet in front of the letter K. The future, within reach.">
+        <div class="hub">
+          <svg class="art" viewBox="0 0 200 200" aria-hidden="true">
+            <defs><linearGradient id="sys-edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B04CFF"/><stop offset="1" stop-color="#3D7BFF"/></linearGradient><radialGradient id="sys-light"><stop offset="0" stop-color="#5B4BFF" stop-opacity=".6"/><stop offset="1" stop-color="#5B4BFF" stop-opacity="0"/></radialGradient></defs>
+            <ellipse cx="100" cy="162" rx="98" ry="36" fill="url(#sys-light)"/><g fill="none" stroke="url(#sys-edge)"><ellipse cx="100" cy="166" rx="88" ry="23" stroke-opacity=".4"/><path d="M34 154v10c0 9 30 17 66 17s66-8 66-17v-10" stroke-width="1.5"/><ellipse cx="100" cy="154" rx="66" ry="17" stroke-width="2.5"/><ellipse cx="100" cy="152" rx="44" ry="10" stroke-opacity=".6"/></g>
+            <g fill="#0A0B2A" stroke="url(#sys-edge)" stroke-width="4" stroke-linejoin="round"><path d="M143.8 71.9L157.3 72.9L157.3 91.1L143.8 92.1L138.2 105.8L146.9 116.1L134.1 128.9L123.8 120.2L110.1 125.8L109.1 139.3L90.9 139.3L89.9 125.8L76.2 120.2L65.9 128.9L53.1 116.1L61.8 105.8L56.2 92.1L42.7 91.1L42.7 72.9L56.2 71.9L61.8 58.2L53.1 47.9L65.9 35.1L76.2 43.8L89.9 38.2L90.9 24.7L109.1 24.7L110.1 38.2L123.8 43.8L134.1 35.1L146.9 47.9L138.2 58.2z"/><circle cx="100" cy="82" r="22" fill="#160F4A"/><circle cx="100" cy="82" r="30" fill="none" stroke-opacity=".5" stroke-width="1.5"/></g>
+          </svg>
+          <img class="logo" src="/logo.webp" loading="lazy" width="380" height="380" alt="The KYRON logo: a mechanical and a human hand meet in front of the letter K. The future, within reach.">
+          <div class="words"><h1 id="h-system">System Hub</h1><p>Optimize. Secure. Maintain.</p></div>
+          <div class="facts">
+            <div class="fact"><h3>System health</h3><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg><b>Not measured</b><small>Coming soon</small></div>
+            <div class="fact"><h3>Uptime</h3><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><b>Not measured</b><small>Since the last start</small></div>
+            <div class="fact"><h3>Updates</h3><svg class="icon" aria-hidden="true"><use href="#i-turn"/></svg><b>Not checked</b><small>Coming soon</small></div>
+            <div class="fact"><h3>Security</h3><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><b>Not checked</b><small>No scan is connected</small></div>
+          </div>
+        </div>
+        <div class="row r-system-top">
+          <section>
+            <header><h2>Performance overview</h2><span class="soon">Coming soon</span></header>
+            <ul class="rings"><li><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><b>CPU</b><small>Not measured</small></li><li><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><b>GPU</b><small>Not measured</small></li><li><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><b>RAM</b><small>Not measured</small></li><li><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><b>Disk</b><small>Not measured</small></li></ul>
+          </section>
+          <section>
+            <header><h2>Storage overview</h2><span class="soon">Coming soon</span></header>
+            <div class="donut large"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><dl class="rows"><div><dt>System</dt><dd>Not measured</dd></div><div><dt>Apps</dt><dd>Not measured</dd></div><div><dt>Projects</dt><dd>Not measured</dd></div><div><dt>Media</dt><dd>Not measured</dd></div><div><dt>Other</dt><dd>Not measured</dd></div></dl></div>
+          </section>
+        </div>
+        <div class="row r-system-mid">
+          <section>
+            <header><h2>System information</h2><span class="soon">Coming soon</span></header>
+            <dl class="rows"><div><dt>EREN Core</dt><dd class="known" id="system-core">Unknown</dd></div><div><dt>AI model</dt><dd class="known" id="system-model">Not connected</dd></div><div><dt>Operating system</dt><dd>Not checked</dd></div><div><dt>Processor</dt><dd>Not checked</dd></div><div><dt>GPU</dt><dd>Not checked</dd></div><div><dt>Motherboard</dt><dd>Not checked</dd></div><div><dt>RAM</dt><dd>Not checked</dd></div><div><dt>Storage</dt><dd>Not checked</dd></div><div><dt>Display</dt><dd>Not checked</dd></div></dl>
+          </section>
+          <section>
+            <header><h2>Startup apps</h2><span class="soon">Coming soon</span></header>
+            <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg><p>No list yet.</p><p>Programs that start with Windows will be listed here.</p></div>
+          </section>
+          <section>
+            <header><h2>Network overview</h2><span class="soon">Coming soon</span></header>
+            <dl class="rows"><div><dt>KYRON is reachable from</dt><dd class="known">This computer only</dd></div><div><dt>Address</dt><dd class="known">127.0.0.1:4710</dd></div><div><dt>Internet</dt><dd>Not checked</dd></div><div><dt>Download</dt><dd>Not measured</dd></div><div><dt>Upload</dt><dd>Not measured</dd></div></dl>
+          </section>
+        </div>
+        <div class="row r-system-low">
+          <section>
+            <header><h2>Drivers</h2><span class="soon">Coming soon</span></header>
+            <dl class="rows"><div><dt>Graphics</dt><dd>Not checked</dd></div><div><dt>Chipset</dt><dd>Not checked</dd></div><div><dt>Audio</dt><dd>Not checked</dd></div><div><dt>Network</dt><dd>Not checked</dd></div></dl>
+          </section>
+          <section id="quick-tools">
+            <header><h2>Quick tools</h2><span class="soon">Coming soon</span></header>
+            <ul class="tiles"><li><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg>Settings</li><li><svg class="icon" aria-hidden="true"><use href="#i-turn"/></svg>System restore</li><li><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Disk check</li><li><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg>Repair files</li><li><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>Terminal</li><li><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Control panel</li></ul>
+          </section>
+          <section>
+            <header><h2>Power management</h2><span class="soon">Coming soon</span></header>
+            <dl class="rows"><div><dt>Power plan</dt><dd>Not checked</dd></div><div><dt>Screen off</dt><dd>Not checked</dd></div><div><dt>Sleep</dt><dd>Not checked</dd></div><div><dt>Hibernate</dt><dd>Not checked</dd></div></dl>
+          </section>
+        </div>
       </section>
     </div>
-    <section id="conversation" aria-label="Conversation with EREN">
+    <section id="conversation" aria-labelledby="h-talk">
       <div id="lines">
-        <header id="talk-head"><button type="button" id="back" class="quiet">Back to Create</button><h2>Conversation with EREN</h2></header>
+        <header id="talk-head"><button type="button" id="back" class="quiet">Back</button><h2 id="h-talk">Conversation with EREN</h2></header>
         <ol id="talk" role="log" aria-live="polite" aria-label="Conversation"></ol>
         <p id="nothing">Nothing has been said yet.</p>
       </div>
-      <p id="note" role="status"></p>
       <form id="form">
-        <button type="button" id="unfold" aria-expanded="false" aria-controls="lines"><i aria-hidden="true"></i><span>Conversation</span></button>
         <label class="unseen" for="text">Message to EREN</label>
-        <textarea id="text" rows="1" placeholder="Message to EREN" disabled></textarea>
+        <button type="button" id="mic" aria-label="Voice, coming soon" disabled><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg></button>
+        <textarea id="text" rows="1" placeholder="Ask EREN anything…" disabled></textarea>
+        <div id="tools" role="group" aria-label="Kinds of input">
+          <button type="button"><svg class="icon" aria-hidden="true"><use href="#i-type"/></svg>Type</button>
+          <button type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>File</button>
+          <button type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg>Image</button>
+          <button type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-pdf"/></svg>PDF</button>
+          <button type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-develop"/></svg>Code</button>
+        </div>
         <button id="send" type="submit" aria-label="Send" disabled><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
       </form>
+      <p id="unified"><b>Unified input</b>Voice, file, image, PDF and code are coming soon.</p>
     </section>
+    <p id="note" role="status"></p>
   </main>
 
   <aside id="missions" aria-label="Mission Center">
-    <header><h2>Mission Center</h2><span class="soon">Coming soon</span><button type="button" id="close-missions">Close</button></header>
-    <section><h3>Current mission</h3><p>The mission EREN is working on.</p></section>
-    <section><h3>Current task</h3><p>The step it is at right now.</p></section>
-    <section><h3>Progress</h3><p>How many steps are done.</p></section>
-    <section><h3>Next actions</h3><p>The steps that follow.</p></section>
-    <section><h3>Activity</h3><p>What was finished, stopped or refused.</p></section>
+    <header><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg><h2>Mission Center</h2><span class="soon">Coming soon</span><button type="button" id="close-missions">Close</button></header>
+    <div id="missions-now">
+      <section><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg><h3>Current mission</h3><p>The mission EREN is working on.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg><h3>Current task</h3><p>The step it is at right now.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><h3>Progress</h3><div class="share"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><p>How many steps are done.</p><i class="bar" aria-hidden="true"></i></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><h3>Next actions</h3><p>The steps that follow.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-feed"/></svg><h3>Activity feed</h3><p>What was finished, stopped or refused.</p></section>
+    </div>
+    <div id="missions-create" hidden>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg><h3>Active project</h3><p>No project is open.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><h3>Creation queue</h3><p>Nothing is waiting to be made.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><h3>Progress</h3><div class="share"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><p>There is nothing to measure yet.</p><i class="bar" aria-hidden="true"></i></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg><h3>Assets needed</h3><p>Music, sound or pictures a project still needs.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><h3>Next steps</h3><p>They will follow from your missions.</p></section>
+    </div>
+    <div id="missions-develop" hidden>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-develop"/></svg><h3>Active project</h3><p>No project is open.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><h3>Progress</h3><div class="share"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><p>There is nothing to measure yet.</p><i class="bar" aria-hidden="true"></i></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-git"/></svg><h3>Recent commits</h3><p>Git is not connected.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg><h3>Development tools</h3><p>None are connected.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><h3>Next steps</h3><p>They will follow from your missions.</p></section>
+    </div>
+    <div id="missions-record" hidden>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-record"/></svg><h3>Record control</h3><div class="fill"><div class="three"><button type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-dot"/></svg>Start / stop</button><button type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg>Pause</button><button type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg>Save marker</button></div><p>OBS Studio is not connected.</p></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg><h3>Scene management</h3><div class="fill"><dl class="rows"><div><dt>Gameplay and webcam</dt><dd>Coming soon</dd></div><div><dt>Gameplay only</dt><dd>Coming soon</dd></div><div><dt>Webcam only</dt><dd>Coming soon</dd></div><div><dt>Desktop only</dt><dd>Coming soon</dd></div></dl></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg><h3>Audio levels</h3><div class="fill"><ul class="levels"><li><i aria-hidden="true"></i>Desktop</li><li><i aria-hidden="true"></i>Mic</li><li><i aria-hidden="true"></i>Webcam</li><li><i aria-hidden="true"></i>System</li></ul><p>Not measured</p></div></section>
+      <section id="recent-recordings"><svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg><h3>Recent recordings</h3><div class="fill"><p>None yet. Your finished recordings will be listed here.</p><button type="button" class="turn" id="to-markers">Show voice markers</button></div></section>
+      <section id="voice-markers"><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><h3>EREN voice markers</h3><div class="voice"><span class="mic"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg></span><p>No markers yet. This panel will open by itself once KYRON can record.</p><p class="says"><q>EREN, mark this.</q> <q>EREN, important moment.</q> <q>EREN, funny moment.</q> <q>EREN, add timestamp.</q></p><span class="soon">Coming soon</span></div><button type="button" class="turn" id="to-recordings">Show recent recordings</button></section>
+    </div>
+    <div id="missions-projects" hidden>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><h3>Project details</h3><div class="fill"><dl class="rows"><div><dt>Name</dt><dd>None yet</dd></div><div><dt>Location</dt><dd>None yet</dd></div><div><dt>Created</dt><dd>None yet</dd></div><div><dt>Size</dt><dd>Not measured</dd></div><div><dt>Status</dt><dd>None yet</dd></div><div><dt>Tags</dt><dd>None yet</dd></div></dl></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg><h3>Project actions</h3><div class="fill"><ul class="items two"><li><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg>Open</li><li><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Open folder</li><li><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Duplicate</li><li><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>Move</li><li><svg class="icon" aria-hidden="true"><use href="#i-type"/></svg>Rename</li><li><svg class="icon" aria-hidden="true"><use href="#i-import"/></svg>Archive</li><li><svg class="icon" aria-hidden="true"><use href="#i-bin"/></svg>Delete</li></ul><span class="soon">Coming soon</span></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg><h3>Project assets</h3><div class="fill"><dl class="rows"><div><dt>Videos</dt><dd>None yet</dd></div><div><dt>Pictures</dt><dd>None yet</dd></div><div><dt>Audio</dt><dd>None yet</dd></div><div><dt>Scenes</dt><dd>None yet</dd></div><div><dt>Other files</dt><dd>None yet</dd></div></dl></div></section>
+      <section id="voice-command"><svg class="icon" aria-hidden="true"><use href="#i-talk"/></svg><h3>EREN voice command</h3><div class="voice"><span class="mic"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg></span><p>Tell EREN what to do while your hands are busy.</p><p class="says"><q>EREN, open my project.</q></p><span class="soon">Coming soon</span></div></section>
+    </div>
+    <div id="missions-system" hidden>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg><h3>System controls</h3><div class="fill"><ul class="tiles"><li><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Clean drive</li><li><svg class="icon" aria-hidden="true"><use href="#i-rise"/></svg>Optimize</li><li><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>Startup apps</li><li><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Services</li><li><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Tasks</li><li><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Power</li></ul><span class="soon">Coming soon</span></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg><h3>System security</h3><div class="fill"><dl class="rows"><div><dt>Real-time protection</dt><dd>Not checked</dd></div><div><dt>Firewall</dt><dd>Not checked</dd></div><div><dt>Windows updates</dt><dd>Not checked</dd></div><div><dt>Web protection</dt><dd>Not checked</dd></div></dl></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg><h3>System maintenance</h3><div class="fill"><dl class="rows"><div><dt>Junk files</dt><dd>Not measured</dd></div><div><dt>Temporary files</dt><dd>Not measured</dd></div><div><dt>Cache</dt><dd>Not measured</dd></div><div><dt>Logs</dt><dd>Not measured</dd></div></dl><span class="soon">Coming soon</span></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><h3>Backup &amp; restore</h3><div class="fill"><dl class="rows"><div><dt>Last backup</dt><dd>Not checked</dd></div><div><dt>Next backup</dt><dd>None yet</dd></div></dl><span class="soon">Coming soon</span></div></section>
+    </div>
+    <div id="missions-learn" hidden>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-cards"/></svg><h3>Learning cards</h3><div class="fill"><p>None yet. Short cards you want to repeat will be listed here.</p></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-brain"/></svg><h3>EREN experience</h3><div class="fill"><dl class="rows"><div><dt>Verified</dt><dd>None yet</dd></div><div><dt>Unverified</dt><dd>None yet</dd></div></dl></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><h3>Summaries</h3><div class="fill"><p>None yet. Short summaries of what you collected will be listed here.</p></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><h3>Recently added</h3><div class="fill"><p>None yet. New notes, cards and references will be listed here.</p></div></section>
+    </div>
   </aside>
 
   <footer>
     <span id="core"><i class="dot" aria-hidden="true"></i>Core: <b>Unknown</b></span>
     <span id="model">AI model: <b>Not connected</b></span>
+    <button type="button" id="news" hidden>New answer from EREN: Ctrl+K</button>
     <span class="where">Only on this computer, 127.0.0.1:4710</span>
     <span id="notice">Test version. Please use invented data only.</span>
   </footer>
