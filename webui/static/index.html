@@ -7,23 +7,144 @@
 <link rel="stylesheet" href="/style.css">
 <script src="/app.js" defer></script>
 </head>
-<body>
-<header>
-  <h1>KYRON</h1>
-  <p class="states"><span id="core">Core: Unknown</span> <span id="model">AI model: Not connected</span></p>
-  <p id="notice">Test version. Please use invented data only.</p>
-</header>
-<main>
-  <ol id="talk" role="log" aria-live="polite" aria-label="Conversation"></ol>
-</main>
-<footer>
-  <p id="note" role="status"></p>
-  <form id="form">
-    <label for="text">Message to EREN</label>
-    <textarea id="text" rows="2" disabled></textarea>
-    <button id="send" type="submit" disabled>Send</button>
-  </form>
-</footer>
+<body data-core="unknown" data-place="home">
+<svg class="unseen" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M6 9.500V20h12V9.500"/></symbol>
+  <symbol id="i-create" viewBox="0 0 24 24"><path d="M12 3v6m0 6v6M3 12h6m6 0h6M7 7l2 2m6 6l2 2M17 7l-2 2m-6 6l-2 2"/></symbol>
+  <symbol id="i-develop" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14"/></symbol>
+  <symbol id="i-record" viewBox="0 0 24 24"><path d="M3 7h12v10H3zM15 11l6-3v8l-6-3"/></symbol>
+  <symbol id="i-learn" viewBox="0 0 24 24"><path d="M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2zm0 0v14"/></symbol>
+  <symbol id="i-projects" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+  <symbol id="i-system" viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9M13 7a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M6 17a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0"/></symbol>
+  <symbol id="i-galaxy" viewBox="0 0 24 24"><path d="M6 7l6 4 7-5M12 11l-3 7M12 11l7 5M5 7a1.200 1.200 0 1 0 2 0 1.200 1.200 0 1 0-2 0M18 6a1.200 1.200 0 1 0 2 0 1.200 1.200 0 1 0-2 0M8 18a1.200 1.200 0 1 0 2 0 1.200 1.200 0 1 0-2 0M18 16a1.200 1.200 0 1 0 2 0 1.200 1.200 0 1 0-2 0"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+</svg>
+<div id="kyron">
+  <nav id="side" aria-label="Workspaces">
+    <div class="brand">
+      <svg class="mark" viewBox="318 144 634 632" role="img" aria-label="KYRON"><defs><linearGradient id="k" gradientUnits="userSpaceOnUse" x1="340" y1="0" x2="930" y2="0"><stop stop-color="#1FB2FF"/><stop offset=".42" stop-color="#5B6BFF"/><stop offset="1" stop-color="#C74DFF"/></linearGradient></defs><g fill="none" stroke="url(#k)" stroke-width="30" stroke-linejoin="miter"><path d="M340 166H543V754H340z"/><path d="M718 166H914L640 460 922 754H733L543 556V348z"/><path d="M838 292A252 252 0 0 1 846 640" stroke-width="22"/></g></svg>
+      <svg class="word" viewBox="146 826 994 128" aria-hidden="true"><defs><linearGradient id="w" gradientUnits="userSpaceOnUse" x1="148" y1="0" x2="1137" y2="0"><stop stop-color="#38C6FA"/><stop offset=".45" stop-color="#8E9BE0"/><stop offset="1" stop-color="#E35CF0"/></linearGradient></defs><g fill="url(#w)"><path d="M148 828h25v124h-25zM268 828h37l-83 61 83 63h-37l-81-63zM335 828h37l55 50 55-50h36l-78 70v54h-26v-54zM555 878h25v74h-25zM555 828H688Q716 828 716 856V870Q716 898 688 898H676L718 952H682L622 898V876H680Q692 876 692 866V860Q692 851 680 851H555zM980 828h32l101 92v-92h24v124h-24L1004 861v91h-24z"/><path fill-rule="evenodd" d="M798 828H899Q935 828 935 862V918Q935 952 899 952H798Q762 952 762 918V862Q762 828 798 828zM802 852Q786 852 786 868V912Q786 928 802 928H895Q911 928 911 912V868Q911 852 895 852z"/></g><circle cx="846" cy="889" r="14" fill="#FFF"/></svg>
+    </div>
+    <ul>
+      <li><button type="button" class="go" data-place="home"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></button></li>
+      <li><button type="button" class="go" data-place="create"><svg class="icon" aria-hidden="true"><use href="#i-create"/></svg><span>Create</span></button></li>
+      <li><button type="button" class="go" data-place="develop"><svg class="icon" aria-hidden="true"><use href="#i-develop"/></svg><span>Develop</span></button></li>
+      <li><button type="button" class="go" data-place="record"><svg class="icon" aria-hidden="true"><use href="#i-record"/></svg><span>Record</span></button></li>
+      <li><button type="button" class="go" data-place="learn"><svg class="icon" aria-hidden="true"><use href="#i-learn"/></svg><span>Learn</span></button></li>
+      <li><button type="button" class="go" data-place="projects"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><span>Projects</span></button></li>
+      <li><button type="button" class="go" data-place="system"><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg><span>System</span></button></li>
+    </ul>
+  </nav>
+
+  <main>
+    <button type="button" id="show-missions" class="quiet" aria-expanded="false" aria-controls="missions">Mission Center</button>
+    <div id="stage">
+      <section id="place-home" aria-label="EREN">
+        <canvas id="glow" aria-hidden="true"></canvas>
+        <canvas id="ring" aria-hidden="true"></canvas>
+        <canvas id="wave" aria-hidden="true"></canvas>
+        <div id="name"><h1>EREN</h1><p id="state">Not connected</p></div>
+        <button type="button" id="to-galaxy" class="quiet"><svg class="icon" aria-hidden="true"><use href="#i-galaxy"/></svg><span>Knowledge Galaxy</span></button>
+      </section>
+      <section class="place" id="place-create" aria-labelledby="h-create" hidden>
+        <h1 id="h-create">Create</h1>
+        <p class="aim">Make 3D scenes, games and videos with the programs on this computer.</p>
+        <ul class="plan">
+          <li><b>Blender</b><span>Give EREN simple tasks for a 3D scene.</span><span class="soon">Coming soon</span></li>
+          <li><b>Godot</b><span>Open and run your game project.</span><span class="soon">Coming soon</span></li>
+          <li><b>Video editing</b><span>Cut a recording in small steps that you approve.</span><span class="soon">Coming soon</span></li>
+        </ul>
+      </section>
+      <section class="place" id="place-develop" aria-labelledby="h-develop" hidden>
+        <h1 id="h-develop">Develop</h1>
+        <p class="aim">Read code and see where a project stands.</p>
+        <ul class="plan">
+          <li><b>Project explorer</b><span>The folders and files of a project.</span><span class="soon">Coming soon</span></li>
+          <li><b>Code viewer</b><span>Read a file, without changing it.</span><span class="soon">Coming soon</span></li>
+          <li><b>Git</b><span>The branch, changes and last commits.</span><span class="soon">Coming soon</span></li>
+        </ul>
+      </section>
+      <section class="place" id="place-record" aria-labelledby="h-record" hidden>
+        <h1 id="h-record">Record</h1>
+        <p class="aim">Record your screen and find the good moments again.</p>
+        <ul class="plan">
+          <li><b>Recording</b><span>Start and stop a recording after a clear command.</span><span class="soon">Coming soon</span></li>
+          <li><b>Markers</b><span>Mark a moment while you record.</span><span class="soon">Coming soon</span></li>
+          <li><b>Recordings</b><span>Your finished recordings in one list.</span><span class="soon">Coming soon</span></li>
+        </ul>
+      </section>
+      <section class="place wide" id="place-learn" aria-labelledby="h-learn" hidden>
+        <h1 id="h-learn">Learn</h1>
+        <p class="aim">Collect what you know and see how it belongs together.</p>
+        <div class="tabs" role="tablist" aria-label="Learn">
+          <button type="button" role="tab" id="tab-galaxy" aria-controls="galaxy" aria-selected="true">Knowledge Galaxy</button>
+          <button type="button" role="tab" id="tab-notes" aria-controls="notes" aria-selected="false">Notes</button>
+          <button type="button" role="tab" id="tab-flashcards" aria-controls="flashcards" aria-selected="false">Flashcards</button>
+        </div>
+        <div id="galaxy" role="tabpanel" aria-labelledby="tab-galaxy">
+          <canvas id="sky" aria-hidden="true"></canvas>
+          <div><span class="soon">Coming soon</span><p>Your notes will appear here as stars. Notes that belong together will be linked.</p></div>
+        </div>
+        <div id="notes" role="tabpanel" aria-labelledby="tab-notes" hidden>
+          <ul class="plan"><li><b>Notes</b><span>Write down what you learn.</span><span class="soon">Coming soon</span></li></ul>
+        </div>
+        <div id="flashcards" role="tabpanel" aria-labelledby="tab-flashcards" hidden>
+          <ul class="plan"><li><b>Flashcards</b><span>Practise with questions and answers.</span><span class="soon">Coming soon</span></li></ul>
+        </div>
+      </section>
+      <section class="place" id="place-projects" aria-labelledby="h-projects" hidden>
+        <h1 id="h-projects">Projects</h1>
+        <p class="aim">Your projects, missions and files.</p>
+        <ul class="plan">
+          <li><b>Projects</b><span>Everything that belongs to one project, in one place.</span><span class="soon">Coming soon</span></li>
+          <li><b>Mission Manager</b><span>Missions with their steps and history.</span><span class="soon">Coming soon</span></li>
+          <li><b>File search</b><span>Find files in the folders you allow.</span><span class="soon">Coming soon</span></li>
+        </ul>
+      </section>
+      <section class="place" id="place-system" aria-labelledby="h-system" hidden>
+        <h1 id="h-system">System</h1>
+        <p class="aim">How KYRON is doing on this computer.</p>
+        <ul class="plan">
+          <li><b>EREN Core</b><span>Answers your messages.</span><span class="real" id="system-core">Unknown</span></li>
+          <li><b>AI model</b><span>EREN answers without a model for now.</span><span class="real" id="system-model">Not connected</span></li>
+          <li><b>Connection</b><span>KYRON is reachable only from this computer.</span><span class="real">127.0.0.1:4710</span></li>
+          <li><b>Health</b><span>Processor, memory and storage.</span><span class="soon">Coming soon</span></li>
+          <li><b>Settings</b><span>The settings of KYRON.</span><span class="soon">Coming soon</span></li>
+        </ul>
+        <img class="logo" src="/logo.webp" loading="lazy" width="380" height="380" alt="The KYRON logo: a mechanical and a human hand meet in front of the letter K. The future, within reach.">
+      </section>
+    </div>
+    <section id="conversation" aria-label="Conversation with EREN">
+      <div id="lines">
+        <ol id="talk" role="log" aria-live="polite" aria-label="Conversation"></ol>
+        <p id="nothing">Nothing has been said yet.</p>
+      </div>
+      <p id="note" role="status"></p>
+      <form id="form">
+        <button type="button" id="unfold" aria-expanded="false" aria-controls="lines"><i aria-hidden="true"></i><span>Conversation</span></button>
+        <label class="unseen" for="text">Message to EREN</label>
+        <textarea id="text" rows="1" placeholder="Message to EREN" disabled></textarea>
+        <button id="send" type="submit" aria-label="Send" disabled><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
+      </form>
+    </section>
+  </main>
+
+  <aside id="missions" aria-label="Mission Center">
+    <header><h2>Mission Center</h2><span class="soon">Coming soon</span><button type="button" id="close-missions">Close</button></header>
+    <section><h3>Current mission</h3><p>The mission EREN is working on.</p></section>
+    <section><h3>Current task</h3><p>The step it is at right now.</p></section>
+    <section><h3>Progress</h3><p>How many steps are done.</p></section>
+    <section><h3>Next actions</h3><p>The steps that follow.</p></section>
+    <section><h3>Activity</h3><p>What was finished, stopped or refused.</p></section>
+  </aside>
+
+  <footer>
+    <span id="core"><i class="dot" aria-hidden="true"></i>Core: <b>Unknown</b></span>
+    <span id="model">AI model: <b>Not connected</b></span>
+    <span class="where">Only on this computer, 127.0.0.1:4710</span>
+    <span id="notice">Test version. Please use invented data only.</span>
+  </footer>
+</div>
 <noscript>KYRON needs JavaScript from this computer. Nothing is loaded from the internet.</noscript>
 </body>
 </html>

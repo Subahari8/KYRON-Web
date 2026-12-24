@@ -1,7 +1,7 @@
 """The local server of KYRON Web (M2 steps 3 and 4): the only file of ``webui`` that uses the network.
 
 It listens on 127.0.0.1 and nowhere else, on one fixed port that it does not share. ``webui.gate`` decides what
-is allowed, ``webui.messages`` talks to EREN; here are only connections, limits and answers. The page is three
+is allowed, ``webui.messages`` talks to EREN; here are only connections, limits and answers. The page is four
 files, read once at the start; no address in a request ever becomes a path.
 
 Python's own web server is not used: it shares its port, looks up the computer's name, changes some addresses
@@ -47,12 +47,13 @@ _HEADERS = ("Connection: close", "Cache-Control: no-store",
             "X-Content-Type-Options: nosniff", "X-Frame-Options: DENY", "Referrer-Policy: no-referrer",
             "Cross-Origin-Resource-Policy: same-origin", "Cross-Origin-Opener-Policy: same-origin",
             "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-            "frame-ancestors 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; "
-            "trusted-types 'none'")  # the browser itself refuses foreign code and text that would become code
+            "img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; "
+            # the browser itself refuses foreign code and text that would become code
+            "require-trusted-types-for 'script'; trusted-types 'none'")
 
 STATIC = Path(__file__).resolve().parent / "static"
 _FILES = {Route.PAGE: ("index.html", "text/html"), Route.SCRIPT: ("app.js", "text/javascript"),
-          Route.STYLE: ("style.css", "text/css")}
+          Route.STYLE: ("style.css", "text/css"), Route.LOGO: ("logo.webp", "image/webp")}
 
 
 class PortUnavailable(RuntimeError):
@@ -336,7 +337,7 @@ def _parsed(head: bytes) -> tuple[str, str, list[tuple[str, str]]]:
 
 
 def _files() -> dict[Route, _Content]:
-    """Read the three files of the page."""
+    """Read the four files of the page."""
     found = {}
     for route, (name, kind) in _FILES.items():
         try:
@@ -351,7 +352,8 @@ def _json(content: dict[str, object]) -> _Content:
 
 
 def _response(status: int, content: _Content) -> bytes:
-    lines = (f"HTTP/1.1 {status} {_WORDS[status]}", f"Content-Type: {content.kind}; charset=utf-8", *_HEADERS,
+    kind = content.kind if content.kind.startswith("image/") else f"{content.kind}; charset=utf-8"
+    lines = (f"HTTP/1.1 {status} {_WORDS[status]}", f"Content-Type: {kind}", *_HEADERS,
              f"Content-Length: {len(content.body)}")
     return "\r\n".join(lines).encode("ascii") + b"\r\n\r\n" + content.body
 

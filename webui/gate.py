@@ -42,6 +42,7 @@ class Route(Enum):
     PAGE = "page"
     SCRIPT = "script"
     STYLE = "style"
+    LOGO = "logo"
     SIGN_IN = "sign-in"
     MESSAGE = "message"
     UPDATES = "updates"
@@ -51,6 +52,7 @@ _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path 
     "/": ("GET", Route.PAGE),
     "/app.js": ("GET", Route.SCRIPT),
     "/style.css": ("GET", Route.STYLE),
+    "/logo.webp": ("GET", Route.LOGO),
     "/api/sign-in": ("POST", Route.SIGN_IN),
     "/api/message": ("POST", Route.MESSAGE),
     "/api/updates": ("POST", Route.UPDATES),

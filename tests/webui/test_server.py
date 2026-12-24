@@ -222,22 +222,24 @@ def test_without_news_the_wait_ends(place, monkeypatch):
 
 @pytest.mark.parametrize("target, name, kind", [("/", "index.html", "text/html"), ("/app.js", "app.js",
     "text/javascript"),
-                                                ("/style.css", "style.css", "text/css")])
-def test_the_three_files_of_the_page(place, target, name, kind):
+                                                ("/style.css", "style.css", "text/css"),
+                                                ("/logo.webp", "logo.webp", "image/webp")])
+def test_the_four_files_of_the_page(place, target, name, kind):
     status, headers, body = place.raw(f"GET {target} HTTP/1.1\r\n".encode() + HOST + b"\r\n\r\n")
-    assert status == 200 and headers["content-type"] == f"{kind}; charset=utf-8"
+    assert status == 200 and headers["content-type"] == (kind if name == "logo.webp" else f"{kind}; charset=utf-8")
     assert body == (REPO_ROOT / "webui" / "static" / name).read_bytes()
 
 
 @pytest.mark.parametrize("target", ["/index.html", "/static/app.js", "/static/", "/app.js/../server.py", "/app.js.bak",
-                                    "/..\\server.py", "/%2e%2e/server.py", "/favicon.ico", "/webui/static/index.html"])
+                                    "/..\\server.py", "/%2e%2e/server.py", "/favicon.ico", "/webui/static/index.html",
+                                    "/logo.webp?x", "/LOGO.webp", "/logo.png"])
 def test_no_other_file_can_be_had(place, target):
     status, _, body = place.raw(f"GET {target} HTTP/1.1\r\n".encode() + HOST + b"\r\n\r\n")
     assert status == 404 and json.loads(body) == {"error": "There is nothing here."}
 
 
 def test_the_files_are_read_once_and_a_missing_one_is_told(tmp_path, monkeypatch):
-    for name in ("index.html", "app.js", "style.css"):
+    for name in ("index.html", "app.js", "style.css", "logo.webp"):
         (tmp_path / name).write_text(f"invented {name}", encoding="utf-8")
     monkeypatch.setattr(server, "STATIC", tmp_path)
     place = Place()
@@ -259,7 +261,7 @@ def test_every_answer_carries_the_protections(place):
         assert headers["cross-origin-resource-policy"] == "same-origin" and headers["referrer-policy"] == "no-referrer"
         assert headers["cross-origin-opener-policy"] == "same-origin"
         rules = headers["content-security-policy"].split("; ")
-        assert {"script-src 'self'", "style-src 'self'", "connect-src 'self'", "frame-ancestors 'none'",
+        assert {"script-src 'self'", "style-src 'self'", "connect-src 'self'", "img-src 'self'", "frame-ancestors 'none'",
             "base-uri 'none'",
                 "form-action 'none'", "require-trusted-types-for 'script'", "trusted-types 'none'"} == set(rules[1:])
         assert not any(name.startswith("access-control-") or name in ("server", "set-cookie") for name in headers)

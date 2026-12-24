@@ -54,7 +54,8 @@ def length(number: object = 2) -> tuple[str, str]:
 # -- what is allowed -------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("target, route", [("/", Route.PAGE), ("/app.js", Route.SCRIPT), ("/style.css", Route.STYLE)])
+@pytest.mark.parametrize("target, route", [("/", Route.PAGE), ("/app.js", Route.SCRIPT), ("/style.css", Route.STYLE),
+                                           ("/logo.webp", Route.LOGO)])
 def test_the_page_files_need_no_key(door, target, route):
     admitted = door.admit("GET", target, [HOST])
     assert (admitted.route, admitted.length) == (route, 0)
@@ -272,7 +273,7 @@ def test_the_longest_message_of_eren_fits(door):
         assert door.value(Route.MESSAGE, json.dumps({"text": text}, ensure_ascii=False).encode()) == text
 
 
-@pytest.mark.parametrize("route", [Route.PAGE, Route.SCRIPT, Route.STYLE])
+@pytest.mark.parametrize("route", [Route.PAGE, Route.SCRIPT, Route.STYLE, Route.LOGO])
 def test_page_files_have_no_value(door, route):
     with pytest.raises(ValueError):
         door.value(route, b"{}")

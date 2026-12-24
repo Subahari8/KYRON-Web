@@ -9,6 +9,7 @@ from __future__ import annotations
 import http.server
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -474,6 +475,184 @@ def test_dropped_messages_are_told(brave, site):
     assert len(tab.lines()) == site.messages._limit
 
 
+# -- the dashboard ---------------------------------------------------------------------------------
+
+PLACES = ["home", "create", "develop", "record", "learn", "projects", "system"]
+SEEN = "PLACES.filter(p => document.getElementById('place-' + p).getClientRects().length)"
+
+
+def places(tab: Tab) -> object:
+    """The workspaces that can be seen, the marked way and the address."""
+    return tab.run(f"(() => {{ const PLACES = {PLACES}; return [{SEEN}, "
+                   "[...document.querySelectorAll('.go[aria-current]')].map(e => e.dataset.place), location.hash]; })()")
+
+
+def press(tab: Tab, key: str, **more: object) -> None:
+    tab.run("document.activeElement.blur()")
+    tab.run(f"void document.body.dispatchEvent(new KeyboardEvent('keydown', {{key: {json.dumps(key)}, bubbles: true, "
+            f"cancelable: true, ...{json.dumps(more)}}}))")
+
+
+def way(tab: Tab, name: str) -> None:
+    tab.run(f"document.querySelector('.go[data-place={name}]').click()")
+
+
+def test_every_workspace_opens_by_mouse_and_key_and_stays_after_a_reload(tab):
+    for number, name in enumerate(PLACES, 1):
+        expected = [[name], [name], "" if name == "home" else f"#/{name}"]
+        press(tab, "1" if name != "home" else "2")
+        press(tab, str(number))
+        assert places(tab) == expected
+        way(tab, "system" if name != "system" else "home")
+        way(tab, name)
+        assert places(tab) == expected and tab.run("document.title") == "KYRON"
+    tab.ask("Page.reload")
+    tab.until("document.readyState === 'complete' && document.getElementById('core').innerText === 'Core: Ready'")
+    assert places(tab) == [["system"], ["system"], "#/system"]  # and it was no code: the page is still signed in
+
+
+def test_back_leads_to_the_workspace_before(tab):
+    way(tab, "learn")
+    way(tab, "record")
+    for expected in ("learn", "home"):
+        tab.run("history.back()")
+        tab.until(f"document.body.dataset.place === '{expected}'")
+        assert places(tab)[0] == [expected]
+    assert tab.text("core") == "Core: Ready"
+
+
+@pytest.mark.parametrize("address", ["#/invented", "#/", "#/HOME", "#/constructor", "#/learn/x"])
+def test_an_unknown_workspace_is_home_and_no_code(brave, site, address):
+    user = brave.user()
+    first = brave.tab(site.link(), user)
+    first.until("document.getElementById('core').innerText.includes('Ready')")
+    first.run(f"location.hash = {json.dumps(address)}")
+    time.sleep(0.3)
+    assert places(first)[0] == ["home"] and first.text("core") == "Core: Ready" and first.text("note") == ""
+
+
+def test_a_new_link_works_from_every_workspace(tab, site):
+    way(tab, "learn")
+    tab.go(site.link())
+    tab.until("location.hash === '' && document.getElementById('core').innerText === 'Core: Ready'")
+    assert places(tab)[0] == ["home"]
+
+
+def test_what_does_not_work_yet_says_so_and_nothing_is_invented(tab):
+    assert "Coming soon" in str(tab.run("document.getElementById('missions').textContent"))
+    for name in PLACES:
+        way(tab, name)
+        text = tab.text(f"place-{name}")
+        assert name == "home" or "Coming soon" in text
+        everything = str(tab.run("document.body.innerText")).replace("127.0.0.1:4710", "").replace("3D", "")
+        assert not re.search(r"[0-9]", everything), (name, everything)  # no share, size, date or count
+    way(tab, "learn")
+    for name in ("notes", "flashcards", "galaxy"):
+        tab.run(f"document.getElementById('tab-{name}').click()")
+        assert "Coming soon" in tab.text(name)
+        assert tab.run("[...document.querySelectorAll('[role=tabpanel]')].filter(e => !e.hidden)"
+                       ".map(e => e.id)") == [name]
+
+
+def test_home_leads_to_the_knowledge_galaxy(tab):
+    way(tab, "learn")
+    tab.run("document.getElementById('tab-notes').click()")
+    way(tab, "home")
+    tab.run("document.getElementById('to-galaxy').click()")
+    assert places(tab)[0] == ["learn"] and "Your notes will appear here" in tab.text("galaxy")
+
+
+def test_the_conversation_goes_along_into_every_workspace(tab, site):
+    tab.write("a begun text 3", "")  # the number is text, not a way to another workspace
+    assert places(tab)[0] == ["home"]
+    way(tab, "projects")
+    assert tab.run("document.getElementById('text').value") == "a begun text 3"
+    lines = "document.getElementById('lines').getClientRects().length > 0"
+    assert not tab.run(lines)
+    press(tab, "k", ctrlKey=True)
+    assert tab.run(lines) and tab.run("document.activeElement.id") == "text"
+    assert "Nothing has been said yet" in tab.text("lines")
+    press(tab, "Escape")
+    assert not tab.run(lines)
+    tab.run("document.getElementById('send').click()")
+    assert until(lambda: site.eren.requests == ["a begun text 3"])
+    tab.until(lines)  # after sending, it opens for the answer
+    assert "a begun text 3" in tab.text("talk")
+    way(tab, "create")
+    site.messages.on_result(result(1, "the answer"))
+    tab.until("document.getElementById('unfold').innerText === 'New answer'")
+    tab.run("document.getElementById('unfold').click()")
+    assert "the answer" in tab.text("talk") and tab.text("unfold") == "Conversation"
+
+
+def test_erens_core_shows_the_real_state(brave, site, tab):
+    assert tab.text("state") == "Ready" and tab.run("document.body.dataset.core") == "ready"
+    stranger = brave.tab(site.address + "/")
+    stranger.shows("Not signed in.")
+    assert stranger.text("state") == "Not connected" and stranger.run("document.body.dataset.core") == "unknown"
+    site.messages.on_status(FacadeStatus(FacadeState.PROCESSING))
+    tab.until("document.getElementById('state').innerText === 'Working'")
+    way(tab, "system")
+    assert (tab.text("system-core"), tab.text("system-model")) == ("Working", "Not connected")
+    way(tab, "home")
+    site.server.stop()
+    tab.until("document.getElementById('state').innerText === 'Stopped'")
+
+
+def picture(tab: Tab, name: str) -> object:
+    return tab.run(f"document.getElementById('{name}').toDataURL()")
+
+
+def test_only_the_wave_moves_and_only_while_eren_works(tab, site):
+    ring, wave = picture(tab, "ring"), picture(tab, "wave")
+    time.sleep(0.4)
+    assert (picture(tab, "ring"), picture(tab, "wave")) == (ring, wave)
+    site.messages.on_status(FacadeStatus(FacadeState.PROCESSING))
+    tab.until("document.getElementById('state').innerText === 'Working'")
+    ring, wave = picture(tab, "ring"), picture(tab, "wave")
+    tab.until(f"document.getElementById('wave').toDataURL() !== {json.dumps(wave)}")
+    assert picture(tab, "ring") == ring
+
+
+def test_nothing_moves_if_windows_shall_show_fewer_animations(tab, site):
+    tab.ask("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+    site.messages.on_status(FacadeStatus(FacadeState.PROCESSING))
+    tab.until("document.getElementById('state').innerText === 'Working'")
+    wave = picture(tab, "wave")
+    time.sleep(0.4)
+    assert picture(tab, "wave") == wave
+    assert tab.run("document.getAnimations().length") == 0
+
+
+def test_the_logo_is_shown_in_system(tab, site):
+    way(tab, "system")
+    tab.until("document.querySelector('.logo').naturalWidth > 0")
+    assert tab.run("document.querySelector('.logo').src") == site.address + "/logo.webp"
+
+
+@pytest.mark.parametrize("width, height", [(1920, 1080), (1366, 768), (1024, 768), (768, 1024), (390, 844), (360, 560)])
+def test_everything_can_be_reached_at_every_size(tab, site, width, height):
+    site.messages.on_result(result(1, "x" * 600))
+    tab.shows("xxx")
+    tab.ask("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False)
+    inside = ("(() => [...document.querySelectorAll('.go, #text, #send, #notice, #core, #to-galaxy, #show-missions')]"
+              ".filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.top < 0 "
+              "|| r.right > innerWidth + 1 || r.bottom > innerHeight + 1); }).map(e => e.id || e.innerText))()")
+    for name in PLACES:
+        way(tab, name)
+        assert tab.run(inside) == [] and tab.run("document.documentElement.scrollWidth <= innerWidth"), name
+    shown = "document.getElementById('missions').getBoundingClientRect().left < innerWidth && " \
+            "getComputedStyle(document.getElementById('missions')).visibility === 'visible'"
+    if width <= 1240:
+        assert not tab.run(shown)
+        tab.run("document.getElementById('show-missions').click()")
+        tab.until(shown)
+        press(tab, "Escape")
+        tab.until(f"!({shown})")
+    else:
+        assert tab.run(shown)
+
+
 # -- attacks ---------------------------------------------------------------------------------------
 
 HOSTILE = ["<script>window.hit=1</script>", "<img src=x onerror='window.hit=1'>", "<svg onload=window.hit=1>",
@@ -529,6 +708,7 @@ const load = (kind,
   await attempt('blind send', async () => (await fetch(home + '/api/message', {method: 'POST', mode: 'no-cors',
       body: '{"text":"evil"}'})).type);
   await attempt('script', () => load('script', e => { e.src = home + '/app.js'; }));
+  await attempt('logo', () => load('img', e => { e.src = home + '/logo.webp'; }));
   await attempt('window', async () => { const w = open(home + '/'); await new Promise(d => setTimeout(d, 700));
       try { return w.document.title; } catch (e) { return e.name; } });
   const frame = document.createElement('iframe'); frame.src = home + '/'; document.body.append(frame);
@@ -568,7 +748,7 @@ def test_another_website_can_neither_read_nor_send(brave, site):
         evil.shutdown()
         evil.server_close()
         thread.join()
-    assert seen["read page"] == seen["read api"] == "TypeError" and seen["script"] == "refused", seen
+    assert seen["read page"] == seen["read api"] == "TypeError" and seen["script"] == seen["logo"] == "refused", seen
     assert seen["blind send"] in ("opaque", "TypeError") and seen["window"] != "KYRON", seen
     assert seen["frame"] == "0 null", seen
     assert site.eren.requests == []
