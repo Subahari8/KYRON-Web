@@ -11,11 +11,39 @@ import json
 import socket
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 MODEL = "llama3.2:3b"
+HANG_SECONDS = 30.0  # at most; ``stop()`` ends it at once
+STOP_SECONDS = 5.0  # for the request threads to end
+
+
+class _Server(ThreadingHTTPServer):
+    """Knows its request threads, so that ``stop()`` can wait for them."""
+
+    daemon_threads = True
+
+    def __init__(self, *arguments: Any) -> None:
+        self.ending = threading.Event()  # what hangs on purpose waits for this
+        self.request_threads: list[threading.Thread] = []
+        super().__init__(*arguments)
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        thread = threading.Thread(target=self.process_request_thread, args=(request, client_address), daemon=True)
+        self.request_threads.append(thread)
+        thread.start()
+
+    def hold(self, gate: threading.Event | None = None, seconds: float = HANG_SECONDS) -> bool:
+        """Wait for ``gate``, or for ``seconds``; return whether the server has been stopped meanwhile."""
+        end = time.monotonic() + seconds
+        while not self.ending.is_set() and (left := end - time.monotonic()) > 0:
+            if gate is None:
+                self.ending.wait(left)
+            elif gate.wait(min(left, 0.02)):
+                break
+        return self.ending.is_set()
 
 
 class FakeOllama:
@@ -38,7 +66,6 @@ class FakeOllama:
         self.raw_version_reply: bytes | None = None
         self.hang_all = False
         self.chunked = False
-        self.life = 0  # increases each time the server stops (a new process starts empty)
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -76,7 +103,8 @@ class FakeOllama:
             def do_GET(self) -> None:  # noqa: N802
                 fake.requests.append(("GET", self.path, {}, fake.visible()))
                 if fake.hang_all:
-                    time.sleep(30)
+                    self.server.hold()
+                    self.close_connection = True
                     return
                 if self.path == "/api/version":
                     if fake.raw_version_reply is not None:
@@ -95,33 +123,39 @@ class FakeOllama:
                 body = self._read()
                 fake.requests.append(("POST", self.path, body, fake.visible()))
                 if fake.hang_all:
-                    time.sleep(30)
+                    self.server.hold()
+                    self.close_connection = True
                     return
                 if self.path == "/api/generate":
                     model, keep = body.get("model"), body.get("keep_alive")
-                    life = fake.life
+                    loaded = fake.loaded  # that of this life; the next start has another one
                     if keep == 0:
                         fake.loaded.pop(model, None)
                         self._send(200, {"model": model, "done": True, "done_reason": "unload"})
                         return
                     if model not in fake.loaded:  # only a real load is slow; a keep-alive change is not
                         if fake.load_gate is not None:
-                            fake.load_gate.wait(30)
+                            self.server.hold(fake.load_gate)
                         if fake.load_delay:
-                            time.sleep(fake.load_delay)
+                            self.server.hold(seconds=fake.load_delay)
                         if fake.on_load is not None:
                             fake.on_load()
-                    if life != fake.life:  # this "process" ended meanwhile: its work is lost
+                    if self.server.ending.is_set():  # this "process" ended meanwhile: its work is lost
+                        self.close_connection = True
                         return
                     if not fake.load_ok:
                         self._send(500, {"error": "load failed"})
                         return
-                    fake.loaded[model] = keep
+                    loaded[model] = keep
                     self._send(200, {"model": model, "done": True, "done_reason": "load"})
                 elif self.path == "/api/chat":
+                    loaded = fake.loaded
                     if fake.chat_gate is not None:
-                        fake.chat_gate.wait(30)
-                    fake.loaded[body.get("model")] = body.get("keep_alive")
+                        self.server.hold(fake.chat_gate)
+                    if self.server.ending.is_set():
+                        self.close_connection = True
+                        return
+                    loaded[body.get("model")] = body.get("keep_alive")
                     self._send(200, {"message": {"role": "assistant", "content": "hi"}, "done": True})
                 else:
                     self._send(404, {"error": "not found"})
@@ -132,7 +166,8 @@ class FakeOllama:
             port = probe.getsockname()[1]
             probe.close()
         self._handler = Handler
-        self._server: ThreadingHTTPServer | None = None
+        self._server: _Server | None = None
+        self._left: list[threading.Thread] = []  # request threads that an earlier stop could not end
         self.port = port
         if listen:
             self.start()
@@ -144,26 +179,49 @@ class FakeOllama:
     def start(self) -> "FakeOllama":
         """Listen and answer (again, on the same port, after ``stop()``)."""
         if self._server is None:
-            server = ThreadingHTTPServer(("127.0.0.1", self.port), self._handler)
-            server.daemon_threads = True
+            server = _Server(("127.0.0.1", self.port), self._handler)
             threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
             self._server = server
         return self
 
     def stop(self) -> None:
-        """Stop listening: later connections are refused (as when the Ollama process has ended)."""
+        """Stop listening: later connections are refused (as when the Ollama process has ended).
+
+        Also ends what hangs on purpose and waits for every request thread; one that does not end is an error, now
+        and at every later stop until it has ended.
+        """
         server, self._server = self._server, None
-        self.life += 1
-        self.loaded.clear()
+        if server is not None:
+            server.ending.set()  # before the next line: a late request then sees it and loads nothing
+        self.loaded = {}
         if server is not None:
             server.shutdown()
             server.server_close()
+            self._left += server.request_threads
+        end = time.monotonic() + STOP_SECONDS
+        for thread in self._left:
+            thread.join(max(end - time.monotonic(), 0))
+        self._left = [thread for thread in self._left if thread.is_alive()]
+        assert not self._left, (f"{len(self._left)} request thread(s) of the Ollama stand-in did not end in "
+                                f"{STOP_SECONDS} s")
 
     def paths(self, *, only_hidden: bool = False) -> list[str]:
         return [p for _, p, _, v in self.requests if not only_hidden or not v]
 
     def generates(self) -> list[dict[str, Any]]:
         return [b for _, p, b, _ in self.requests if p == "/api/generate"]
+
+
+def stop_all(things: Iterable[Any]) -> None:
+    """Stop every one, also if another one fails; then tell all errors."""
+    errors = []
+    for thing in things:
+        try:
+            thing.stop()
+        except Exception as error:  # noqa: BLE001 - told below
+            errors.append(error)
+    if errors:
+        raise ExceptionGroup("not everything was stopped", errors)
 
 
 class FakeServer:

@@ -30,7 +30,7 @@ from eren.ai.runtime import (
 )
 from eren.ai.service import AIService
 from integrations.ollama.server import OllamaStartError
-from tests.eren.ai.fake_ollama_server import MODEL, FakeOllama, FakeServerFactory, wait_for
+from tests.eren.ai.fake_ollama_server import MODEL, FakeOllama, FakeServerFactory, stop_all, wait_for
 
 MESSAGES = [Message("user", "hello")]
 
@@ -45,11 +45,9 @@ def provider(config: AIConfig) -> OllamaProvider:
 def made() -> Iterator[list]:
     things: list = []
     yield things
-    for thing in things:
-        if isinstance(thing, AIRuntime):
-            thing.stop()
-        elif isinstance(thing, FakeOllama):
-            thing.stop()
+    fakes = [thing for thing in things if isinstance(thing, FakeOllama)]
+    stop_all([thing for thing in things if isinstance(thing, (AIRuntime, FakeOllama))] + fakes)  # the runtime hides an
+    # error of its stand-in, so each one is asked again at the end
 
 
 def make(made: list, *, listen: bool, factory: FakeServerFactory | None = None, ai_timeout: float | None = None,

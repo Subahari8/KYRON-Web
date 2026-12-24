@@ -12,7 +12,9 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -325,16 +327,85 @@ def test_the_desktop_composition_is_unchanged():
 # -- 9: start and stop -----------------------------------------------------------------------------
 
 
+@contextmanager
+def every_thread_ends(eren: ErenFacade, release: threading.Event | None = None, seconds: float = 5) -> Iterator[set]:
+    """Whatever happens in this block, EREN is stopped and its threads have ended afterwards; the first error stays."""
+    before = set(threading.enumerate())
+
+    def end() -> None:
+        if release is not None:
+            release.set()
+        eren.stop()
+        for thread in set(threading.enumerate()) - before:
+            thread.join(seconds)
+        left = sorted(thread.name for thread in set(threading.enumerate()) - before)
+        assert left == [], f"still running: {left}"
+    try:
+        yield before
+    except BaseException as reason:
+        try:
+            end()
+        except BaseException as error:  # noqa: BLE001 - told beside the first one
+            reason.add_note(f"the cleanup failed too: {error}")
+        raise
+    end()
+
+
+def hanging(eren: ErenFacade, monkeypatch: pytest.MonkeyPatch) -> tuple[threading.Event, threading.Event]:
+    """Let every request hang; return the events for "it hangs" and "go on"."""
+    entered, release, real = threading.Event(), threading.Event(), eren._handler.handle
+    monkeypatch.setattr(eren, "_stop_timeout", 0.2)
+    monkeypatch.setattr(eren._handler, "handle", lambda text: (entered.set(), release.wait(30), real(text))[-1])
+    return entered, release
+
+
 def test_eren_starts_and_stops_cleanly(guarded, paths):
-    before = {t.name for t in threading.enumerate()}
     eren = create_web_facade(paths)
-    eren.start()
-    assert eren.status().state is FacadeState.IDLE
-    eren.stop()
-    eren.stop()  # harmless
-    assert eren.status().state is FacadeState.STOPPED
-    assert {t.name for t in threading.enumerate()} == before
+    with every_thread_ends(eren) as before:
+        eren.start()
+        assert eren.status().state is FacadeState.IDLE
+        eren.stop()
+        eren.stop()  # harmless
+        assert eren.status().state is FacadeState.STOPPED
+        assert set(threading.enumerate()) <= before  # EREN has left no thread; an older one may end meanwhile
     paths.memory.parent.joinpath("free.txt").write_text("nothing is left open", encoding="utf-8")
+
+
+def test_eren_stops_within_its_bound_although_a_request_hangs(guarded, paths, monkeypatch, caplog):
+    eren = create_web_facade(paths)
+    entered, release = hanging(eren, monkeypatch)
+    with every_thread_ends(eren, release) as before:
+        eren.start()
+        eren.submit(ErenRequest("hello"))
+        assert entered.wait(5)
+        began = time.monotonic()
+        eren.stop()
+        assert time.monotonic() - began < 3
+        assert eren.status().state is FacadeState.STOPPED and "did not stop within 0.2 s" in caplog.text
+        left = [thread.name for thread in set(threading.enumerate()) - before]
+        assert left == [facade_module.WORKER_NAME]  # the hanging one alone, and it is told
+
+
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+def test_a_failed_check_leaves_no_thread_and_stays_the_first_error(guarded, paths, monkeypatch, cleanup_fails):
+    eren, go = create_web_facade(paths), threading.Event()
+    before, other = set(threading.enumerate()), threading.Thread(target=go.wait)
+    entered, release = hanging(eren, monkeypatch)
+    try:
+        with pytest.raises(AssertionError, match="the first error") as caught:
+            with every_thread_ends(eren, release, 0.5):
+                eren.start()
+                eren.submit(ErenRequest("hello"))
+                assert entered.wait(5)
+                if cleanup_fails:
+                    other.start()
+                raise AssertionError("the first error")
+        assert ("still running" in str(getattr(caught.value, "__notes__", ""))) is cleanup_fails
+    finally:
+        go.set()
+        if cleanup_fails:
+            other.join(5)
+    assert set(threading.enumerate()) <= before
 
 
 # -- 7, 9, 10: with the real guard, in an own process ----------------------------------------------
