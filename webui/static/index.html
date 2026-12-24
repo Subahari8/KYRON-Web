@@ -17,6 +17,7 @@
   <symbol id="i-projects" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
   <symbol id="i-system" viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9M13 7a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M6 17a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0"/></symbol>
   <symbol id="i-galaxy" viewBox="0 0 24 24"><path d="M6 7l6 4 7-5M12 11l-3 7M12 11l7 5M5 7a1.200 1.200 0 1 0 2 0 1.200 1.200 0 1 0-2 0M18 6a1.200 1.200 0 1 0 2 0 1.200 1.200 0 1 0-2 0M8 18a1.200 1.200 0 1 0 2 0 1.200 1.200 0 1 0-2 0M18 16a1.200 1.200 0 1 0 2 0 1.200 1.200 0 1 0-2 0"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 10h18M7 6v4m5-4v4m5-4v4M10 13l4 2-4 2z"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
 </svg>
 <div id="kyron">
@@ -46,14 +47,51 @@
         <div id="name"><h1>EREN</h1><p id="state">Not connected</p></div>
         <button type="button" id="to-galaxy" class="quiet"><svg class="icon" aria-hidden="true"><use href="#i-galaxy"/></svg><span>Knowledge Galaxy</span></button>
       </section>
-      <section class="place" id="place-create" aria-labelledby="h-create" hidden>
+      <section class="place wide" id="place-create" aria-labelledby="h-create" hidden>
         <h1 id="h-create">Create</h1>
-        <p class="aim">Make 3D scenes, games and videos with the programs on this computer.</p>
-        <ul class="plan">
-          <li><b>Blender</b><span>Give EREN simple tasks for a 3D scene.</span><span class="soon">Coming soon</span></li>
-          <li><b>Godot</b><span>Open and run your game project.</span><span class="soon">Coming soon</span></li>
-          <li><b>Video editing</b><span>Cut a recording in small steps that you approve.</span><span class="soon">Coming soon</span></li>
-        </ul>
+        <div class="desk">
+          <section class="whole">
+            <h2>Quick create</h2>
+            <ul>
+              <li class="app">
+                <svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg>
+                <h3>OpenShot</h3>
+                <p>Edit a video</p>
+                <span class="real">Not connected</span><span class="soon">Coming soon</span>
+              </li>
+              <li class="app">
+                <svg class="icon" aria-hidden="true"><use href="#i-record"/></svg>
+                <h3>OBS Studio</h3>
+                <p>Record your screen</p>
+                <span class="real">Not connected</span><span class="soon">Coming soon</span>
+              </li>
+            </ul>
+          </section>
+          <section>
+            <header><h2>Recent creations</h2><span class="soon">Coming soon</span></header>
+            <p>What you make with KYRON will be listed here.</p>
+          </section>
+          <section>
+            <header><h2>AI inspiration</h2><span class="soon">Coming soon</span></header>
+            <p>Ideas from EREN, once its AI model is connected.</p>
+          </section>
+          <section>
+            <h2>Quick actions</h2>
+            <div class="actions">
+              <button type="button" class="quiet" data-go="conversation">Talk to EREN</button>
+              <button type="button" class="quiet" data-go="record">Go to Record</button>
+              <button type="button" class="quiet" data-go="projects">Go to Projects</button>
+            </div>
+          </section>
+          <section>
+            <header><h2>Continue current project</h2><span class="soon">Coming soon</span></header>
+            <p>The project you worked on last will wait here.</p>
+          </section>
+          <section class="whole">
+            <header><h2>Favourite templates</h2><span class="soon">Coming soon</span></header>
+            <p>Styles and layouts you want to use again.</p>
+          </section>
+        </div>
       </section>
       <section class="place" id="place-develop" aria-labelledby="h-develop" hidden>
         <h1 id="h-develop">Develop</h1>
@@ -116,6 +154,7 @@
     </div>
     <section id="conversation" aria-label="Conversation with EREN">
       <div id="lines">
+        <header id="talk-head"><button type="button" id="back" class="quiet">Back to Create</button><h2>Conversation with EREN</h2></header>
         <ol id="talk" role="log" aria-live="polite" aria-label="Conversation"></ol>
         <p id="nothing">Nothing has been said yet.</p>
       </div>

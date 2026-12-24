@@ -29,6 +29,7 @@ let shown = 0; // the number of the last event on the page
 let run = null; // the key of the run whose conversation is on the page
 let sending = false;
 let place = "home";
+let left_at = null; // where the keyboard was in Create before the conversation took its place
 let frame = 0;
 
 async function ask(what, content) {
@@ -246,7 +247,9 @@ function show_tab(name) {
   draw();
 }
 
-function unfold(yes) { // outside Home the conversation opens above the message field
+function unfold(yes) { // outside Home the conversation opens above the message field; in Create it takes its place
+  const was = document.body.classList.contains("open");
+  if (yes && !was) left_at = place === "create" ? document.activeElement : null;
   document.body.classList.toggle("open", yes);
   part("unfold").setAttribute("aria-expanded", yes);
   if (yes || place === "home") {
@@ -254,6 +257,12 @@ function unfold(yes) { // outside Home the conversation opens above the message 
     part("unfold").querySelector("span").textContent = "Conversation";
     part("talk").scrollTop = part("talk").scrollHeight;
   }
+  if (yes || !left_at) return;
+  if (place === "create") {
+    document.activeElement.blur();
+    left_at.focus({preventScroll: true});
+  }
+  left_at = null;
 }
 
 function announce() {
@@ -519,6 +528,14 @@ part("to-galaxy").addEventListener("click", () => {
   go("learn");
 });
 part("unfold").addEventListener("click", () => unfold(!document.body.classList.contains("open")));
+part("back").addEventListener("click", () => unfold(false));
+for (const way of document.querySelectorAll("[data-go]")) way.addEventListener("click", () => {
+  if (way.dataset.go !== "conversation") go(way.dataset.go);
+  else {
+    unfold(true);
+    part("text").focus();
+  }
+});
 part("show-missions").addEventListener("click", () => {
   open_missions(true);
   part("close-missions").focus();
@@ -530,8 +547,9 @@ part("close-missions").addEventListener("click", () => {
 addEventListener("keydown", event => {
   if (event.ctrlKey && event.key.toLowerCase() === "k") {
     event.preventDefault();
-    unfold(place === "home" || !document.body.classList.contains("open"));
-    part("text").focus();
+    const yes = place === "home" || !document.body.classList.contains("open");
+    unfold(yes);
+    if (yes || place !== "create") part("text").focus(); // Create gets the keyboard back where it was
   } else if (event.key === "Escape") {
     unfold(false);
     open_missions(false);

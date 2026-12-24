@@ -728,6 +728,175 @@ def test_everything_can_be_reached_at_every_size(tab, site, width, height):
         assert tab.run(shown)
 
 
+# -- the workspace Create ----------------------------------------------------------------------------
+
+SECTIONS = ["Quick create", "Recent creations", "AI inspiration", "Quick actions", "Continue current project",
+            "Favourite templates"]
+MODE = "getComputedStyle(document.getElementById('talk-head')).display !== 'none'"  # the conversation fills the middle
+
+
+def size(tab: Tab, width: int, height: int) -> None:
+    tab.ask("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False)
+
+
+def seen(tab: Tab, selector: str) -> bool:
+    """Whether a user really sees the element: it has a place, is visible and is not covered in its middle."""
+    return tab.run(f"""(() => {{ const e = document.querySelector({json.dumps(selector)});
+        const r = e.getBoundingClientRect();
+        const top = document.elementFromPoint(r.x + r.width / 2, r.y + Math.min(r.height, innerHeight - r.y) / 2);
+        return r.width > 0 && getComputedStyle(e).visibility === 'visible' && e.contains(top); }})()""")
+
+
+@pytest.fixture
+def create(tab) -> Tab:
+    size(tab, 1920, 1080)
+    way(tab, "create")
+    return tab
+
+
+def test_create_shows_its_sections_without_a_banner(create):
+    titles = create.run("[...document.querySelectorAll('#place-create h2')].map(e => e.innerText)")
+    assert titles == SECTIONS and create.run("document.querySelectorAll('#place-create h1').length") == 1
+    assert "hub" not in create.text("place-create").lower()
+    first = create.run("document.querySelector('#place-create h2').getBoundingClientRect().top")
+    assert first < 160  # the sections begin right at the top
+
+
+def test_create_offers_openshot_and_obs_and_says_that_they_are_not_connected(create):
+    apps = create.run("[...document.querySelectorAll('#place-create .app')].map(e => e.innerText.split('\\n')"
+                      ".map(s => s.trim()).filter(Boolean))")
+    assert [app[0] for app in apps] == ["OpenShot", "OBS Studio"]
+    assert all("Not connected" in app and "Coming soon" in app for app in apps)
+    assert create.run("document.querySelectorAll('.app :is(a, button), button.app').length") == 0  # nothing to press
+
+
+@pytest.mark.parametrize("name", ["Blender", "Adobe", "Premiere", "Godot", "After Effects", "Photoshop"])
+def test_create_no_longer_offers_other_applications(create, name):
+    assert name.lower() not in create.text("place-create").lower()
+
+
+def test_create_invents_nothing(create):
+    text = create.text("place-create")
+    assert not re.search(r"[0-9]", text) and "\\" not in text and ".exe" not in text
+    for title in ("Recent creations", "AI inspiration", "Continue current project", "Favourite templates"):
+        assert "Coming soon" in create.run("[...document.querySelectorAll('#place-create section')].find("
+                                           f"e => e.querySelector('h2').innerText === {json.dumps(title)}).innerText")
+
+
+def test_ctrl_k_replaces_create_by_the_conversation_and_brings_it_back(create, site):
+    site.messages.on_result(result(1, "an earlier answer"))
+    create.until("document.querySelectorAll('#talk li').length === 1")
+    assert seen(create, "#place-create h1") and not create.run(MODE)
+    press(create, "k", ctrlKey=True)
+    assert create.run(MODE) and seen(create, "#talk li") and not seen(create, "#place-create h1")
+    hidden = "[...document.querySelectorAll('#place-create, #place-create *')]"
+    assert create.run(hidden + ".every(e => getComputedStyle(e).visibility === 'hidden')")  # it does not shine through
+    assert create.run("document.activeElement.id") == "text" and places(create)[1:] == [["create"], "#/create"]
+    create.write("from Create")
+    assert until(lambda: site.eren.requests == ["from Create"])
+    create.shows("from Create")
+    press(create, "k", ctrlKey=True)
+    assert seen(create, "#place-create h1") and not create.run(MODE) and not seen(create, "#talk li")
+
+
+def test_create_comes_back_as_it_was_left(create):
+    size(create, 1280, 620)
+    create.run("document.querySelector('#place-create').scrollTop = 90")
+    create.run("document.querySelector('#place-create [data-go=projects]').focus({preventScroll: true})")
+    create.run("document.getElementById('text').value = 'a begun text'")
+    state = ("[document.getElementById('place-create').scrollTop, document.activeElement.dataset.go, "
+             "document.getElementById('text').value, document.getElementById('stage').clientHeight, "
+             "JSON.stringify(document.getElementById('form').getBoundingClientRect())]")
+    before = create.run(state)
+    assert before[0] == 90
+    keys = ("void document.activeElement.dispatchEvent(new KeyboardEvent('keydown', "
+            "{key: 'k', ctrlKey: true, bubbles: true}))")
+    create.run(keys)
+    assert create.run(MODE) and create.run("document.activeElement.id") == "text"
+    during = create.run(state)
+    assert during[2:] == before[2:]  # the message field has not moved and keeps its text
+    create.run(keys)
+    assert not create.run(MODE) and create.run(state) == before
+
+
+@pytest.mark.parametrize("leave", ["Escape", "back", "unfold"])
+def test_there_are_other_ways_back_to_create(create, leave):
+    create.run("document.querySelector('#place-create [data-go=conversation]').click()")
+    assert create.run(MODE) and create.run("document.activeElement.id") == "text"
+    if leave == "Escape":
+        press(create, "Escape")
+    else:
+        create.run(f"document.getElementById('{leave}').click()")
+    assert not create.run(MODE) and seen(create, "#place-create h1")
+
+
+def test_navigation_missions_and_status_stay_visible_in_both_modes(create):
+    for _ in range(2):
+        for part in ("#side .go[data-place=home]", "#side .go[data-place=system]", "#missions h2", "#core", "#model",
+                     "#notice", "#text"):
+            assert seen(create, part), part
+        press(create, "k", ctrlKey=True)
+    press(create, "k", ctrlKey=True)
+    assert create.run(MODE)
+    way(create, "learn")  # the navigation also works from the conversation
+    assert places(create)[0] == ["learn"] and not create.run(MODE) and seen(create, "#h-learn")
+    way(create, "create")
+    assert seen(create, "#place-create h1") and not create.run(MODE)
+
+
+def test_the_quick_actions_only_lead_to_what_is_there(create):
+    for name in ("record", "projects"):
+        way(create, "create")
+        create.run(f"document.querySelector('#place-create [data-go={name}]').click()")
+        assert places(create)[0] == [name]
+
+
+def test_the_conversation_is_one_and_the_same_everywhere(create, site):
+    count = "['[role=log]', 'textarea', 'nav', 'aside'].map(e => document.querySelectorAll(e).length)"
+    assert create.run(count) == [1, 1, 1, 1]
+    press(create, "k", ctrlKey=True)
+    create.write("one")
+    assert until(lambda: site.eren.requests == ["one"])
+    site.messages.on_result(result(1, "the answer"))
+    create.shows("the answer")
+    way(create, "home")
+    assert [text for _, text in create.lines()] == ["You\none", "EREN\nthe answer"]
+
+
+def test_ctrl_k_works_as_before_at_home_and_elsewhere(create, site):
+    site.messages.on_result(result(1, "the answer"))
+    way(create, "home")
+    create.shows("the answer")
+    press(create, "k", ctrlKey=True)
+    assert create.run("document.activeElement.id") == "text" and seen(create, "#name") and seen(create, "#talk li")
+    assert not create.run(MODE)
+    way(create, "projects")
+    press(create, "k", ctrlKey=True)
+    assert seen(create, "#talk li") and seen(create, "#h-projects") and not create.run(MODE)  # over it, not instead
+
+
+@pytest.mark.parametrize("width, height", [(1920, 1080), (1366, 768), (1024, 768), (768, 1024), (390, 844), (360, 560)])
+def test_create_and_its_conversation_fit_every_size(create, site, width, height):
+    site.messages.on_result(result(1, "x" * 900))
+    size(create, width, height)
+    create.until("document.querySelectorAll('#talk li').length === 1")
+    if width <= 1240:  # there Mission Center has to slide away first
+        create.until("getComputedStyle(document.getElementById('missions')).visibility === 'hidden'")
+    for _ in range(2):
+        assert create.run("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("
+                          "'#place-create, #lines, #talk')].every(e => e.scrollWidth <= e.clientWidth + 1)")
+        assert create.run("[...document.querySelectorAll('#text, #send, #notice, .go')].every(e => {"
+                          "const r = e.getBoundingClientRect(); "
+                          "return r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })")
+        press(create, "k", ctrlKey=True)
+    press(create, "k", ctrlKey=True)
+    assert seen(create, "#back") and (width > 1240 or seen(create, "#show-missions"))
+    cut = create.run("(() => { const a = document.getElementById('back').getBoundingClientRect(), "
+                     "b = document.getElementById('show-missions').getBoundingClientRect(); "
+                     "return b.width > 0 && a.right > b.left && a.bottom > b.top; })()")
+    assert not cut
+
+
 # -- attacks ---------------------------------------------------------------------------------------
 
 HOSTILE = ["<script>window.hit=1</script>", "<img src=x onerror='window.hit=1'>", "<svg onload=window.hit=1>",
