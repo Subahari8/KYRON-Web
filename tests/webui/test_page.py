@@ -98,11 +98,26 @@ class Brave:
     def __init__(self, profile: Path) -> None:
         self.process = subprocess.Popen([str(BRAVE), *SWITCHES, f"--user-data-dir={profile}", "about:blank"],
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        note = profile / "DevToolsActivePort"
-        assert until(lambda: note.is_file() and len(note.read_text().split()) == 2, 30), "Brave did not start"
-        port, path = note.read_text().split()
-        self._root = f"ws://127.0.0.1:{port}"
-        self._browser = Target(self._root + path)
+        self._note = profile / "DevToolsActivePort"
+        try:
+            self._browser = self._connected()
+        except BaseException:
+            self.process.kill()
+            self.process.wait(15)
+            raise
+
+    def _connected(self) -> Target:
+        found: list[str] = []
+
+        def noted() -> bool:
+            try:
+                found[:] = self._note.read_text().split()
+            except OSError:  # not there yet, or Brave is just writing it
+                return False
+            return len(found) == 2
+        assert until(noted, 30), "Brave did not start"
+        self._root = f"ws://127.0.0.1:{found[0]}"
+        return Target(self._root + found[1])
 
     def user(self) -> str:
         """Return a new, empty browser context, as a new user of the browser."""
@@ -117,12 +132,15 @@ class Brave:
         return [Tab(f"{self._root}/devtools/page/{i['targetId']}") for i in infos
                 if i.get("browserContextId") == user and i["type"] == "page"]
 
-    def end(self) -> None:
+    def end(self, polite: float = 5) -> None:
         try:
             self._browser.ask("Browser.close")
-            self.process.wait(15)
+            self.process.wait(polite)
+        except subprocess.TimeoutExpired:
+            pass  # it is ended by force below
         finally:
             self.process.kill()
+            self.process.wait(15)
 
 
 @pytest.fixture(scope="module")
@@ -205,12 +223,58 @@ def test_a_reload_keeps_session_and_conversation(tab, site):
     assert until(lambda: site.eren.requests == ["one", "two"])
 
 
+def test_a_browser_that_does_not_start_properly_is_ended(tmp_path, monkeypatch):
+    """Nobody else could end it: the test that wanted it never gets it."""
+    started: list[Brave] = []
+    real = Brave._connected
+
+    def broken(self) -> Target:
+        started.append(self)
+        real(self)
+        raise LookupError("invented")
+
+    monkeypatch.setattr(Brave, "_connected", broken)
+    with pytest.raises(LookupError):
+        Brave(tmp_path / "profile")
+    assert started[0].process.poll() is not None
+    list_all = "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'brave.exe' } | ForEach-Object { $_.CommandLine }"
+    assert until(lambda: str(tmp_path) not in subprocess.run(["powershell", "-NoProfile", "-Command", list_all],
+                                                              capture_output=True, text=True, timeout=60).stdout)
+
+
+def test_a_note_that_brave_is_still_writing_is_read_again(tmp_path, monkeypatch):
+    real, refused = Path.read_text, []
+
+    def busy(self, *arguments, **more) -> str:
+        if self.name == "DevToolsActivePort" and len(refused) < 3:
+            refused.append(self)
+            raise PermissionError(13, "Permission denied")
+        return real(self, *arguments, **more)
+
+    monkeypatch.setattr(Path, "read_text", busy)
+    started = Brave(tmp_path / "profile")
+    started.end()
+    assert len(refused) == 3 and started.process.poll() is not None
+
+
+def test_a_browser_that_does_not_close_when_asked_is_ended_by_force(tmp_path, monkeypatch):
+    """Brave can miss the request if it comes while it is still starting."""
+    started = Brave(tmp_path / "profile")
+    try:
+        monkeypatch.setattr(started._browser, "ask", lambda *_a, **_k: {})
+        started.end(polite=0.5)
+        assert started.process.poll() is not None
+    finally:
+        started.process.kill()
+
+
 def test_two_tabs_with_their_own_links_show_the_same(brave, site, tab):
     second = brave.tab(site.link())
     tab.write("from the first")
     second.shows("from the first")
     second.write("from the second")
-    tab.shows("from the second")
+    for each in (tab, second):  # one of them may get it a moment later
+        each.shows("from the second")
     assert tab.lines() == second.lines()
 
 

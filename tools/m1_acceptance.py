@@ -8,7 +8,12 @@ redirects them, and there is no option for another data folder. Runs a to d and 
 disposable runtime folder: the driver refuses one that holds anything it did not make, and it never moves
 or deletes a runtime folder. Moving the user's own folder away and back is done outside, with checks.
 
-The exit code is 0 if every check passed, 1 if one failed and 2 if the run was refused.
+However a run ends, every program it started is ended too (S3-2): it is asked first, and ended by force if it
+does not react. Each one is in a Windows group of its own from its very beginning, so Windows ends it even if
+this driver is ended by force. Nothing else is ever ended: no process is looked for by name, number or port.
+
+The exit code is 0 if every check passed, 1 if one failed or an unexpected error came up, 2 if the run was
+refused and 130 if it was interrupted.
 """
 
 from __future__ import annotations
@@ -22,12 +27,14 @@ import os
 import queue
 import re
 import runpy
+import signal
 import socket
 import struct
 import subprocess
 import sys
 import threading
 import time
+import traceback
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -46,6 +53,8 @@ KEPT = {"acceptance marker": MARKER, "invented drink": "green tea"}
 OLD_VALUE, FORGOTTEN = "blue tea", "zebrafinch"
 FOLDER_NAME = "invented files"
 CHECK_SECONDS = 30.0
+POLITE_SECONDS = 10.0  # at the end, for a program that was asked to stop
+FORCE_SECONDS = 5.0  # then, for Windows to end it
 
 
 class Refused(RuntimeError):
@@ -54,6 +63,43 @@ class Refused(RuntimeError):
 
 class CheckFailed(AssertionError):
     """An acceptance check failed; the run ends."""
+
+
+# -- interruption --------------------------------------------------------------------------------------
+
+
+class Interruption:
+    """Ctrl+C only leaves a note. The run looks at it wherever it waits; the cleanup never does."""
+
+    def __init__(self) -> None:
+        """Nobody has interrupted yet."""
+        self.asked = False
+
+    def look(self) -> None:
+        """End the run here if somebody has asked for it.
+
+        Raises:
+            KeyboardInterrupt: If so.
+        """
+        if self.asked:
+            raise KeyboardInterrupt
+
+    @contextmanager
+    def watched(self) -> Iterator[None]:
+        """Take Ctrl+C and Ctrl+Break as notes in this block."""
+        self.asked = False
+
+        def note(*_signal: object) -> None:
+            self.asked = True
+        before = [(kind, signal.signal(kind, note)) for kind in (signal.SIGINT, signal.SIGBREAK)]
+        try:
+            yield
+        finally:
+            for kind, handler in before:
+                signal.signal(kind, handler)
+
+
+_interruption = Interruption()
 
 
 # -- network: what Python does -------------------------------------------------------------------------
@@ -124,6 +170,15 @@ def windows_endpoints(numbers: set[int]) -> list[dict[str, str]]:
                     found.append({"kind": name, "local": local, "remote": remote,
                                   "scope": scope(partner.rsplit(":", 1)[0]), "process": str(number)})
     return found
+
+
+def _listeners() -> Iterator[tuple[str, int, int]]:
+    """Yield the address, port and process of everything that listens for TCP on this computer."""
+    for family, size in ((2, 4), (23, 16)):
+        for local, _, state, number in _rows("tcp", 5, family, size):
+            if state == 2:
+                address, port = local.rsplit(":", 1)
+                yield address, int(port), number
 
 
 def _rows(kind: str, table: int, family: int, size: int) -> Iterator[tuple[str, str, int, int]]:
@@ -202,11 +257,9 @@ class ExactProcess:
 
     def identity(self) -> dict[str, object]:
         """Return the program path, command line and parent, as Windows gives them, and the start time."""
-        text = subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
-             f"Get-CimInstance Win32_Process -Filter 'ProcessId={self.number}' | "
-             "Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine | ConvertTo-Json"],
-            capture_output=True, text=True, timeout=CHECK_SECONDS).stdout
+        _, text = _helper(["powershell", "-NoProfile", "-Command",
+                           f"Get-CimInstance Win32_Process -Filter 'ProcessId={self.number}' | "
+                           "Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine | ConvertTo-Json"])
         data = json.loads(text) if text.strip() else {}
         made, *others = (wintypes.FILETIME() for _ in range(4))
         if not _kernel32.GetProcessTimes(self._handle, ctypes.byref(made), *(ctypes.byref(o) for o in others)):
@@ -245,9 +298,175 @@ def identity_problems(found: dict[str, object], *, number: int, run_code: str, s
         problems.append("started at another time")
     if original in command.lower() or original in program.lower():
         problems.append("it may be the original KYRON")
-    if MARKER.encode() not in _content(runtime / "data" / "user_memory.json"):
+    if not marked(runtime / "data" / "user_memory.json"):
         problems.append("the runtime folder is not the disposable one")
     return problems
+
+
+def marked(path: Path, seconds: float = 2.0) -> bool:
+    """Whether the marker is in ``path``. While the core replaces the file Windows refuses to read it: then again."""
+    until = time.monotonic() + seconds
+    while True:
+        try:
+            return MARKER.encode() in path.read_bytes()
+        except PermissionError:
+            if time.monotonic() > until:
+                return False
+            time.sleep(0.02)
+        except OSError:
+            return False
+
+
+# -- processes of this driver ---------------------------------------------------------------------------
+
+
+def _attempt(problems: list[str], what: str, step: Callable[[], Any]) -> Any:
+    """Do one step of a cleanup; an error of any kind is noted, so that the next step still follows."""
+    try:
+        return step()
+    except BaseException as error:  # noqa: BLE001 - it must not hide the first reason or stop the cleanup
+        problems.append(f"{what} failed ({type(error).__name__})")
+        return None
+
+
+def _finish(reason: BaseException | None, *steps: tuple[str, Callable[[], object]]) -> None:
+    """Do every step; what fails is added to ``reason``, which stays the error, or is raised if there is none."""
+    problems: list[str] = []
+    for what, step in steps:
+        _attempt(problems, what, step)
+    if problems and reason is None:
+        raise OSError("; ".join(problems))
+    for problem in problems:
+        reason.add_note(problem)  # type: ignore[union-attr]
+
+
+class OwnedProcess:
+    """A process started here, in a Windows group ("job") of its own together with everything it starts.
+
+    It is made frozen, put into its group, and only then set going: no process below it can be outside. Windows
+    ends the whole group when its handle is closed, so also when this driver ends in whatever way.
+    """
+
+    def __init__(self, command: list[str], **options: Any) -> None:
+        """Start it.
+
+        Raises:
+            OSError: If it cannot be started with its group; then nothing is left running.
+        """
+        self._group = _kernel32.CreateJobObjectW(None, None)
+        if not self._group:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            limits = _Limits()
+            limits.basic.flags = _KILL_ON_JOB_CLOSE
+            if not _kernel32.SetInformationJobObject(self._group, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            limits = _Limits()  # read back: without this net nothing is started
+            if not _kernel32.QueryInformationJobObject(self._group, 9, ctypes.byref(limits), ctypes.sizeof(limits),
+                                                       None) or limits.basic.flags != _KILL_ON_JOB_CLOSE:
+                raise OSError("the group would not end with this driver")
+            flags = subprocess.CREATE_NO_WINDOW | _CREATE_SUSPENDED
+            self.process = subprocess.Popen(command, cwd=APP, creationflags=flags, **options)
+            handle = int(self.process._handle)  # type: ignore[attr-defined]  # noqa: SLF001 - of our own process
+            try:
+                if not _kernel32.AssignProcessToJobObject(self._group, handle):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                if self.numbers() != [self.process.pid]:
+                    raise OSError("the program is not alone in its group")
+                _resume(self.process.pid)
+            except BaseException as reason:
+                _finish(reason, ("ending it", self.process.terminate),
+                        ("waiting for its end", lambda: self.process.wait(FORCE_SECONDS)))
+                raise
+        except BaseException as reason:
+            _finish(reason, ("closing its group", self.close))
+            raise
+
+    def numbers(self) -> list[int]:
+        """The processes of the group that are still there: the started one and everything below it."""
+        found = _Members()
+        if not _kernel32.QueryInformationJobObject(self._group, 3, ctypes.byref(found), ctypes.sizeof(found), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return [int(number) for number in found.numbers[:found.listed]]
+
+    def gone(self, seconds: float) -> bool:
+        """Wait until the whole group has ended; return whether it has. Ctrl+C does not shorten this."""
+        until = time.monotonic() + seconds
+        while self.numbers() or self.process.poll() is None:
+            if time.monotonic() > until:
+                return False
+            time.sleep(0.05)
+        return True
+
+    def end(self) -> bool:
+        """End the whole group at once, through its own handle; return whether it has ended."""
+        if not _kernel32.TerminateJobObject(self._group, 9):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return self.gone(FORCE_SECONDS)
+
+    def close(self) -> None:
+        """Let go of the group; what is still in it is ended by Windows.
+
+        Raises:
+            OSError: If Windows does not close it.
+        """
+        group, self._group = self._group, None
+        if group and not _kernel32.CloseHandle(group):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+
+def _resume(number: int) -> None:
+    """Set the frozen process ``number`` going; the caller holds it open, so the number is certainly its own.
+
+    ``subprocess`` does not hand out the thread that Windows made, but a process that never ran has only that one.
+
+    Raises:
+        OSError: If it has not exactly one thread, or this was not frozen exactly once.
+    """
+    threads = _threads(number)
+    if len(threads) != 1:
+        raise OSError(f"the frozen program has {len(threads)} threads instead of one")
+    thread = _kernel32.OpenThread(0x0002 | 0x0800, False, threads[0])  # resume, query
+    if not thread:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        if _kernel32.GetProcessIdOfThread(thread) != number:
+            raise OSError("the thread is not the program's own")
+        before = _kernel32.ResumeThread(thread)  # how often it was frozen; 0xFFFFFFFF is an error
+        if before != 1:
+            raise OSError(f"the program could not be set going (0x{before:08X})")
+    finally:
+        _kernel32.CloseHandle(thread)
+
+
+def _threads(number: int) -> list[int]:
+    """The threads of process ``number``; Windows can only list those of all processes."""
+    snapshot = _kernel32.CreateToolhelp32Snapshot(0x4, 0)  # threads
+    if snapshot == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        entry, found = _Thread(size=ctypes.sizeof(_Thread)), []
+        more = _kernel32.Thread32First(snapshot, ctypes.byref(entry))
+        while more:
+            if entry.process == number:
+                found.append(int(entry.number))
+            more = _kernel32.Thread32Next(snapshot, ctypes.byref(entry))
+        return found
+    finally:
+        _kernel32.CloseHandle(snapshot)
+
+
+def _helper(command: list[str]) -> tuple[int, str]:
+    """Run a short helper program and return its exit code and output; it never outlives this call."""
+    owned = OwnedProcess(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
+    steps = ("ending the helper", owned.end), ("closing its group", owned.close)
+    try:
+        text, _ = owned.process.communicate(timeout=CHECK_SECONDS)
+    except BaseException as reason:
+        _finish(reason, *steps)
+        raise
+    _finish(None, *steps)
+    return owned.process.returncode, text
 
 
 # -- the core in a process of its own ------------------------------------------------------------------
@@ -374,15 +593,21 @@ class Program:
 
     def __init__(self, evidence: Path, name: str, *arguments: str) -> None:
         """Start it."""
-        self.since = time.time()
+        self.name, self.since = name, time.time()
         self._errors = open(evidence / f"{name}-{uuid.uuid4().hex[:8]}.txt", "w", encoding="utf-8")
-        self.starter = subprocess.Popen(command_line(name, *arguments), cwd=APP, stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=self._errors, text=True, encoding="utf-8",
-                                        errors="replace",  # the long dash comes in Windows' own character set
-                                        creationflags=subprocess.CREATE_NO_WINDOW)
         self.lines: list[str] = []
         self._queue: queue.Queue[str | None] = queue.Queue()
-        threading.Thread(target=self._read, daemon=True).start()
+        steps: list[tuple[str, Callable[[], object]]] = [("closing its error file", self._errors.close)]
+        try:
+            self._owned = OwnedProcess(command_line(name, *arguments), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=self._errors, text=True, encoding="utf-8",
+                                       errors="replace")  # the long dash comes in Windows' own character set
+            steps[:0] = [("ending it", self._owned.end), ("closing its group", self._owned.close)]
+            self.starter = self._owned.process
+            threading.Thread(target=self._read, daemon=True).start()
+        except BaseException as reason:
+            _finish(reason, *steps)
+            raise
 
     def _read(self) -> None:
         assert self.starter.stdout is not None
@@ -392,10 +617,15 @@ class Program:
 
     def line(self) -> str | None:
         """Return the next line, or ``None`` at the end."""
-        try:
-            text = self._queue.get(timeout=CHECK_SECONDS)
-        except queue.Empty:
-            raise CheckFailed("the program gave no answer in time") from None
+        until = time.monotonic() + CHECK_SECONDS
+        while True:
+            _interruption.look()
+            try:
+                text = self._queue.get(timeout=0.1)
+                break
+            except queue.Empty:
+                if time.monotonic() > until:
+                    raise CheckFailed("the program gave no answer in time") from None
         if text is not None:
             self.lines.append(text)
         return text
@@ -427,17 +657,52 @@ class Program:
 
     def end(self) -> int:
         """Close its input, wait for its end and return the exit code; a session then stops normally."""
+        self._close_input()
+        until = time.monotonic() + CHECK_SECONDS
+        while (code := self.starter.poll()) is None:
+            _interruption.look()
+            if time.monotonic() > until:
+                raise CheckFailed(f"the program '{self.name}' did not end in time")
+            time.sleep(0.05)
+        return code
+
+    def _close_input(self) -> None:
         assert self.starter.stdin is not None
         try:
             self.starter.stdin.close()
         except OSError:
             pass
-        try:
-            return self.starter.wait(CHECK_SECONDS)
-        except subprocess.TimeoutExpired:
-            raise CheckFailed(f"process {self.starter.pid} did not end; it was left alone") from None
-        finally:
-            self._errors.close()
+
+    # -- the cleanup; nothing here looks at an interruption --
+
+    def ask_to_stop(self) -> None:
+        """Ask for the normal stop: a session ends with its input, the command with Ctrl+C."""
+        self._close_input()
+        if self.name != "session":
+            press(self)
+
+    def end_by_force(self) -> None:
+        """End it and everything below it."""
+        self._owned.end()
+
+    def clean_up(self) -> dict[str, object]:
+        """Make sure that it has ended, and return how; every step follows even if the one before it failed."""
+        ended, problems = "by itself", list[str]()
+        if not _attempt(problems, "waiting", lambda: self._owned.gone(1.0)):
+            ended = "when asked"
+            _attempt(problems, "asking", self.ask_to_stop)
+            if not _attempt(problems, "waiting", lambda: self._owned.gone(POLITE_SECONDS)):
+                ended = "by force"
+                _attempt(problems, "ending", self.end_by_force)
+        return self.let_go(ended, problems)
+
+    def let_go(self, ended: str, problems: list[str]) -> dict[str, object]:
+        """Count what is left, close its group, which ends that too, and return what is written down about it."""
+        left = _attempt(problems, "counting", lambda: len(self._owned.numbers()) + (self.starter.poll() is None))
+        _attempt(problems, "closing its group", self._owned.close)
+        _attempt(problems, "closing its error file", self._errors.close)
+        return {"program": self.name, "process": self.starter.pid, "ended": ended,
+                "left": "unknown" if left is None else left} | ({"problems": problems} if problems else {})
 
 
 class Run:
@@ -448,27 +713,72 @@ class Run:
         self.name, self.evidence = name, evidence
         self.checks: list[dict[str, object]] = []
         self.network: list[object] = []
+        self.programs: list[Program] = []
+        self.cleanup: list[dict[str, object]] = []
+        self.ended, self.error = "passed", ""
         self.runtime = experimental_paths.RUNTIME_ROOT
 
     def check(self, what: str, passed: bool, detail: object = "") -> None:
-        """Record one check; the first failure ends the run."""
+        """Record one check; the first failure ends the run, and so does an interruption."""
+        if not self._record(what, passed, detail):
+            raise CheckFailed(what)
+        _interruption.look()
+
+    def _record(self, what: str, passed: bool, detail: object) -> bool:
         self.checks.append({"check": what, "passed": bool(passed), "detail": detail})
         text = f"ok     {self.name}: {what}" if passed else f"FAILED {self.name}: {what} | {detail}"
-        print(text.encode("ascii", "backslashreplace").decode(), flush=True)  # any console can show it
-        if not passed:
-            raise CheckFailed(what)
+        _show(text)
+        return bool(passed)
+
+    def start(self, name: str, *arguments: str) -> Program:
+        """Start a program that is certainly ended with this run."""
+        program = Program(self.evidence, name, *arguments)
+        self.programs.append(program)
+        return program
+
+    def clean_up(self) -> str:
+        """End what this run has started and still runs, and check it.
+
+        Every program gets its turn, whatever happens to another one. Returns what is wrong, or nothing.
+        """
+        self.cleanup, errors = [], list[str]()
+        for program in reversed(self.programs):
+            try:
+                self.cleanup.append(program.clean_up())
+            except BaseException as error:  # noqa: BLE001 - it is ended all the same, and so are the others
+                problems = [f"cleaning up failed ({type(error).__name__})"]
+                _attempt(problems, "ending", program.end_by_force)
+                self.cleanup.append(program.let_go("by force", problems))
+            errors += self.cleanup[-1].get("problems", [])  # type: ignore[arg-type]
+        port, held = int(HOST.rsplit(":", 1)[1]), list[dict[str, object]]()
+        served = any(program.name != "session" for program in self.programs)
+        if served:  # this port on every address: whoever listens on all of them holds it as well
+            held = _attempt(errors, "reading the port list", lambda: [
+                {"address": address, "port": found, "process": number}
+                for address, found, number in _listeners() if found == port])
+        ended = all(entry["left"] == 0 for entry in self.cleanup)
+        self._record("the cleanup met no error", not errors, errors)
+        self._record(f"no process of this run is left{f' and port {port} is closed' if served else ''}",
+                     ended and held == [],
+                     {"programs": self.cleanup, "port held by": "unknown" if held is None else held})
+        if not ended:
+            return "something is left running"
+        if held:
+            return f"port {port} is still open"
+        return "the cleanup met an error" if errors else ""
 
     def write(self) -> None:
         """Save the evidence."""
         (self.evidence / f"run-{self.name}.json").write_text(
-            json.dumps({"run": self.name, "checks": self.checks, "network": self.network}, indent=1), encoding="utf-8")
+            json.dumps({"run": self.name, "ended": self.ended, "error": self.error, "checks": self.checks,
+                        "cleanup": self.cleanup, "network": self.network}, indent=1), encoding="utf-8")
 
     @contextmanager
     def core(self) -> Iterator[Program]:
-        """Run a session, watch it, and stop it normally at the end."""
+        """Run a session and watch it. The run stops it; whatever happens, the cleanup ends it."""
         run_code, monitor = uuid.uuid4().hex, WindowsMonitor()
-        program = Program(self.evidence, "session", run_code)
         try:
+            program = self.start("session", run_code)
             hello = program.answer()
             self.check("the core's own process has reported its number", hello.get("run_code") == run_code)
             program.number, program.run_code = hello["process"], run_code  # type: ignore[attr-defined]
@@ -477,9 +787,8 @@ class Run:
             self.check("the core started", started.get("started") is True, started)
             program.recovery = started["recovery"]  # type: ignore[attr-defined]
             yield program
-        except BaseException:
-            self.network.append(monitor.close())
-            program.end()  # closing its input asks the session to stop normally
+        except BaseException as reason:
+            _finish(reason, ("closing the monitor", lambda: self.network.append(monitor.close())))
             raise
         self.network.append(monitor.close())
         self.check("Windows showed no connection, listening port or UDP endpoint", not monitor.seen, list(monitor.seen))
@@ -553,13 +862,13 @@ def run_b(run: Run) -> None:
 def run_c(run: Run) -> None:
     """A second start is refused; a core that is ended by force loses no confirmed fact."""
     monitor = WindowsMonitor()
-    _kernel32.SetConsoleCtrlHandler(None, False)
-    core = Program(run.evidence, "session", run_code := uuid.uuid4().hex)
     try:
+        _kernel32.SetConsoleCtrlHandler(None, False)
+        core = run.start("session", run_code := uuid.uuid4().hex)
         number = core.answer()["process"]
         monitor.numbers = {core.starter.pid, number}
         run.check("the core started", core.answer().get("started") is True)
-        second = Program(run.evidence, "webui")
+        second = run.start("webui")
         if second.ready():  # it must not start: stop it before anything else
             press(second)
         code = second.end()
@@ -567,16 +876,15 @@ def run_c(run: Run) -> None:
         core.write(work=True)
         confirmed = [core.answer()["confirmed"] for _ in range(20)][-1]
         end_by_force(run, core, number, run_code)
-    except BaseException:
-        monitor.close()
+        while (text := core.line()) is not None:
+            try:
+                confirmed = json.loads(text)["confirmed"]
+            except ValueError:
+                pass  # the last line may be cut off, and then confirms nothing
         core.end()
+    except BaseException as reason:
+        _finish(reason, ("closing the monitor", monitor.close))
         raise
-    while (text := core.line()) is not None:
-        try:
-            confirmed = json.loads(text)["confirmed"]
-        except ValueError:
-            pass  # the last line may be cut off, and then confirms nothing
-    core.end()
     run.network.append(monitor.close())
     run.check("Windows showed no connection, listening port or UDP endpoint", not monitor.seen, list(monitor.seen))
     with run.core() as again:
@@ -642,15 +950,19 @@ def run_normal(run: Run) -> None:
 
 def _plain(run: Run, name: str, *arguments: str) -> None:
     monitor = WindowsMonitor()
-    _kernel32.SetConsoleCtrlHandler(None, False)  # a parent may have switched Ctrl+C off for its children
-    program = Program(run.evidence, name, *arguments)
-    run.check("the command reports that its core is ready", program.ready(), program.lines)
-    monitor.numbers = {program.starter.pid, *_children(program.starter.pid)}
-    time.sleep(1)
-    run.check("Ctrl+C was sent", press(program))
-    while program.line() is not None:
-        pass
-    code = program.end()
+    try:
+        _kernel32.SetConsoleCtrlHandler(None, False)  # a parent may have switched Ctrl+C off for its children
+        program = run.start(name, *arguments)
+        run.check("the command reports that its core is ready", program.ready(), program.lines)
+        monitor.numbers = {program.starter.pid, *_children(program.starter.pid)}
+        time.sleep(1)
+        run.check("Ctrl+C was sent", press(program))
+        while program.line() is not None:
+            pass
+        code = program.end()
+    except BaseException as reason:
+        _finish(reason, ("closing the monitor", lambda: run.network.append(monitor.close())))
+        raise
     run.network.append(monitor.close())
     run.check("it ends with code 0", code == 0, [code, program.lines])
     run.check("it reports no recovery", not any("Recovery" in line for line in program.lines), program.lines)
@@ -663,14 +975,12 @@ def _plain(run: Run, name: str, *arguments: str) -> None:
 
 def press(program: Program) -> bool:
     """Send Ctrl+C to ``program`` through a helper, because a process can use only one console at a time."""
-    return subprocess.run(command_line("press", str(program.starter.pid)), cwd=APP, timeout=CHECK_SECONDS,
-                          creationflags=subprocess.CREATE_NO_WINDOW).returncode == 0
+    return _helper(command_line("press", str(program.starter.pid)))[0] == 0
 
 
 def _children(number: int) -> list[int]:
-    text = subprocess.run(["powershell", "-NoProfile", "-Command",
-                           f"(Get-CimInstance Win32_Process -Filter 'ParentProcessId={number}').ProcessId"],
-                          capture_output=True, text=True, timeout=CHECK_SECONDS).stdout
+    _, text = _helper(["powershell", "-NoProfile", "-Command",
+                       f"(Get-CimInstance Win32_Process -Filter 'ParentProcessId={number}').ProcessId"])
     return [int(line) for line in text.split()]
 
 
@@ -735,16 +1045,66 @@ def main(arguments: list[str]) -> int:
     except Refused as reason:
         print(f"REFUSED {name}: {reason}", file=sys.stderr)
         return 2
-    try:
-        RUNS[name](run)
-    except CheckFailed as failure:
-        print(f"RUN {name} FAILED: {failure}", file=sys.stderr)
-        return 1
-    finally:
-        run.write()
-    print(f"RUN {name} PASSED: {len(run.checks)} checks")
-    return 0
+    with _interruption.watched():
+        return _carried_out(run)
 
+
+def _carried_out(run: Run) -> int:
+    """Do the run, then the cleanup, then write the evidence. The first reason for a failure stays the reason."""
+    code, words = 0, ""
+    try:
+        RUNS[run.name](run)
+    except CheckFailed as failure:
+        code, run.ended, words = 1, f"failed: {failure}", f"FAILED: {failure}"
+        run.error = "\n".join(getattr(failure, "__notes__", ()))  # what went wrong after it
+    except KeyboardInterrupt as stop:
+        code, run.ended, words = 130, "interrupted", "INTERRUPTED"
+        run.error = "\n".join(getattr(stop, "__notes__", ()))
+    except Exception as error:  # noqa: BLE001 - whatever it is, the programs are ended and the evidence is written
+        kind = type(error).__name__
+        code, run.ended, words = 1, f"stopped by an unexpected error: {kind}", f"FAILED: unexpected error {kind}"
+        run.error = traceback.format_exc()
+    finally:
+        wrong = run.clean_up()
+        if wrong and not code:
+            code, run.ended, words = 1, f"failed: {wrong}", f"FAILED: {wrong}"
+        try:
+            run.write()
+        except Exception as error:  # noqa: BLE001 - the reason is still told below
+            _show(f"RUN {run.name}: the evidence could not be written ({type(error).__name__})", error=True)
+            code, words = code or 1, words or "FAILED: no evidence"
+    _show(f"RUN {run.name} {words or f'PASSED: {len(run.checks)} checks'}", error=bool(code))
+    return code
+
+
+def _show(text: str, *, error: bool = False) -> None:
+    """Print ``text`` in signs that any console can show; a closed window must not stop the cleanup."""
+    try:
+        print(text.encode("ascii", "backslashreplace").decode(), flush=True, file=sys.stderr if error else sys.stdout)
+    except (OSError, ValueError):
+        pass
+
+
+class _Basic(ctypes.Structure):
+    _fields_ = [("times", ctypes.c_longlong * 2), ("flags", wintypes.DWORD), ("sizes", ctypes.c_size_t * 2),
+                ("processes", wintypes.DWORD), ("affinity", ctypes.c_size_t), ("classes", wintypes.DWORD * 2)]
+
+
+class _Limits(ctypes.Structure):
+    _fields_ = [("basic", _Basic), ("counters", ctypes.c_ulonglong * 6), ("memory", ctypes.c_size_t * 4)]
+
+
+class _Members(ctypes.Structure):
+    _fields_ = [("assigned", wintypes.DWORD), ("listed", wintypes.DWORD), ("numbers", ctypes.c_size_t * 256)]
+
+
+class _Thread(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("usage", wintypes.DWORD), ("number", wintypes.DWORD),
+                ("process", wintypes.DWORD), ("priorities", wintypes.LONG * 2), ("flags", wintypes.DWORD)]
+
+
+_CREATE_SUSPENDED = 0x4
+_KILL_ON_JOB_CLOSE = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: the group ends with its last handle
 
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
@@ -752,6 +1112,20 @@ _kernel32.OpenProcess.restype = wintypes.HANDLE
 _kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
 _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 _kernel32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+_kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+_kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+_kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+_kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+_kernel32.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                                ctypes.c_void_p]
+_kernel32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+_kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+_kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+_kernel32.Thread32First.argtypes = _kernel32.Thread32Next.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+_kernel32.OpenThread.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+_kernel32.OpenThread.restype = wintypes.HANDLE
+_kernel32.GetProcessIdOfThread.argtypes = _kernel32.ResumeThread.argtypes = [wintypes.HANDLE]
+_kernel32.GetProcessIdOfThread.restype = _kernel32.ResumeThread.restype = wintypes.DWORD
 _iphlpapi = ctypes.WinDLL("iphlpapi")
 
 if __name__ == "__main__":
