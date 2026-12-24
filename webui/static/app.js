@@ -130,7 +130,7 @@ async function follow(mine) {
       failed = 0;
       unsay(LOST, TOO_MANY);
       after = reply.data.latest;
-      show(reply.data);
+      show(reply.data, first);
       if (reply.data.closing || reply.data.state === "stopped") {
         end(STOPPED, "Stopped");
         return;
@@ -148,7 +148,7 @@ async function follow(mine) {
   }
 }
 
-function show(updates) {
+function show(updates, known) { // known: the conversation so far, which is no news
   core(CORE[updates.state] || "Unknown");
   const model = updates.model;
   part("model").querySelector("b").textContent = part("system-model").textContent =
@@ -167,7 +167,7 @@ function show(updates) {
     words.textContent = event.text;
     line.append(who, words);
     page.append(line);
-    if (line.className === "answer") announce();
+    if (line.className === "answer" && !known) announce();
   }
   if (atEnd) page.scrollTop = page.scrollHeight;
 }
@@ -181,6 +181,7 @@ async function send() {
     return;
   }
   const mine = session;
+  const from = place;
   sending = true;
   part("send").disabled = true;
   say("");
@@ -196,7 +197,7 @@ async function send() {
   if (reply === null) say("It is unknown whether EREN received your message. It was not sent again.");
   else if (reply.status === 200) {
     if (field.value === text) field.value = "";
-    unfold(true);
+    if (place === from) unfold(true); // not over a workspace that was chosen meanwhile
   } else if (reply.status === 401) end(SESSION_ENDED);
   else say(reply.status === 500 ? "KYRON could not handle this." : reply.data.error);
 }

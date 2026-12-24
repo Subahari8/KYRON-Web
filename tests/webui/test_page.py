@@ -585,6 +585,81 @@ def test_the_conversation_goes_along_into_every_workspace(tab, site):
     assert "the answer" in tab.text("talk") and tab.text("unfold") == "Conversation"
 
 
+NEW = "document.getElementById('unfold').innerText === 'New answer'"
+OPEN = "document.body.classList.contains('open')"
+
+
+def test_only_an_answer_after_a_reload_is_announced_as_new(tab, site):
+    """The conversation so far comes back with the reload; it is no news."""
+    site.messages.on_result(result(1, "an old answer"))
+    tab.shows("an old answer")
+    way(tab, "learn")
+    tab.ask("Page.reload")
+    tab.until("document.readyState === 'complete' && document.querySelectorAll('#talk li').length === 1 && "
+              "document.getElementById('core').innerText === 'Core: Ready'")
+    assert places(tab)[0] == ["learn"] and tab.text("unfold") == "Conversation"
+    site.messages.on_result(result(2, "a new answer"))
+    tab.until(NEW)
+
+
+def test_an_answer_that_came_while_the_connection_was_lost_is_announced(tab, site, monkeypatch):
+    """That is no reload: the page has not shown it before."""
+    way(tab, "learn")
+    real = server.LocalServer._answer
+
+    def broken(self, client):
+        raise server._Gone
+
+    monkeypatch.setattr(server.LocalServer, "_answer", broken)
+    site.messages.on_status(FacadeStatus(FacadeState.PROCESSING))  # ends the request that is still waiting
+    tab.shows("No connection to KYRON. Trying again")
+    site.messages.on_result(result(1, "came meanwhile"))
+    assert tab.text("unfold") == "Conversation"
+    monkeypatch.setattr(server.LocalServer, "_answer", real)
+    tab.until(NEW, 12)
+
+
+@pytest.mark.parametrize("start, then", [("home", "system"), ("create", "learn"), ("create", "home")])
+def test_the_conversation_does_not_open_over_a_workspace_chosen_meanwhile(tab, site, monkeypatch, start, then):
+    """The workspace is changed after a message was sent and before KYRON has confirmed it."""
+    real, confirm = server.LocalServer._result, threading.Event()
+
+    def slow(self, client, route, body):
+        done = real(self, client, route, body)
+        if route is gate.Route.MESSAGE:
+            confirm.wait(10)
+        return done
+
+    monkeypatch.setattr(server.LocalServer, "_result", slow)
+    way(tab, start)
+    tab.write("one")
+    assert until(lambda: site.eren.requests == ["one"])
+    way(tab, then)
+    confirm.set()
+    tab.until("document.getElementById('text').value === ''")  # confirmed
+    assert places(tab)[0] == [then] and not tab.run(OPEN)
+    if then != "home":
+        site.messages.on_result(result(1, "the answer"))
+        tab.until(NEW)  # so the answer is not missed
+
+
+@pytest.mark.parametrize("name, says, not_any_more", [
+    ("system", "", "The settings of KYRON"),
+    ("projects", "The missions and files of one project.", "in one place"),
+    ("record", "Record your screen and find the moments you marked.", "good moments"),
+    ("learn", "Collect your notes and see how they connect.", "belongs together")])
+def test_the_corrected_wording(tab, name, says, not_any_more):
+    way(tab, name)
+    assert says in tab.text(f"place-{name}") and not_any_more not in tab.text(f"place-{name}")
+
+
+def test_settings_is_still_listed_as_coming_soon(tab):
+    way(tab, "system")
+    row = tab.run("[...document.querySelectorAll('#place-system .plan li')].map(e => [...e.children].map(c => c.innerText))"
+                  ".find(cells => cells[0] === 'Settings')")
+    assert row == ["Settings", "", "Coming soon"]
+
+
 def test_erens_core_shows_the_real_state(brave, site, tab):
     assert tab.text("state") == "Ready" and tab.run("document.body.dataset.core") == "ready"
     stranger = brave.tab(site.address + "/")
