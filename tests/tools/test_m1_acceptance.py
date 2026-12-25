@@ -34,6 +34,8 @@ from webui import original_process, server, startup
 server.PORT = PORT_HERE
 experimental_paths.RUNTIME_ROOT = Path(sys.argv[1])
 startup.APP_FOLDER = Path.cwd()
+startup.check_program = lambda: None  # the rules of the real program folder have their own tests (M3)
+startup.check_folders = lambda _runtime: None  # so has the record of the data folders
 original_process.running_programs = lambda: []
 original_process.open_channels = lambda: []
 FAULT

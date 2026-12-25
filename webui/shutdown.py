@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from desktop.system.log_manager import LogManager
 from eren.core.facade import ErenFacade
 from shared.configuration.experimental_paths import ExperimentalPaths
-from webui.diagnostics import log_thread_error, watch_the_log
+from webui.diagnostics import keep_logs_private, log_thread_error, watch_the_log
 from webui.instance_lock import InstanceLock
 from webui.recovery import Session
 
@@ -76,6 +76,7 @@ class Shutdown:
     def use_logs(self) -> None:
         """From now on the logs are open: record thread errors there, and notice if writing fails."""
         self.logging_ready = True
+        keep_logs_private()
         watch_the_log(self._note_log_problem)
         self._thread_hook, threading.excepthook = threading.excepthook, log_thread_error
 

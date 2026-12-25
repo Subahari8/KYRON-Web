@@ -32,7 +32,7 @@ from shared.configuration.original_guard import PathIsolationError
 from tests.eren.execution.support import wait_for
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-STORE_PATHS = ("memory", "missions", "briefing", "files_root", "backups")
+STORE_PATHS = ("memory", "missions", "briefing", "files_root", "backups", "forgotten", "backup_config")
 
 
 class Results:
@@ -119,7 +119,9 @@ def test_eren_is_composed_without_touching_a_file_or_starting_a_thread(guarded, 
 
 def test_every_store_has_its_own_explicit_runtime_path(guarded, paths):
     assert paths_held(create_web_facade(paths)) == {
-        paths.memory, paths.missions, paths.briefing,
+        paths.memory, paths.missions, paths.briefing, paths.forgotten, paths.backup_config,
+        paths.backups / "forgotten.json", paths.backups / "forgotten.unfinished",
+        paths.runtime.parent / "protection" / "backup-key.sealed",  # the one path beside the runtime folder (M3)
         paths.files_root / "index.sqlite3", paths.files_root / "folders.json",
         paths.backups / "user_memory.json", paths.backups / "missions.json", paths.backups / "folders.json",
         paths.backups / "user_memory.unfinished", paths.backups / "missions.unfinished", paths.backups / "folders.unfinished",

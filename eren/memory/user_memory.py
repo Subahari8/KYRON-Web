@@ -15,9 +15,10 @@ from __future__ import annotations
 import json
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
+from typing import Protocol
 
 from eren.memory.commands import MAX_KEY_LENGTH, MAX_VALUE_LENGTH, CommandKind, MemoryCommand, normalize_key
 from shared.storage.safe_file import ChangeRecorded, Items, ProtectedFile
@@ -49,6 +50,7 @@ class StoreState(Enum):
     INVALID_ROOT = "invalid_root"
     UNSUPPORTED_VERSION = "unsupported_version"
     INVALID_FACTS = "invalid_facts"
+    FACTS_MISSING = "facts_missing"  # KYRON Web: they disappeared, but not by a command
 
 
 class AnswerStatus(Enum):
@@ -107,24 +109,51 @@ _TOO_LONG = "That fact is too long to remember (key up to 80 characters, value u
 _FULL = f"EREN's memory is full ({MAX_FACTS} facts). Forget one first."
 _UNREADABLE = "EREN's memory file could not be read, so nothing was changed."
 _UNSUPPORTED = "EREN's memory file has an unsupported version, so nothing was changed."
+_FACTS_MISSING = ("{count} of EREN's facts are missing or changed, and not by a command. Nothing was changed now. Close "
+                  "KYRON Web and start it again: it then tells you how to bring them back.")
 _FORGOTTEN_DAMAGED = ("EREN's memory file is damaged. Every readable trace of your {key} was removed from it and from the "
                       "recovery files.")
 _ONLY_IN_OLD_FILES = "I don't remember your {key}. It was still in old recovery files and has been removed there."
-_FILE_IN_USE = " A recovery file is in use by another program and still holds it until KYRON can clean that file."
+_WHY_IN_USE = "A recovery file is in use by another program and still holds it until KYRON can clean that file."
+_ONLY_IN_BACKUPS = "I don't remember your {key}. It was still in a backup and has been removed there."
+_NOT_EVERYWHERE = ("I've removed your {key} from my memory, but not everywhere yet. {why} KYRON tries again at every start "
+                   "and stop.")
+_WHY_BACKUP = "A backup may still hold it, because KYRON could not clean or judge it now."
 _RECORDED = "EREN could not finish saving now. The change is recorded and will be made at the next start."
 _SAVE_FAILED = "EREN could not save its memory file, so nothing was changed."
+
+
+class _Cleaned(Protocol):
+    cleaned: int
+    left: int
+
+
+class Backups(Protocol):
+    """Backups outside the memory's own folder, from which forgotten facts are taken out as well (KYRON Web M3)."""
+
+    def note(self, key: str) -> None:
+        """Write down, before anything is changed, that ``key`` is being forgotten; ``OSError`` if that fails."""
+
+    def withdraw(self) -> None:
+        """Take the note back, because nothing was forgotten."""
+
+    def clean(self, key: str | None = None) -> _Cleaned:
+        """Clean the backups; return in how many something was found and how many may still hold it."""
 
 
 class UserMemory:
     """The per-user fact store. Used only on EREN's request worker (FR-MM-22)."""
 
-    def __init__(self, path: Path | None = None, *, protected: ProtectedFile | None = None) -> None:
+    def __init__(self, path: Path | None = None, *, protected: ProtectedFile | None = None,
+                 backups: Backups | None = None) -> None:
         """Use ``path``, or ``%LOCALAPPDATA%\\KYRON\\memory\\user_memory.json``.
 
-        ``protected`` (KYRON Web) saves the file with its recovery files, and takes forgotten facts out of them.
+        ``protected`` (KYRON Web) saves the file with its recovery files, and takes forgotten facts out of them;
+        ``backups`` are cleaned after them.
         """
         self.path = path if path is not None else default_store_path()
         self._protected = protected
+        self._backups = backups
 
     @property
     def temporary_path(self) -> Path:
@@ -133,6 +162,27 @@ class UserMemory:
 
     def execute(self, command: MemoryCommand) -> MemoryAnswer:
         """Carry out ``command`` and return its answer; never raises for store problems."""
+        if command.kind is not CommandKind.FORGET or self._backups is None:
+            return self._execute(command)
+        try:
+            self._backups.note(command.key)  # first: a crash after this still leads to clean backups
+        except OSError as error:
+            _LOGGER.error("The list of forgotten facts could not be saved (%s).", type(error).__name__)
+            return MemoryAnswer(AnswerStatus.ERROR, "save_failed", _SAVE_FAILED, type(error).__name__)
+        answer = self._execute(command)
+        if answer.reason not in ("forgotten", "not_found", "not_everywhere"):
+            if answer.message != _RECORDED:
+                self._backups.withdraw()
+            return answer
+        done, message = self._backups.clean(command.key), answer.message
+        if done.cleaned and answer.reason == "not_found" and message != _ONLY_IN_OLD_FILES.format(key=command.key):
+            message = _ONLY_IN_BACKUPS.format(key=command.key)
+        if done.left:
+            why = _WHY_BACKUP if answer.reason != "not_everywhere" else f"{_WHY_IN_USE} {_WHY_BACKUP}"
+            return _not_everywhere(command.key, why)
+        return replace(answer, message=message)
+
+    def _execute(self, command: MemoryCommand) -> MemoryAnswer:
         if command.kind is CommandKind.HELP:
             return MemoryAnswer(AnswerStatus.UNSUPPORTED, "help", _HELP[command.help_for or CommandKind.REMEMBER])
         if command.kind is CommandKind.REMEMBER and not _within_bounds(command.key, command.value):
@@ -141,13 +191,17 @@ class UserMemory:
             if self._protected is not None:
                 self._finish(self._protected)
             facts = self._load()
+            if self._protected is not None:
+                self._refuse_a_loss(self._protected)
         except _Unusable as problem:
             _LOGGER.warning("User memory store not usable (%s, %s).", problem.state.value, problem.cause)
-            damaged = problem.state is not StoreState.READ_FAILED or problem.cause == "UnicodeDecodeError"
+            damaged = problem.state not in (StoreState.READ_FAILED, StoreState.FACTS_MISSING) or problem.cause == "UnicodeDecodeError"
             if command.kind is CommandKind.FORGET and self._protected is not None and damaged:
                 answer = self._forget_in_damaged(self._protected, command.key)
                 if answer is not None:
                     return answer
+            if problem.state is StoreState.FACTS_MISSING:
+                return MemoryAnswer(AnswerStatus.UNSUPPORTED, "facts_missing", _FACTS_MISSING.format(count=problem.cause))
             if problem.state is StoreState.UNSUPPORTED_VERSION:
                 return MemoryAnswer(AnswerStatus.UNSUPPORTED, "store_unsupported_version", _UNSUPPORTED)
             return MemoryAnswer(AnswerStatus.UNSUPPORTED, "store_unreadable", _UNREADABLE)
@@ -205,13 +259,16 @@ class UserMemory:
             _LOGGER.error("A fact could not be removed from the damaged memory file (%s).", type(error).__name__)
             return MemoryAnswer(AnswerStatus.ERROR, "save_failed",
                                 _RECORDED if isinstance(error, ChangeRecorded) else _SAVE_FAILED, type(error).__name__)
-        return MemoryAnswer(AnswerStatus.COMPLETED, "forgotten",
-                            _FORGOTTEN_DAMAGED.format(key=key) + ("" if done else _FILE_IN_USE))
+        if not done:
+            return _not_everywhere(key, _WHY_IN_USE)
+        return MemoryAnswer(AnswerStatus.COMPLETED, "forgotten", _FORGOTTEN_DAMAGED.format(key=key))
 
     def _saved(self, facts: list[Fact], reason: str, message: str, forget: Items | None = None) -> MemoryAnswer:
         try:
             if not self._save(facts, forget):
-                message += _FILE_IN_USE
+                if reason != "updated" and forget:
+                    return _not_everywhere(forget[0]["key"], _WHY_IN_USE)
+                message += " " + _WHY_IN_USE
         except _SaveFailed as failure:
             _LOGGER.error("User memory could not be saved (%s, %s).", failure.stage, failure.cause)
             text = _RECORDED if failure.stage == "recorded" else _SAVE_FAILED
@@ -231,6 +288,15 @@ class UserMemory:
             raise _Unusable(StoreState.READ_FAILED, type(error).__name__) from None
         except ValueError:
             _LOGGER.error("The record of an unfinished change is damaged.")  # the next start keeps it apart
+
+    @staticmethod
+    def _refuse_a_loss(protected: ProtectedFile) -> None:
+        try:
+            lost = lost_elsewhere(protected)
+        except OSError:
+            return  # a recovery file is in use; the next start compares again
+        if lost:
+            raise _Unusable(StoreState.FACTS_MISSING, str(lost))
 
     def _load(self) -> list[Fact]:
         """Read and validate the store (FR-MM-11 to FR-MM-13); a missing file is empty memory."""
@@ -272,6 +338,11 @@ class UserMemory:
         return True
 
 
+def _not_everywhere(key: str, why: str) -> MemoryAnswer:
+    """The fact is out of the memory, but not out of every copy: that is never called done."""
+    return MemoryAnswer(AnswerStatus.ERROR, "not_everywhere", _NOT_EVERYWHERE.format(key=key, why=why), "Incomplete")
+
+
 def store_content(facts: list[Fact]) -> bytes:
     """Return the content of a store with ``facts``."""
     data = {
@@ -289,6 +360,50 @@ def is_store(content: bytes) -> bool:
     except _Unusable:
         return False
     return True
+
+
+def has_facts(content: bytes) -> bool:
+    """Whether ``content`` is a good store with at least one fact."""
+    return is_store(content) and bool(_parse(content))
+
+
+def lost_facts(before: bytes, now: bytes) -> int:
+    """Return how many facts of ``before`` are missing or have another value in ``now``; 0 if one is no good store."""
+    if not is_store(before) or not is_store(now):
+        return 0
+    return len(set(_parse(before)) - set(_parse(now)))
+
+
+def lost_elsewhere(protected: ProtectedFile) -> int:
+    """Return how many facts the recovery files still have, but the memory has not, or has with another value.
+
+    Every command changes the memory, its copy and the dated versions together, so such facts were lost by
+    something else. Compared are the copy and the newest good version, because both files may be lost at once. A
+    damaged memory is another matter (0), and while a record waits the recovery files may still be old (0).
+
+    Raises:
+        OSError: If a file cannot be read.
+    """
+    if protected.record.exists():
+        return 0
+    now = protected.path.read_bytes() if protected.path.exists() else store_content([])
+    if not is_store(now):
+        return 0
+    earlier = [protected.copy.read_bytes() if protected.copy.exists() else None, protected.newest_version()]
+    known = {fact for content in earlier if content is not None and is_store(content) for fact in _parse(content)}
+    return len({fact.key for fact in known - set(_parse(now))})
+
+
+def merged(before: bytes, now: bytes) -> bytes:
+    """Return the good store ``now`` with every fact of the good store ``before`` as it was there.
+
+    Raises:
+        ValueError: If that would be too many facts.
+    """
+    facts = {fact.key: fact for fact in (*_parse(now), *_parse(before))}
+    if len(facts) > MAX_FACTS:
+        raise ValueError("too many facts")
+    return store_content(list(facts.values()))
 
 
 def _parse(raw: bytes) -> list[Fact]:

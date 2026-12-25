@@ -1,10 +1,12 @@
-"""Start the KYRON Web core in one fixed order (M1 steps 3 and 5).
+"""Start the KYRON Web core in one fixed order (M1 steps 3 and 5; M3).
 
 1. the installation is the real one   2. the guard for the original KYRON   3. the original is not running
-4. the runtime folder   5. the lock   6. paths and original once more   7. logs   8. the last session and the
-saved data   9. settings   10. EREN is created   11. EREN is started   12. the start is confirmed
+4. nobody else has access to the program and the data, and the folders are the same as last time
+5. the runtime folder   6. the lock   7. access, paths and original once more   8. logs   9. the last session and
+the saved data   10. settings   11. EREN is created   12. EREN is started   13. the start is confirmed
 
-Nothing is written before stage 4, and no log, setting or store is opened before stage 6 has passed. If a
+Nothing is written before stage 5, except one line in ``logs\\start-refused.log`` if stage 4 or 7 refuses
+the access. No log, setting or store is opened before stage 7 has passed. If a
 stage fails, no later one runs, and ``webui.shutdown`` gives back what was taken, as in a normal stop.
 
 Messages for the user and the log name the stage and the kind of problem, never a path or a
@@ -24,11 +26,14 @@ from pathlib import Path
 from desktop.system.log_manager import LogManager
 from eren.core.contracts import FacadeState
 from eren.core.facade import ErenFacade
+from eren.core.web_backups import ManagedBackups
 from eren.core.web_composition import create_web_facade
 from shared.configuration.config_manager import ConfigManager, ConfigurationError
+from shared.configuration import experimental_paths
 from shared.configuration.experimental_paths import LOCK_NAME, ExperimentalPaths, start_paths
+from shared.configuration.folder_permissions import check_folders, check_private
 from shared.configuration.original_guard import PathIsolationError, blocked_operations, install_original_guard
-from webui.diagnostics import describe
+from webui.diagnostics import describe, note_refusal
 from webui.instance_lock import InstanceLock
 from webui.original_process import original_kyron_runs
 from webui.recovery import MARKER_NAME, RecoveryError, Session, attempt_copies, keep_copies, keep_settings, recover
@@ -39,6 +44,7 @@ _LOGGER = logging.getLogger(__name__)
 APPLICATION_NAME = "KYRON Web"
 APP_FOLDER = Path(r"C:\KYRON_WEB\app")  # written here, not taken from a module that is itself checked
 REQUIRED_PACKAGES = frozenset({"webui", "eren", "shared", "desktop"})
+ACCESS_HELP = "Nothing was changed. See tools\\permissions\\README.md."
 _KYRON_PACKAGES = REQUIRED_PACKAGES | {"integrations"}  # EREN's code loads it; nothing in it is started
 
 
@@ -141,6 +147,9 @@ def start(request: StopRequest | None = None, inform: Callable[[tuple[str, ...]]
         stage = "looking for a running original KYRON"
         _refuse_running_original(stage)
 
+        stage = "checking who has access"
+        check_access()
+
         stage = "preparing the runtime folder"
         paths = taken.paths = start_paths()
 
@@ -152,6 +161,7 @@ def start(request: StopRequest | None = None, inform: Callable[[tuple[str, ...]]
 
         stage = "checking the runtime folder again"
         paths.verify()
+        check_data(paths.runtime)  # now nobody can exchange the folders any more
         _refuse_running_original(stage)
 
         stage = "starting the logs"
@@ -165,6 +175,7 @@ def start(request: StopRequest | None = None, inform: Callable[[tuple[str, ...]]
         session.begin()
         taken.session = session
         recover(paths, session)
+        _clean_backups(paths, session)
 
         stage = "loading the settings"
         settings = _load_settings(paths)
@@ -221,6 +232,42 @@ def check_location() -> None:
                            "This is another copy of KYRON Web, or part of it is. It starts only from its own folder.")
 
 
+def check_access() -> None:
+    """Refuse to run if another account can use the program or the data, or a data folder is not the known one.
+
+    Raises:
+        StartupError: If so. Nothing is repaired; a short note is left in the log folder.
+    """
+    check_program()
+    check_data(experimental_paths.RUNTIME_ROOT)
+
+
+def check_program() -> None:
+    """Refuse a program folder that others can use: whoever changes the code can do whatever the user can."""
+    _refuse_access("the program folder", lambda: check_private(APP_FOLDER))
+
+
+def check_data(runtime: Path, *, known: bool = True) -> None:
+    """Refuse a runtime folder that others can use, now or through the folder above it, or that is another one.
+
+    ``known=False``: the user says that the present folders are the right ones.
+    """
+    _refuse_access("the data folder", lambda: check_private(runtime.parent, everything=False))
+    if known:
+        _refuse_access("the data folder", lambda: check_folders(runtime))
+    if runtime.exists():
+        _refuse_access("the data folder", lambda: check_private(runtime))
+
+
+def _refuse_access(where: str, check: Callable[[], None]) -> None:
+    try:
+        check()
+    except PathIsolationError as error:
+        message = f"KYRON Web was not started: the check of {where} failed. {error} {ACCESS_HELP}"
+        note_refusal(experimental_paths.RUNTIME_ROOT / "logs", message)
+        raise StartupError("checking who has access", ExitCode.NOT_ISOLATED, message) from error
+
+
 def _in_its_place(name: str, module: object) -> bool:
     """Whether ``module``, and where a package looks for its parts, is really in its folder below the app folder."""
     home = APP_FOLDER / name.split(".")[0]
@@ -240,6 +287,24 @@ def _refuse_running_original(stage: str) -> None:
 def _log_recovery(recovery: list[str]) -> None:
     for line in recovery:
         _LOGGER.warning("Recovery: %s", line)
+
+
+def _clean_backups(paths: ExperimentalPaths, session: Session) -> None:
+    """Take forgotten facts out of backups that could not be cleaned before; a drive may be connected again."""
+    backups = ManagedBackups(paths)
+    waiting = backups.waiting()
+    if backups.damage_kept:
+        session.tell("The list of forgotten facts was damaged. The damaged file is kept in backups\\damaged.")
+    if waiting:
+        done = backups.clean()
+        if done.cleaned:
+            session.tell("Forgotten data was removed from backups that could not be cleaned before.")
+        if backups.in_doubt:
+            session.tell("The list of forgotten facts and its copy were damaged. Backups may still hold facts that you "
+                         "forgot earlier. To remove everything from them that EREN does not remember now: python -m "
+                         "webui.maintenance backup clean unremembered")
+        elif done.left:
+            session.tell("A backup may still hold forgotten data, because it cannot be reached or judged now.")
 
 
 def _load_settings(paths: ExperimentalPaths) -> ConfigManager:

@@ -65,11 +65,14 @@ class ExperimentalPaths:
         self.ai_config = config / "ai.json"
         self.obs_config = config / "obs.json"
         self.web_config = config / "web.json"
+        self.backup_config = config / "backup.json"  # where backups go (M3)
         self.memory = data / "user_memory.json"
+        self.forgotten = data / "forgotten.json"  # checksums of forgotten names, for the backups (M3)
         self.missions = data / "missions.json"
         self.briefing = data / "briefing.json"
         self.files_root = data / "files"  # folders.json and index.sqlite3
         self.logs = self.runtime / "logs"
+        self.protection = self.runtime.parent / "protection"  # sealed records, apart from the data (M3)
         self.cache = self.runtime / "cache"
         self.backups = self.runtime / "backups"
         self.locks = self.runtime / "locks"
@@ -87,7 +90,7 @@ class ExperimentalPaths:
     def all(self) -> tuple[Path, ...]:
         """Every folder and file path handed out by this object."""
         return (*self._folders, self.settings, self.ai_config, self.obs_config, self.web_config,
-                self.memory, self.missions, self.briefing, self.locks / LOCK_NAME)
+                self.backup_config, self.memory, self.forgotten, self.missions, self.briefing, self.locks / LOCK_NAME)
 
     def require_inside(self, path: Path | str) -> Path:
         """Return the real ``path`` if it is inside the runtime folder.

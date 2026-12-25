@@ -1,4 +1,4 @@
-"""Notice an abnormal end, protect damaged files and restore good copies (M1 step 5).
+"""Notice an abnormal end, protect damaged files and restore good copies (M1 step 5; M3).
 
 ``runtime\\backups`` holds a copy of each good data file. EREN's stores record each change there first
 (``shared.storage.safe_file``). At a start, before EREN opens anything, a recorded change that did not
@@ -9,6 +9,8 @@ finish is completed, so nothing the user has deleted comes back. Then:
   is refused, because empty memory would look like forgetting.
 * missing although a copy exists: the user may have deleted it on purpose. The copy is moved to
   ``backups\\not-restored`` and nothing restores it.
+* good or missing, but facts are missing or changed that the copy or the newest dated version still has: EREN changes
+  all of them together, so another program did it. The start is refused until the user brings them back or accepts it (``webui.maintenance``, M3).
 * unreadable now, or written by a newer version: the start is refused and nothing is changed.
 
 Old recovery files stay until the user deletes them; what EREN is told to forget is taken out of them.
@@ -25,7 +27,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from eren.core.web_data import Condition, check, protected_files, unfinished_missions
+from eren.core.web_data import Condition, check, lost_memory, protected_files, unfinished_missions
 from shared.configuration.experimental_paths import ExperimentalPaths
 from shared.storage.safe_file import DAMAGED, NOT_RESTORED, ProtectedFile, write_safely
 
@@ -119,6 +121,11 @@ def recover(paths: ExperimentalPaths, session: Session) -> None:
     if any(conditions[kind] is not Condition.GOOD for kind in outdated):
         raise RecoveryError("A file is damaged or missing, and its recovery copy is in use and still holds forgotten "
                             "data. Nothing was restored. Close other programs that use KYRON Web's files and start again.")
+    lost = 0 if "memory" in outdated else lost_memory(paths)
+    if lost:
+        raise RecoveryError(f"{lost} of EREN's facts are missing or changed, and this did not happen in KYRON Web. Nothing "
+                            "was changed.\n  To bring them back:           python -m webui.maintenance memory restore\n"
+                            "  To keep the file as it is now: python -m webui.maintenance memory accept")
     files["settings"], copy = paths.settings, paths.backups / paths.settings.name
     conditions["settings"] = Condition.GOOD if paths.settings.exists() else Condition.MISSING  # judged when loaded
     conditions["copy of settings"] = Condition.GOOD if copy.exists() else Condition.MISSING
@@ -127,7 +134,7 @@ def recover(paths: ExperimentalPaths, session: Session) -> None:
         if condition is Condition.GOOD:
             continue
         try:
-            _repair(kind, path, copy, condition, conditions.get(f"copy of {kind}"), session)
+            _repair(kind, path, copy, condition, conditions.get(f"copy of {kind}"), session, paths)
         except OSError:
             raise RecoveryError(f"{_NAMES[kind]} is damaged or missing and could not be repaired. Close other programs "
                                 "that use it and start again. The file was kept.") from None
@@ -149,8 +156,14 @@ def keep_copies(paths: ExperimentalPaths) -> None:
         except ValueError:
             _LOGGER.error("The record of an unfinished change is damaged.")  # the next start keeps it apart
     for kind, path in _copied(paths).items():
-        if check(kind, path) is Condition.GOOD:
-            _copy(path, paths.backups / path.name)
+        if check(kind, path) is not Condition.GOOD:
+            continue
+        if kind == "memory":
+            if lost_memory(paths):  # the copy is the last good state: the next start asks the user
+                _LOGGER.warning("Facts are missing or changed in EREN's memory, and not by a command. The copy was kept.")
+                continue
+            protected_files(paths)[kind].keep_version(path.read_bytes())
+        _copy(path, paths.backups / path.name)
 
 
 def keep_settings(paths: ExperimentalPaths) -> None:
@@ -208,7 +221,7 @@ def _usable(kind: str, path: Path) -> Condition:
 
 
 def _repair(kind: str, path: Path, copy: Path, condition: Condition, copy_condition: Condition | None,
-            session: Session) -> None:
+            session: Session, paths: ExperimentalPaths) -> None:
     """Handle one damaged or missing file. Each line is saved before the step it announces."""
     name, damaged = _NAMES[kind], copy.parent / DAMAGED
     if copy_condition is Condition.DAMAGED:
@@ -221,6 +234,8 @@ def _repair(kind: str, path: Path, copy: Path, condition: Condition, copy_condit
             session.tell(f"{name} was missing. It may have been deleted on purpose, so it was not restored. The last "
                          f"copy from {_time(copy)} is kept as {_shown(target)}; delete it if you do not need it.")
             os.rename(copy, target)
+            if kind == "memory":
+                protected_files(paths)[kind].accept()  # reported now; it must not be reported as a loss next time
     elif copy_condition is Condition.GOOD:
         target = _same(damaged, path) or _free(damaged, path)
         session.tell(f"{name} was damaged. The damaged file is kept as {_shown(target)}, and the last good copy from "
@@ -232,7 +247,7 @@ def _repair(kind: str, path: Path, copy: Path, condition: Condition, copy_condit
         _restore(copy, path)
     elif kind == "memory":
         session.tell(f"{name} was damaged and there is no good copy. The file was not changed; memory is switched off "
-                     "until it is repaired.")
+                     "until it is repaired. Earlier versions: python -m webui.maintenance memory list")
     else:
         target = _free(damaged, path)
         session.tell(f"{name} was damaged. The damaged file is kept as {_shown(target)}. "
@@ -250,6 +265,13 @@ def _free(folder: Path, path: Path) -> Path:
         number += 1
         target = folder / f"{stem}-{number}{path.suffix}"
     return target
+
+
+def set_aside(path: Path, folder: Path) -> None:
+    """Keep the exact content of ``path`` in ``folder`` under a new name."""
+    if _same(folder, path) is None:
+        target = _free(folder, path)
+        write_safely(target, path.read_bytes())
 
 
 def _same(folder: Path, path: Path) -> Path | None:

@@ -285,13 +285,15 @@ DELETIONS = {
 @pytest.mark.parametrize("then", ["damaged", "intact"])
 def test_deleted_data_stays_deleted_after_a_crash_right_afterwards(used, tmp_path, action, then):
     script, name = DELETIONS[action]
-    others = {p: p.read_bytes() for p in (used / "backups").iterdir() if p.name != Path(name).name}
+    others = {p: p.read_bytes() for p in (used / "backups").iterdir() if p.is_file() and p.name != Path(name).name}
+    versions = used / "backups" / "versions"
     crash = run(HELPERS + USE + "core = startup.start()\nuntil = time.monotonic() + 5\n"
                 "while not core.eren.file_status().folders:\n    assert time.monotonic() < until\n"
                 + ('ask(core.eren, "remember my other word is kept")\n' if "ask(" in script else "") + script + "\nos._exit(9)", used, tmp_path / "invented")
     assert crash.returncode == 9, crash.stderr
     old = b"invented" if name.endswith("folders.json") else b'"invented"'
     assert old not in (used / "backups" / Path(name).name).read_bytes()
+    assert name.endswith("folders.json") or not [p for p in versions.iterdir() if old in p.read_bytes()]  # M3
     assert {p: p.read_bytes() for p in others} == others  # byte for byte: unrelated copies are as they were
     if then == "damaged":
         (used / name).write_text("{damaged")

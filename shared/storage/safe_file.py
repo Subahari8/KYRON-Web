@@ -1,4 +1,4 @@
-"""Save a small file so that every change is whole and a deletion is final (KYRON Web M1 step 5).
+"""Save a small file so that every change is whole and a deletion is final (KYRON Web M1 step 5; M3).
 
 ``ProtectedFile`` keeps a recovery copy beside a store's file. A change is made in this order:
 
@@ -10,6 +10,10 @@ The first step decides. If the program ends before it, nothing has changed. Afte
 the rest at the next start, from the record: that is how a newer content is told from an older but valid
 file. Without a record the file is the newest, and an older copy is never preferred to it.
 
+A file may also have dated **versions** (M3): earlier good contents, in a folder of their own. Kept are the newest
+``VERSIONS_NEWEST``, and for each of the last ``VERSIONS_DAYS`` days the largest one, because after a loss the larger
+one is what somebody will want back. What is forgotten is taken out of them like out of every recovery file.
+
 This holds when the **program** ends at any moment. Each content is flushed before it replaces a file, but
 Windows documents no way for a normal program to make the replacement itself survive a **power cut**: the
 last changes may then be undone, also a confirmed deletion. Removed data is not overwritten on the disk.
@@ -19,10 +23,15 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Callable, Iterable
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 DAMAGED, NOT_RESTORED = "damaged", "not-restored"  # folders for old recovery files, below the backups
+VERSIONS = "versions"  # the folder for dated versions, below the backups
+VERSIONS_NEWEST, VERSIONS_DAYS = 10, 30  # so never more than 40
+_FOLDERS = (DAMAGED, NOT_RESTORED, VERSIONS)
 _ASIDE = "corrupt"  # the store itself moves a file it cannot use to <name>.corrupt
 
 Items = list[dict[str, str]]  # what was forgotten, in the words of the store
@@ -58,7 +67,8 @@ class ProtectedFile:
     """One store's file, its recovery copy, its record and its old recovery files."""
 
     def __init__(self, path: Path, backups: Path, *, valid: Callable[[bytes], bool],
-                 clean: Callable[[bytes, Items], bytes | None] | None = None, rebuildable: Iterable[str] = ()) -> None:
+                 clean: Callable[[bytes, Items], bytes | None] | None = None, rebuildable: Iterable[str] = (),
+                 worth_keeping: Callable[[bytes], bool] | None = None) -> None:
         """Protect ``path``; nothing is read or written yet.
 
         Args:
@@ -69,10 +79,12 @@ class ProtectedFile:
                 nothing else is left.
             rebuildable: Names of files that can be made again; their old damaged versions cannot be cleaned
                 reliably and are removed when something is forgotten.
+            worth_keeping: Whether a content is worth a dated version; without it, no versions are kept.
         """
         self.path, self.copy = path, backups / path.name
         self.record = backups / f"{path.stem}.unfinished"
         self._valid, self._clean, self._rebuildable = valid, clean, tuple(rebuildable)
+        self._worth_keeping = worth_keeping
 
     def save(self, content: bytes, forget: Items | None = None) -> bool:
         """Save ``content``; return whether everything forgotten is gone from every recovery file.
@@ -136,6 +148,79 @@ class ProtectedFile:
         except OSError:
             return True
 
+    def versions(self) -> list[Path]:
+        """Return the dated versions, the newest first."""
+        found = [(moment, file) for file in (self.copy.parent / VERSIONS).glob(f"{self.path.stem}-*{self.path.suffix}")
+                 if (moment := self._moment(file)) is not None]
+        return [file for _, file in sorted(found, reverse=True)]
+
+    def accept(self) -> None:
+        """Remember that the present state is wanted: the versions kept so far are no longer compared with it.
+
+        Raises:
+            OSError: If that cannot be written; the user is then asked again.
+        """
+        kept = self.versions()
+        if kept:
+            write_safely(self._accepted, kept[0].name.encode("utf-8"))
+
+    def newest_version(self) -> bytes | None:
+        """Return the newest good version made since the last ``accept()``."""
+        try:
+            limit = self._moment(Path(self._accepted.read_text("utf-8")))
+        except (FileNotFoundError, UnicodeDecodeError):
+            limit = None
+        for file in self.versions():
+            if limit is not None and self._moment(file) <= limit:  # type: ignore[operator]
+                break
+            if self._valid(content := file.read_bytes()):
+                return content
+        return None
+
+    @property
+    def _accepted(self) -> Path:
+        return self.copy.with_name(f"{self.path.stem}.accepted")
+
+    def keep_version(self, content: bytes) -> None:
+        """Keep ``content`` as the newest version, unless it already is, and remove those that are too many.
+
+        Raises:
+            OSError: If it cannot be kept; the earlier versions are then all still there.
+        """
+        if self._worth_keeping is None or not self._valid(content) or not self._worth_keeping(content):
+            return
+        kept = self.versions()
+        if kept and kept[0].read_bytes() == content:
+            return
+        folder, now, number = self.copy.parent / VERSIONS, datetime.now(), 1
+        folder.mkdir(exist_ok=True)
+        target = folder / f"{self.path.stem}-{now:%Y%m%d-%H%M%S}{self.path.suffix}"
+        while target.exists():
+            number += 1
+            target = folder / f"{self.path.stem}-{now:%Y%m%d-%H%M%S}-{number}{self.path.suffix}"
+        write_safely(target, content)
+        for file in self._too_many(now.date()):
+            try:
+                file.unlink(missing_ok=True)
+            except OSError:
+                pass  # in use now; the next version tries again
+
+    def _too_many(self, today: date) -> list[Path]:
+        kept = self.versions()
+        best: dict[str, Path] = {}
+        for file in kept:
+            day = self._moment(file)[0][:8]  # type: ignore[index]
+            if day not in best or file.stat().st_size > best[day].stat().st_size:
+                best[day] = file
+        first = f"{today - timedelta(days=VERSIONS_DAYS - 1):%Y%m%d}"
+        stay = {*kept[:VERSIONS_NEWEST], *(file for day, file in best.items() if first <= day <= f"{today:%Y%m%d}")}
+        return [file for file in kept if file not in stay]
+
+    def _moment(self, file: Path) -> tuple[str, int] | None:
+        """Return when a version was kept, from its name, or ``None`` if it is not one."""
+        match = re.fullmatch(rf"{re.escape(self.path.stem)}-(\d{{8}}-\d{{6}})(?:-(\d+))?", file.stem, re.ASCII)
+        return None if match is None else (match[1], int(match[2] or 1))
+
     def _cleaned_files(self, content: bytes, waiting: Contents, items: Items) -> Contents:
         """Return the new content of every recovery file that must change with this save."""
         files = dict(waiting)
@@ -177,7 +262,7 @@ class ProtectedFile:
     def _old_files(self, *stems: str) -> dict[str, Path]:
         """Old recovery files by name, of this file or of ``stems``."""
         found = {}
-        for folder in (DAMAGED, NOT_RESTORED):
+        for folder in _FOLDERS:
             for stem in stems or (self.path.stem,):
                 for file in (self.copy.parent / folder).glob(f"{stem}-*"):
                     if file.suffix != ".tmp":
@@ -198,7 +283,7 @@ class ProtectedFile:
         if name == self.copy.name:
             return self.copy
         folder, _, file = name.partition("/")
-        if folder not in (DAMAGED, NOT_RESTORED) or not file or file != Path(file).name or ":" in file:
+        if folder not in _FOLDERS or not file or file != Path(file).name or ":" in file:
             raise ValueError("not a recovery file")
         return self.copy.parent / folder / file
 
@@ -210,7 +295,7 @@ class ProtectedFile:
         """
         names = [self.path.with_suffix(".tmp")]
         names += [file.with_name(file.name + ".tmp") for file in (self.path, self.copy, self.record)]
-        for folder in (DAMAGED, NOT_RESTORED):
+        for folder in _FOLDERS:
             names += (self.copy.parent / folder).glob(f"{self.path.stem}-*.tmp")
         for file in names:
             file.unlink(missing_ok=True)

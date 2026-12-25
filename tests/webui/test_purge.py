@@ -100,6 +100,11 @@ def holding(runtime: Path, text: bytes) -> list[str]:
                   and (text.lower() in p.read_bytes().lower() or text.decode().encode("utf-16-le") in p.read_bytes()))
 
 
+def kept_in(runtime: Path) -> list[str]:
+    """The files that hold the other fact, without the dated versions, whose number depends on the starts."""
+    return [name for name in holding(runtime, b'"kept"') if "backups/versions/" not in name]
+
+
 def unrelated(runtime: Path) -> dict[str, bytes]:
     return {p.name: p.read_bytes() for p in (runtime / "backups" / "damaged").glob("[bm]*-1.json")}
 
@@ -205,7 +210,8 @@ def test_forgetting_reaches_every_file_at_once_and_leaves_the_rest(used):
                     "core.stop()", used)
     assert "I've forgotten your hidden pet." in result.stdout and "NOW\n" in result.stdout.replace("\r", "")
     assert holding(used, b"hidden pet") == [] and "zebrafinch" not in log(used)
-    assert len(holding(used, b'"kept"')) == 5 and unrelated(used) == before
+    assert len(kept_in(used)) == 5 and unrelated(used) == before
+    assert len([n for n in holding(used, b'"kept"') if "versions" in n]) == 1  # the dated version, cleaned as well (M3)
 
 
 def test_a_fact_that_only_old_files_still_hold_can_be_forgotten(used):
@@ -213,10 +219,12 @@ def test_a_fact_that_only_old_files_still_hold_can_be_forgotten(used):
         data = json.loads(path.read_text())
         data["facts"] = [f for f in data["facts"] if f["key"] != "hidden pet"]
         path.write_text(json.dumps(data))
+    # to KYRON Web this is a loss that the user must accept first; the dated versions still hold the fact as well (M3)
+    passes("from webui import maintenance\nassert maintenance.main(['memory', 'accept']) == 0", used)
     result = passes(HELPERS + USE + 'core = startup.start()\nprint(ask(core.eren, "forget my hidden pet").message)\n'
                     'print(ask(core.eren, "forget my hidden pet").message)\ncore.stop()', used)
     assert "old recovery files" in result.stdout and result.stdout.count("I don't remember your hidden pet.") == 2
-    assert holding(used, b"hidden pet") == [] and len(holding(used, b'"kept"')) == 5
+    assert holding(used, b"hidden pet") == [] and len(kept_in(used)) == 5
 
 
 def test_a_file_in_use_is_purged_later_and_the_user_is_told(used):
@@ -224,7 +232,8 @@ def test_a_file_in_use_is_purged_later_and_the_user_is_told(used):
     with old.open("rb"):  # another program has it open: Windows refuses to replace it
         result = passes(HELPERS + USE + 'core = startup.start()\nprint(ask(core.eren, "forget my hidden pet").message)\n'
                         'ask(core.eren, "remember my late word is newer")\nassert core.stop().eren_finished', used)
-    assert "I've forgotten your hidden pet." in result.stdout and "still holds it" in result.stdout
+    assert "I've forgotten" not in result.stdout and "still holds it" in result.stdout  # not done yet, so not said (M3)
+    assert "I've removed your hidden pet from my memory, but not everywhere yet." in result.stdout
     assert holding(used, b"hidden pet") == ["backups/not-restored/user_memory-3.json"]
     assert "cleaned" in passes(RESTART, used).stdout
     assert holding(used, b"hidden pet") == [] and b'"newer"' in (used / "data" / "user_memory.json").read_bytes()
@@ -236,7 +245,7 @@ def test_a_copy_in_use_is_never_restored_with_the_forgotten_fact(used):
     with copy.open("rb"):
         crash = run(HELPERS + USE + 'core = startup.start()\nprint(ask(core.eren, "forget my hidden pet").message, '
                     "flush=True)\nos._exit(9)", used)
-    assert "I've forgotten" in crash.stdout and b"zebrafinch" in copy.read_bytes()
+    assert "from my memory, but not everywhere yet" in crash.stdout and b"zebrafinch" in copy.read_bytes()
     (used / "data" / "user_memory.json").write_bytes(b"{damaged")
     with copy.open("rb"):  # still in use: nothing may be restored from it, so the start is refused
         passes("error = failed()\nassert error.code is ExitCode.FAILED and 'in use' in str(error), error", used)

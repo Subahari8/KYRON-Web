@@ -520,7 +520,8 @@
       <form id="form">
         <label class="unseen" for="text">Message to EREN</label>
         <button type="button" id="mic" aria-label="Voice, coming soon" disabled><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg></button>
-        <textarea id="text" rows="1" placeholder="Ask EREN anything…" disabled></textarea>
+        <textarea id="text" rows="1" placeholder="Ask EREN anything…" disabled spellcheck="false"
+          autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false"></textarea>
         <div id="tools" role="group" aria-label="Kinds of input">
           <button type="button"><svg class="icon" aria-hidden="true"><use href="#i-type"/></svg>Type</button>
           <button type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>File</button>

@@ -28,6 +28,10 @@ from webui import original_process, startup
 from webui.startup import ExitCode, StartupError
 experimental_paths.RUNTIME_ROOT = runtime = Path(sys.argv[1])
 startup.APP_FOLDER = Path.cwd()
+check_program = startup.check_program  # the real check of the real program folder has its own tests
+startup.check_program = lambda: None
+check_folders = startup.check_folders  # so has the record of the data folders, which a first start never has
+startup.check_folders = lambda _runtime: None
 original_process.running_programs = lambda: []  # whatever else runs on this computer
 original_process.open_channels = lambda: []
 from webui import server
@@ -280,7 +284,9 @@ assert not [m for m in sys.modules if m.split(".")[0] in ("PyQt6", "obsws_python
 everything_released()
 ''', runtime)
     files = {p.relative_to(runtime).as_posix() for p in runtime.rglob("*") if p.is_file()}
-    assert files == {"config/settings.json", "logs/kyron.log", "data/user_memory.json", "data/missions.json",
+    versions = {name for name in files if name.startswith("backups/versions/user_memory-")}  # M3
+    assert len(versions) == 1
+    assert files - versions == {"config/settings.json", "logs/kyron.log", "data/user_memory.json", "data/missions.json",
                      "backups/settings.json", "backups/user_memory.json", "backups/missions.json"}
     log = (runtime / "logs" / "kyron.log").read_text(encoding="utf-8")
     assert "KYRON Web core started." in log and "KYRON Web core stopped." in log and "invented-secret" not in log

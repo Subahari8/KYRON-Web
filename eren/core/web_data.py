@@ -1,4 +1,4 @@
-"""Which data files KYRON Web has, how they are protected, and what they are worth (M1 step 5).
+"""Which data files KYRON Web has, how they are protected, and what they are worth (M1 step 5; M3).
 
 The stores repair or replace a file they cannot use, and some keep only the newest damaged version. So
 ``webui`` checks the files here before EREN opens them. ``check()`` writes nothing; only SQLite itself may
@@ -26,6 +26,7 @@ from shared.storage.safe_file import ProtectedFile
 
 _VERSIONS = {"memory": user_memory.FORMAT_VERSION, "missions": history.FORMAT_VERSION,
              "briefing": continuity.FORMAT_VERSION}
+EMPTY_MEMORY = user_memory.store_content([])
 _NOT_DAMAGE = {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_CANTOPEN,
                sqlite3.SQLITE_READONLY, sqlite3.SQLITE_PERM, sqlite3.SQLITE_AUTH, sqlite3.SQLITE_FULL}
 
@@ -47,7 +48,8 @@ def protected_files(paths: ExperimentalPaths) -> dict[str, ProtectedFile]:
     only names that indexing finds again; it is removed when a folder is.
     """
     return {
-        "memory": ProtectedFile(paths.memory, paths.backups, valid=user_memory.is_store, clean=clean_memory),
+        "memory": ProtectedFile(paths.memory, paths.backups, valid=user_memory.is_store, clean=clean_memory,
+                                worth_keeping=user_memory.has_facts),
         "missions": ProtectedFile(paths.missions, paths.backups, valid=_valid(parse_missions)),
         "folders": ProtectedFile(paths.files_root / "folders.json", paths.backups, valid=_valid(parse_folders),
                                  clean=clean_folders, rebuildable=("index",)),
@@ -94,6 +96,27 @@ def check(kind: str, path: Path) -> Condition:
     except (ValueError, KeyError, TypeError, AttributeError):
         return Condition.DAMAGED
     return Condition.GOOD
+
+
+def facts_in(content: bytes) -> int | None:
+    """Return how many facts a memory file's ``content`` holds, or ``None`` if it is damaged."""
+    return len(json.loads(content)["facts"]) if user_memory.is_store(content) else None
+
+
+def merge_memory(before: bytes, now: bytes) -> bytes:
+    """Return the good memory ``now`` with every fact of ``before``; ``ValueError`` if that is too much."""
+    return user_memory.merged(before, now)
+
+
+def lost_memory(paths: ExperimentalPaths) -> int:
+    """Return how many of EREN's facts were lost by something else than a command (``user_memory.lost_elsewhere``).
+
+    A missing memory file whose copy is still there may have been deleted on purpose; ``webui.recovery`` handles it.
+    """
+    file = protected_files(paths)["memory"]
+    if not file.path.exists() and file.copy.exists():
+        return 0
+    return user_memory.lost_elsewhere(file)
 
 
 def unfinished_missions(path: Path) -> int:
