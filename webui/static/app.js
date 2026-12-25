@@ -69,6 +69,7 @@ function end(text, name = "Unknown") {
   key = null;
   sessionStorage.removeItem(KEY);
   core(name);
+  busy(false);
   allow(false);
   say(text);
 }
@@ -102,6 +103,7 @@ async function begin() {
   }
   if (key !== run) { // another run of KYRON: its conversation begins again, and so do its numbers
     part("talk").replaceChildren();
+    waiting.clear();
     shown = 0;
     run = key;
   }
@@ -150,6 +152,27 @@ async function follow(mine) {
   }
 }
 
+const waiting = new Set(); // messages that have no answer yet
+
+function busy(working) { // the first one is the one EREN works on
+  part("busy").hidden = !working || !waiting.size;
+  part("halt").disabled = false;
+}
+
+part("halt").addEventListener("click", async () => {
+  const mine = session;
+  const [request] = waiting;
+  if (request === undefined) return;
+  part("halt").disabled = true;
+  try {
+    const reply = await ask("cancel", {request});
+    if (mine === session && reply.status === 401) end(SESSION_ENDED);
+    else if (mine === session && !(reply.status === 200 && reply.data.stopped)) part("halt").disabled = false;
+  } catch {
+    part("halt").disabled = false; // the updates tell about a lost connection
+  }
+});
+
 function show(updates, known) { // known: the conversation so far, which is no news
   core(CORE[updates.state] || "Unknown");
   const model = updates.model;
@@ -161,6 +184,8 @@ function show(updates, known) { // known: the conversation so far, which is no n
   for (const event of updates.events) {
     if (event.number <= shown) continue;
     shown = event.number;
+    if (event.kind === "message") waiting.add(event.request);
+    else waiting.delete(event.request);
     const line = document.createElement("li");
     const who = document.createElement("b");
     const words = document.createElement("span");
@@ -171,6 +196,7 @@ function show(updates, known) { // known: the conversation so far, which is no n
     page.append(line);
     if (line.className === "answer" && !known) announce();
   }
+  busy(updates.state === "processing");
   if (atEnd) page.scrollTop = page.scrollHeight;
 }
 

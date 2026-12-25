@@ -66,7 +66,8 @@ def test_sign_in_needs_the_own_page_but_no_key(door):
     assert (admitted.route, admitted.length) == (Route.SIGN_IN, 50)
 
 
-@pytest.mark.parametrize("target, route", [("/api/message", Route.MESSAGE), ("/api/updates", Route.UPDATES)])
+@pytest.mark.parametrize("target, route", [("/api/message", Route.MESSAGE), ("/api/updates", Route.UPDATES),
+                                           ("/api/cancel", Route.CANCEL)])
 def test_messages_and_updates_need_the_key(door, key, target, route):
     assert door.admit("POST", target, [HOST, ORIGIN, JSON, length(), key]).route is route
     error = refused(door.admit, "POST", target, [HOST, ORIGIN, JSON, length()])
@@ -100,7 +101,7 @@ def test_another_origin_is_refused_everywhere(door, key, origin, method, target)
     assert refused(door.admit, method, target, [HOST, ("Origin", origin), JSON, length(), key]).status == 403
 
 
-@pytest.mark.parametrize("target", ["/api/sign-in", "/api/message", "/api/updates"])
+@pytest.mark.parametrize("target", ["/api/sign-in", "/api/message", "/api/updates", "/api/cancel"])
 def test_without_an_origin_nothing_can_be_sent(door, key, target):
     assert refused(door.admit, "POST", target, [HOST, JSON, length(), key]).status == 403
 
@@ -131,7 +132,7 @@ def test_only_the_listed_addresses_exist(door, key, method, target):
 
 @pytest.mark.parametrize("method, target", [
     ("POST", "/"), ("HEAD", "/"), ("get", "/"), ("OPTIONS", "/api/message"), ("GET", "/api/message"),
-    ("GET", "/api/updates"), ("GET", "/api/sign-in"), ("PUT", "/api/message"), ("CONNECT", "/"), ("TRACE", "/")])
+    ("GET", "/api/updates"), ("GET", "/api/cancel"), ("GET", "/api/sign-in"), ("PUT", "/api/message"), ("CONNECT", "/"), ("TRACE", "/")])
 def test_every_address_has_one_method(door, key, method, target):
     assert refused(door.admit, method, target, [HOST, ORIGIN, JSON, length(), key]).status == 405
 

@@ -6,8 +6,7 @@ EREN reports on its own threads and calls no observer while it holds its lock, s
 while EREN accepts a message. That keeps every answer behind its message.
 
 EREN's own state and the AI model are told apart, because EREN can work without a model. The model's status is
-that of EREN's one Ollama manager (AI-011), asked through the facade. KYRON Web composes none in M2, so the
-model is "not connected"; when it does, nothing here has to change.
+that of EREN's one Ollama manager (AI-011), asked through the facade; without one it is "not connected".
 """
 
 from __future__ import annotations
@@ -18,7 +17,8 @@ from dataclasses import dataclass
 from enum import Enum
 
 from eren.core.contracts import ErenRequest, ErenResult, ErenUnavailableError, FacadeState, FacadeStatus
-from eren.core.facade import ErenFacade, RuntimeStatus
+from eren.core.facade import RuntimeStatus
+from eren.core.web_facade import WebFacade
 
 EVENT_LIMIT = 200  # messages and answers together
 WAIT_SECONDS = 20.0
@@ -43,7 +43,7 @@ _MODEL_STATES = {  # the states of ``eren.ai.runtime``; any other one is a failu
 
 @dataclass(frozen=True)
 class ModelStatus:
-    """The state of the model; ``problem`` says what is wrong and is empty unless it is unavailable."""
+    """The state of the model; ``problem`` says what is wrong and is empty unless something is missing."""
 
     state: ModelState = ModelState.NOT_CONNECTED
     problem: str = ""
@@ -75,7 +75,7 @@ class Updates:
 class Messages:
     """The conversation of this run, for any number of pages. Observes EREN until ``close()``."""
 
-    def __init__(self, eren: ErenFacade, limit: int = EVENT_LIMIT) -> None:
+    def __init__(self, eren: WebFacade, limit: int = EVENT_LIMIT) -> None:
         self._eren, self._limit = eren, limit
         self._changed = threading.Condition()
         self._events: deque[Event] = deque()
@@ -103,6 +103,10 @@ class Messages:
             number = self._eren.submit(request)
             self._add("message", number, request.text)
             return number
+
+    def cancel(self, number: int) -> bool:
+        """Stop EREN's answer to the request ``number``; return whether it was being made."""
+        return self._eren.cancel_answer(number)
 
     def updates(self, after: int, timeout: float = WAIT_SECONDS) -> Updates:
         """Return what came after the number ``after``; wait up to ``timeout`` seconds if there is nothing yet."""
@@ -133,7 +137,7 @@ class Messages:
     def on_ai_status(self, _reported: RuntimeStatus | None = None) -> None:
         """Keep the present status of the model, not the reported one, which a newer one may have overtaken."""
         with self._changed:
-            model = _shown(self._eren.ai_status())
+            model = shown(self._eren.ai_status())
             if model != self._model and not self._closing:
                 self._model = model
                 self._latest += 1
@@ -153,11 +157,11 @@ class Messages:
         self._changed.notify_all()
 
 
-def _shown(status: RuntimeStatus | None) -> ModelStatus:
+def shown(status: RuntimeStatus | None) -> ModelStatus:
     """Translate the status of EREN's model service; without a service there is none."""
     if status is None:
         return ModelStatus()
     state = _MODEL_STATES.get(status.state.value, ModelState.UNAVAILABLE)
     if state is not ModelState.UNAVAILABLE:
-        return ModelStatus(state)  # without the service's own text, which calls "available" already "ready"
+        return ModelStatus(state, getattr(status, "notice", ""))  # without the service's own text, which calls "available" already "ready"
     return ModelStatus(state, status.text or "EREN's AI model is not available.")

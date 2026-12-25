@@ -1,6 +1,7 @@
 """``python -m webui``: start the KYRON Web core, stay open, and stop on Ctrl+C (M1 steps 4 and 5).
 
-Since M2 it also runs the one local server and shows the link to its page; Enter gives a new link. KYRON
+Since M2 it also runs the one local server and shows the link to its page; Enter gives a new link. Since M4 it says
+how the local AI model is, whenever that changes. KYRON
 Desktop's ``main.py`` is separate.
 """
 
@@ -16,13 +17,17 @@ from contextlib import contextmanager
 from typing import TextIO
 
 from webui.gate import CODE_SECONDS, SignIn
-from webui.messages import Messages
+from webui.messages import Messages, ModelState, shown
 from webui.server import LocalServer, PageMissing, PortUnavailable
 from webui.shutdown import StopRequest
 from webui.startup import ExitCode, StartupError, WebCore, start
 
 KEY_SECONDS = 0.2
-READY = "KYRON core ready \u2014 AI model not connected."  # EREN's own model is not part of M2
+READY = "KYRON core ready \u2014 AI model not connected."  # if no model service is composed
+CORE_READY = "KYRON core ready."
+MODEL_WORDS = {ModelState.NOT_CONNECTED: "not connected", ModelState.PREPARING: "preparing",
+               ModelState.AVAILABLE: "available, it loads with your first message", ModelState.READY: "ready",
+               ModelState.UNAVAILABLE: "unavailable"}
 
 
 def main() -> int:
@@ -42,7 +47,8 @@ def main() -> int:
         sign_in = SignIn()
         server = _server(core, sign_in)
         server.start()
-        _say(READY, sys.stdout)
+        _say(READY if core.eren.ai_status() is None else CORE_READY, sys.stdout)
+        _ModelNews(core)
 
         def show_link() -> None:
             host, port = server.address
@@ -79,6 +85,24 @@ def main() -> int:
         return int(ExitCode.CLEANUP_FAILED)
     _say("KYRON Web stopped.", sys.stdout)
     return int(ExitCode.OK)
+
+
+class _ModelNews:
+    """Prints the state of the AI model now and after every change, until KYRON Web stops."""
+
+    def __init__(self, core: WebCore) -> None:
+        self._core, self._last = core, ""
+        if core.eren.ai_status() is not None:
+            core.eren.add_ai_observer(self)
+            self.on_ai_status()
+
+    def on_ai_status(self, _reported: object = None) -> None:
+        """Called on EREN's threads."""
+        model = shown(self._core.eren.ai_status())
+        words = f"AI model: {MODEL_WORDS[model.state]}{f' ({model.problem})' if model.problem else ''}."
+        if words != self._last and not self._core.stop_requested:
+            self._last = words
+            _say(words, sys.stdout)
 
 
 def _server(core: WebCore, sign_in: SignIn) -> LocalServer:

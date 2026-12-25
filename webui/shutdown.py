@@ -24,7 +24,7 @@ from webui.recovery import Session
 
 _LOGGER = logging.getLogger(__name__)
 
-GRACE_SECONDS = 15.0  # for all of EREN; its own limits add up to 12 (requests 2, missions 5, file index 5)
+GRACE_SECONDS = 18.0  # for all of EREN; its own limits add up to 16 (requests 2, missions 5, file index 5, model 4)
 POLL_SECONDS = 0.2
 
 

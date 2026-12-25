@@ -187,6 +187,16 @@ def test_starting_again_at_once_on_the_same_port():
 # -- allowed requests ------------------------------------------------------------------------------
 
 
+def test_a_running_answer_can_be_stopped_only_with_the_key(place):
+    assert place.post("/api/cancel", {"request": 1})[0] == 401 and not hasattr(place.eren, "cancelled")
+    place.signed_in()
+    for number, stopped in ((1, True), (7, False)):
+        status, _, body = place.post("/api/cancel", {"request": number})
+        assert status == 200 and json.loads(body) == {"stopped": stopped}
+    assert place.post("/api/cancel", {"request": -1})[0] == 400 and place.post("/api/cancel", {"request": "1"})[0] == 400
+    assert place.eren.cancelled == [1, 7]
+
+
 def test_code_message_and_answer(place):
     status, _, body = place.post("/api/sign-in", {"code": place.sign_in.new_code()}, key=b"")
     assert status == 200

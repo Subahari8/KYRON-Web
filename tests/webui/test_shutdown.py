@@ -84,11 +84,13 @@ def runtime(tmp_path: Path) -> Path:
 
 
 def test_the_grace_period_covers_erens_own_limits():
+    from eren.ai import runtime as ai_runtime
     from eren.core import facade
     from eren.execution import mission_manager
     from eren.files import service
 
     own = facade.DEFAULT_STOP_TIMEOUT + mission_manager.DEFAULT_STOP_TIMEOUT + service.DEFAULT_STOP_TIMEOUT
+    own += ai_runtime.CLEANUP_LIMIT + 1  # the manager and its watch (M4)
     assert own < shutdown.GRACE_SECONDS <= 20
 
 

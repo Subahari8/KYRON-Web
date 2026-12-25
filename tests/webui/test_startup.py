@@ -34,6 +34,9 @@ check_folders = startup.check_folders  # so has the record of the data folders, 
 startup.check_folders = lambda _runtime: None
 original_process.running_programs = lambda: []  # whatever else runs on this computer
 original_process.open_channels = lambda: []
+from eren.core import web_composition
+create_ai = web_composition.create_ai
+web_composition.create_ai = lambda: (None, None)  # no test reaches the Ollama of this computer (M4)
 from webui import server
 server.PORT = 0  # a free port, whatever runs on this computer
 original = Path(os.environ["LOCALAPPDATA"]) / "KYRON"

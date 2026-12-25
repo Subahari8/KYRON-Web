@@ -22,6 +22,7 @@ import pytest
 
 import eren.core.facade as facade_module
 from eren.core import web_composition
+from eren.ai.runtime import AIRuntime, RuntimeState
 from eren.core.contracts import ErenRequest, ErenResult, FacadeState, FacadeStatus, ResultStatus
 from eren.core.facade import ErenFacade, create_default_facade
 from eren.core.web_composition import create_web_facade
@@ -47,8 +48,9 @@ class Results:
 
 @pytest.fixture
 def guarded(monkeypatch: pytest.MonkeyPatch) -> None:
-    """As if the guard were on; the real one is used in the tests with their own process."""
+    """As if the guard were on; the real one is used in the tests with their own process. Without the local AI."""
     monkeypatch.setattr(web_composition, "guard_is_active", lambda: True)
+    monkeypatch.setattr(web_composition, "create_ai", lambda: (None, None))
 
 
 @pytest.fixture
@@ -303,7 +305,7 @@ def test_application_commands_are_refused_and_start_nothing(guarded, paths, comm
         eren.stop()
 
 
-def test_there_is_no_ai_runtime_and_chat_gets_a_plain_answer(guarded, paths):
+def test_without_the_local_ai_chat_gets_a_plain_answer(guarded, paths):
     eren = create_web_facade(paths)
     eren.start()
     try:
@@ -311,6 +313,15 @@ def test_there_is_no_ai_runtime_and_chat_gets_a_plain_answer(guarded, paths):
         assert ask(eren, "tell me something nice").kind == "not_understood"
     finally:
         eren.stop()
+
+
+def test_the_real_composition_has_the_one_manager_and_only_the_approved_models(monkeypatch, paths):
+    monkeypatch.setattr(web_composition, "guard_is_active", lambda: True)
+    threads = threading.active_count()
+    eren = create_web_facade(paths)
+    assert isinstance(eren._runtime, AIRuntime) and eren.ai_status().state is RuntimeState.NOT_STARTED
+    assert set(eren._answers._config.models.values()) == {"qwen3.5:4b-q4_K_M", "qwen2.5-coder:7b"}
+    assert eren._answers._manager is eren._runtime and threading.active_count() == threads
 
 
 # -- 8: the desktop composition is as before -------------------------------------------------------
@@ -426,6 +437,8 @@ from shared.configuration import experimental_paths, original_guard
 from tests.eren.core.test_web_composition import ask
 from tests.eren.execution.support import wait_for
 experimental_paths.RUNTIME_ROOT = Path(sys.argv[1])
+from eren.core import web_composition
+web_composition.create_ai = lambda: (None, None)  # no test reaches the Ollama of this computer (M4)
 original, mine = Path(os.environ["LOCALAPPDATA"]) / "KYRON", Path(sys.argv[2])
 paths = experimental_paths.start_paths()
 events.clear()
@@ -489,6 +502,8 @@ from shared.configuration import experimental_paths, original_guard
 from shared.configuration.config_manager import ConfigManager
 from tests.eren.core.test_web_composition import ask
 experimental_paths.RUNTIME_ROOT = Path(sys.argv[1])
+from eren.core import web_composition
+web_composition.create_ai = lambda: (None, None)  # no test reaches the Ollama of this computer (M4)
 paths = experimental_paths.start_paths()
 settings = ConfigManager(paths.settings)
 settings.load()

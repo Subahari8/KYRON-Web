@@ -48,6 +48,10 @@ class FakeEren:
         for observer in self.model_observers:
             observer.on_ai_status(self.model)
 
+    def cancel_answer(self, number: int) -> bool:
+        self.cancelled = [*getattr(self, "cancelled", []), number]
+        return number == 1
+
     def submit(self, request: ErenRequest) -> int:
         if self.state is FacadeState.STOPPED:
             raise ErenUnavailableError("EREN is stopped.")

@@ -279,6 +279,8 @@ class LocalServer:
         if route in self._files:
             return self._files[route]
         value = self._gate.value(route, body)
+        if route is Route.CANCEL:
+            return _json({"stopped": self._messages.cancel(value)})
         if isinstance(value, int):
             return _json(asdict(self._updates(client, value)))
         if route is Route.SIGN_IN:

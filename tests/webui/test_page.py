@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 import websocket
 
+from eren.ai.runtime import RuntimeState
 from eren.core.contracts import FacadeState, FacadeStatus
 from tests.webui.test_messages import result
 from tests.webui.test_server import Place, threads, until
@@ -203,6 +204,32 @@ def test_sign_in_message_and_answer(tab, site):
     tab.shows("in two lines")
     assert tab.lines() == [["message", "You\nhello \u00fc \u65e5 \U0001f600"], ["answer", "EREN\nanswer\nin two lines"]]
     assert OLD_WORDS not in str(tab.run("document.documentElement.outerHTML"))
+
+
+def test_while_eren_works_the_page_says_so_and_the_answer_can_be_stopped(tab, site):
+    assert not seen(tab, "#busy")
+    tab.write("one")
+    tab.until("document.querySelectorAll('#talk .message').length === 1")
+    site.messages.on_status(FacadeStatus(FacadeState.PROCESSING, 0, 1))
+    tab.until("getComputedStyle(document.getElementById('busy')).visibility === 'visible' && "
+              "document.getElementById('busy').getClientRects().length > 0")
+    assert "EREN is working on an answer." in tab.text("busy")
+    tab.run("document.getElementById('halt').click()")
+    assert until(lambda: getattr(site.eren, "cancelled", []) == [1])
+    site.messages.on_result(result(1, "I stopped this answer."))
+    site.messages.on_status(FacadeStatus(FacadeState.IDLE))
+    tab.shows("I stopped this answer.")
+    tab.until("document.getElementById('busy').hidden")
+
+
+@pytest.mark.parametrize("state, external, words", [
+    (RuntimeState.CHECKING, False, "Preparing"), (RuntimeState.LOADING, False, "Preparing"),
+    (RuntimeState.AVAILABLE, True, "Available"), (RuntimeState.READY, False, "Ready"),
+    (RuntimeState.STOPPED_RUNNING, True, "Unavailable (EREN's AI is not available"),
+    (RuntimeState.MODEL_MISSING, False, "Unavailable (EREN's AI is not available")])
+def test_the_page_shows_every_state_of_the_model(tab, site, state, external, words):
+    site.eren.report_model(state, external=external)
+    tab.until(f"document.getElementById('model').innerText.includes({json.dumps(words)})")
 
 
 def test_the_button_sends_and_shift_enter_makes_a_new_line(tab, site):
@@ -1243,9 +1270,10 @@ def test_develop_has_nothing_to_type_into_and_asks_the_server_for_nothing_new(de
     known = {"/api/sign-in", "/api/updates", "/app.js", "/style.css", "/logo.webp"}
     assert set(asked) - {"/favicon.ico"} <= known  # Brave itself looks for a favicon, in every workspace
     script = (REPO_ROOT / "webui" / "static" / "app.js").read_text(encoding="utf-8")
-    assert set(re.findall(r'ask\("([a-z-]+)"', script)) == {"sign-in", "updates", "message"}
+    assert set(re.findall(r'ask\("([a-z-]+)"', script)) == {"sign-in", "updates", "message", "cancel"}  # cancel since M4
     assert {route for route, _ in gate._ROUTES.items()} == {
-        "/", "/app.js", "/style.css", "/logo.webp", "/api/sign-in", "/api/message", "/api/updates"}
+        "/", "/app.js", "/style.css", "/logo.webp", "/api/sign-in", "/api/message", "/api/updates",
+        "/api/cancel"}
     assert site.eren.requests == []
 
 

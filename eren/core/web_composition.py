@@ -5,10 +5,10 @@ checked here **before** any store is made: it must be exactly the one planned fo
 or different path stops the composition, and nothing falls back. The guard must already be on and the
 folders held (``start_paths()``).
 
-Composed: the Brain, missions, user memory, file search and the briefing date.
-Left out, so that this EREN cannot reach them: executors (Blender, Godot, Premiere, OBS), web commands,
-AI chat and the AI runtime. A command for an application becomes a mission that is refused; other
-messages get EREN's plain "not understood" answer.
+Composed: the Brain, missions, user memory, file search, the briefing date and, since M4, the local AI models with
+EREN's one Ollama manager (``eren.ai.web``). Left out, so that this EREN cannot reach them: executors (Blender,
+Godot, Premiere, OBS) and web commands. A command for an application becomes a mission that is refused; what is no
+command is answered by the local model.
 
 EREN writes to named loggers only (ADR-011 D16). The application attaches the log files and reads the
 application settings, with ``paths.logs`` and ``paths.settings``.
@@ -20,11 +20,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from eren.ai.web import WebAIService, WebRuntime, create_web_ai
 from eren.conversation.continuity import BriefingDateStore
 from eren.conversation.handler import RequestHandler
-from eren.core.facade import ErenFacade, _LazyBrain
+from eren.core.facade import _LazyBrain
 from eren.core.web_backups import ManagedBackups
 from eren.core.web_data import protected_files
+from eren.core.web_facade import WebFacade
 from eren.execution.history import MissionStore
 from eren.execution.mission_manager import MissionManager
 from eren.execution.registry import ExecutorRegistry
@@ -36,7 +38,12 @@ from shared.configuration.original_guard import PathIsolationError, guard_is_act
 from shared.storage.file_index import FileIndex
 
 
-def create_web_facade(paths: ExperimentalPaths) -> ErenFacade:
+def create_ai() -> tuple[WebRuntime | None, WebAIService | None]:
+    """Return the Ollama manager and the AI service. A test replaces this function, so that none reaches Ollama."""
+    return create_web_ai()
+
+
+def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     """Return EREN for KYRON Web, not started yet; reads only what the checks need and writes nothing.
 
     Args:
@@ -62,13 +69,16 @@ def create_web_facade(paths: ExperimentalPaths) -> ErenFacade:
     _required(paths, planned, "backup_config")
     protected = protected_files(paths)  # so that no crash and no recovery brings deleted data back
     paths.verify()
-    return ErenFacade(
+    runtime, chat = create_ai()
+    return WebFacade(
         RequestHandler(_LazyBrain()),
         missions=MissionManager(ExecutorRegistry(), MissionStore(missions, protected=protected["missions"])),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),
         briefings=BriefingDateStore(briefing),
+        runtime=runtime,
+        chat=chat,
     )
 
 
