@@ -23,15 +23,23 @@ The runtime's raw-socket client refuses port 11434 before any connection is
 made, and launching any ``ollama.exe`` fails the test. (With the temporary
 ``LOCALAPPDATA`` the default install path does not exist either.) Runtime
 tests use fake HTTP servers on free local ports and harmless helper processes.
+
+Web M5-A: no automated test starts an application of this computer or changes its windows. The lock is in the
+environment, so that the child processes that many tests start are locked as well, and each of them again. A trial with
+real applications is never a part of the tests; those that only read from the real Windows run on request
+(``KYRON_REAL_WINDOWS=1``).
 """
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 import urllib.error
 from pathlib import Path
 
 import pytest
+
+os.environ["KYRON_TEST_NO_PROGRAMS"] = "1"  # integrations.windows.programs.TEST_LOCK, before anything is imported or started
 
 
 @pytest.fixture(autouse=True)
@@ -75,6 +83,21 @@ def no_real_windows_integration(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("desktop.system.tray.ask_user", refuse)
     monkeypatch.setattr("desktop.system.tray.tell_user", refuse)
     monkeypatch.setattr("main.tell_user", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_real_program(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail any test that would start a real application or bring a real window to the front (Web M5-A).
+
+    A second lock beside the one in the environment, which also covers child processes.
+    """
+    monkeypatch.setenv("KYRON_TEST_NO_PROGRAMS", "1")
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError("a test tried to start a real application")
+
+    for name in ("spawn", "activate", "bring", "show_again"):
+        monkeypatch.setattr(f"integrations.windows.programs.WindowsApi.{name}", refuse)
 
 
 @pytest.fixture(autouse=True)

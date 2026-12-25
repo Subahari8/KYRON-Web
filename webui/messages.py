@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import threading
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import Enum
 
 from eren.core.contracts import ErenRequest, ErenResult, ErenUnavailableError, FacadeState, FacadeStatus
@@ -107,6 +107,18 @@ class Messages:
     def cancel(self, number: int) -> bool:
         """Stop EREN's answer to the request ``number``; return whether it was being made."""
         return self._eren.cancel_answer(number)
+
+    def apps(self) -> dict[str, object]:
+        """Return the approved applications, and what the user should know about their settings (``AppsView``)."""
+        return asdict(self._eren.apps())
+
+    def reset_apps(self) -> None:
+        """Start again with every application OFF. Raises as ``WebFacade.reset_apps``."""
+        self._eren.reset_apps()
+
+    def set_app(self, app: str, on: bool) -> None:
+        """Turn one application ON or OFF for EREN. Nothing is opened. Raises as ``WebFacade.set_app``."""
+        self._eren.set_app(app, on)
 
     def updates(self, after: int, timeout: float = WAIT_SECONDS) -> Updates:
         """Return what came after the number ``after``; wait up to ``timeout`` seconds if there is nothing yet."""

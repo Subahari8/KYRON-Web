@@ -6,9 +6,10 @@ or different path stops the composition, and nothing falls back. The guard must 
 folders held (``start_paths()``).
 
 Composed: the Brain, missions, user memory, file search, the briefing date and, since M4, the local AI models with
-EREN's one Ollama manager (``eren.ai.web``). Left out, so that this EREN cannot reach them: executors (Blender,
-Godot, Premiere, OBS) and web commands. A command for an application becomes a mission that is refused; what is no
-command is answered by the local model.
+EREN's one Ollama manager (``eren.ai.web``). Since Web M5-A also the executor that opens the approved applications, and
+the listed web sites and searches in Brave. Left out, so that this EREN cannot reach them: the executors that control
+Blender, Godot, Premiere and OBS. A command for them becomes a mission that is refused; what is no command is answered
+by the local model.
 
 EREN writes to named loggers only (ADR-011 D16). The application attaches the log files and reads the
 application settings, with ``paths.logs`` and ``paths.settings``.
@@ -24,9 +25,11 @@ from eren.ai.web import WebAIService, WebRuntime, create_web_ai
 from eren.conversation.continuity import BriefingDateStore
 from eren.conversation.handler import RequestHandler
 from eren.core.facade import _LazyBrain
+from eren.core.web_apps import AppControl
 from eren.core.web_backups import ManagedBackups
 from eren.core.web_data import protected_files
 from eren.core.web_facade import WebFacade
+from eren.engines.apps import Applications
 from eren.execution.history import MissionStore
 from eren.execution.mission_manager import MissionManager
 from eren.execution.registry import ExecutorRegistry
@@ -41,6 +44,11 @@ from shared.storage.file_index import FileIndex
 def create_ai() -> tuple[WebRuntime | None, WebAIService | None]:
     """Return the Ollama manager and the AI service. A test replaces this function, so that none reaches Ollama."""
     return create_web_ai()
+
+
+def create_applications(settings: Path) -> Applications:
+    """Return the approved applications. A test replaces this function, so that none starts a real one."""
+    return Applications(settings)
 
 
 def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
@@ -67,12 +75,18 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     _required(paths, planned, "backups")
     _required(paths, planned, "forgotten")
     _required(paths, planned, "backup_config")
+    applications = create_applications(_required(paths, planned, "apps_config"))
+    sites = _required(paths, planned, "web_config")
     protected = protected_files(paths)  # so that no crash and no recovery brings deleted data back
     paths.verify()
     runtime, chat = create_ai()
+    registry = ExecutorRegistry()
+    registry.add(applications.executor)
+    manager = MissionManager(registry, MissionStore(missions, protected=protected["missions"]))
     return WebFacade(
         RequestHandler(_LazyBrain()),
-        missions=MissionManager(ExecutorRegistry(), MissionStore(missions, protected=protected["missions"])),
+        missions=manager,
+        apps=AppControl(applications, manager, sites),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),

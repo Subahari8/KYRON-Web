@@ -20,6 +20,7 @@ import websocket
 
 from eren.ai.runtime import RuntimeState
 from eren.core.contracts import FacadeState, FacadeStatus
+from eren.engines.apps import APPS
 from tests.webui.test_messages import result
 from tests.webui.test_server import Place, threads, until
 from tests.webui.test_startup import REPO_ROOT
@@ -696,6 +697,82 @@ def test_settings_is_still_listed_as_coming_soon(tab):
     assert "Settings" in tools and "Coming soon" in tools
 
 
+APP_ROWS = ("[...document.querySelectorAll('#app-list li')].map(e => [e.querySelector('b').textContent, "
+            "e.querySelector('small').textContent, e.querySelector('button').textContent])")
+
+
+def show_apps(tab: Tab) -> None:
+    way(tab, "system")
+    tab.run("document.getElementById('show-apps').click()")
+    tab.until("document.querySelectorAll('#app-list li').length === 15")
+
+
+def test_the_fifteen_applications_and_their_settings(tab, site):
+    """Web M5-A: ON or OFF for EREN, and whether the application is installed, are two different things."""
+    show_apps(tab)
+    rows = tab.run(APP_ROWS)
+    assert [row[0] for row in rows] == list(APPS.values()) and all(row[2] == "OFF" for row in rows)
+    assert dict((row[0], row[1]) for row in rows)["Blender"] == "Not installed" and rows[0][1] == "Installed"
+    tab.run("document.querySelector('[data-app=vlc]').focus(); document.querySelector('[data-app=vlc]').click()")
+    tab.until("document.querySelector('[data-app=vlc]').textContent === 'ON'")
+    assert site.eren.on == {"vlc"} and [row[0] for row in tab.run(APP_ROWS) if row[2] == "ON"] == ["VLC media player"]
+    assert tab.run("document.activeElement.dataset.app") == "vlc"
+    assert tab.run("document.activeElement.getAttribute('aria-checked')") == "true"
+    tab.ask("Page.reload")
+    tab.until("document.readyState === 'complete' && document.getElementById('core').innerText === 'Core: Ready'")
+    show_apps(tab)
+    assert tab.run("document.querySelector('[data-app=vlc]').textContent") == "ON" and site.eren.requests == []
+
+
+def test_a_setting_that_was_not_saved_stays_and_is_told(tab, site):
+    show_apps(tab)
+    site.eren.disk_full = True
+    tab.run("document.querySelector('[data-app=steam]').click()")
+    tab.until("document.getElementById('app-note').textContent === 'The setting could not be saved. Nothing was changed.'")
+    assert tab.run("document.querySelector('[data-app=steam]').textContent") == "OFF"
+
+
+def test_damaged_settings_are_explained_and_only_the_user_starts_again(tab, site):
+    note = "The file with your application settings is damaged. For safety every application counts as OFF."
+    site.eren.settings = (note, False, True)
+    show_apps(tab)
+    assert tab.text("app-why") == note and seen(tab, "#reset-apps")
+    assert tab.run("[...document.querySelectorAll('#app-list button')].every(e => e.disabled && e.textContent === 'OFF')")
+    assert tab.run(APP_ROWS)[0][1] == "Installed"  # OFF for safety is not "not installed"
+    tab.run("document.getElementById('reset-apps').click()")
+    tab.until("document.getElementById('app-problem').hidden")
+    assert tab.run("[...document.querySelectorAll('#app-list button')].every(e => !e.disabled && e.textContent === 'OFF')")
+
+
+def test_settings_that_cannot_be_read_now_offer_no_new_start(tab, site):
+    site.eren.settings = ("Your application settings cannot be read now.", False, False)
+    show_apps(tab)
+    assert seen(tab, "#app-why") and tab.run("document.getElementById('reset-apps').hidden")
+
+
+def test_the_applications_have_the_keyboard_until_they_are_closed(tab):
+    show_apps(tab)
+    press(tab, "3")
+    press(tab, "k", ctrlKey=True)
+    assert places(tab)[0] == ["system"] and not tab.run("document.body.classList.contains('open')")
+    tab.run("document.getElementById('close-apps').click()")
+    assert not tab.run("document.getElementById('apps').open")
+    press(tab, "3")
+    assert places(tab)[0] == ["develop"]
+
+
+@pytest.mark.parametrize("width, height", [(1920, 1080), (1366, 768), (768, 1024), (390, 844), (360, 560)])
+def test_the_applications_fit_every_window(tab, width, height):
+    size(tab, width, height)
+    way(tab, "system")
+    assert seen(tab, "#show-apps")
+    show_apps(tab)
+    assert tab.run("(() => { const r = document.getElementById('apps').getBoundingClientRect(); "
+                   "return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()")
+    assert tab.run("(() => { const e = document.getElementById('app-list'); return e.scrollWidth <= e.clientWidth; })()")
+    assert seen(tab, "#close-apps")
+
+
 def test_erens_core_shows_the_real_state(brave, site, tab):
     assert tab.text("state") == "Ready" and tab.run("document.body.dataset.core") == "ready"
     stranger = brave.tab(site.address + "/")
@@ -1270,10 +1347,13 @@ def test_develop_has_nothing_to_type_into_and_asks_the_server_for_nothing_new(de
     known = {"/api/sign-in", "/api/updates", "/app.js", "/style.css", "/logo.webp"}
     assert set(asked) - {"/favicon.ico"} <= known  # Brave itself looks for a favicon, in every workspace
     script = (REPO_ROOT / "webui" / "static" / "app.js").read_text(encoding="utf-8")
-    assert set(re.findall(r'ask\("([a-z-]+)"', script)) == {"sign-in", "updates", "message", "cancel"}  # cancel since M4
+    assert set(re.findall(r'ask\("([a-z-]+)"', script)) == {
+        "sign-in", "updates", "message", "cancel", "apps"}  # cancel since M4, apps since Web M5-A
+    assert set(re.findall(r'"(apps?-?[a-z]*)"(?=[,:]| :)', "".join(re.findall(r"ask_apps\(.*", script)))) == {
+        "apps", "app-on", "app-off", "apps-reset"}  # Web M5-A
     assert {route for route, _ in gate._ROUTES.items()} == {
         "/", "/app.js", "/style.css", "/logo.webp", "/api/sign-in", "/api/message", "/api/updates",
-        "/api/cancel"}
+        "/api/cancel", "/api/apps", "/api/app-on", "/api/app-off", "/api/apps-reset"}  # Web M5-A: only permissions, nothing that opens
     assert site.eren.requests == []
 
 
@@ -1399,7 +1479,8 @@ def test_the_header_tells_only_what_is_known(tab, name):
     for claim in ("live", "excellent", "protected", "up to date", "no threats", "running", "stop recording"):
         assert claim not in header, claim
     assert not re.search(r"[0-9%]", header)
-    assert tab.run(f"[...document.querySelectorAll('#place-{name} .hub button')].every(e => e.disabled)")
+    assert tab.run(f"[...document.querySelectorAll('#place-{name} .hub button')].filter(e => !e.disabled).map(e => e.id)") == (
+        ["show-apps"] if name == "system" else [])  # the only one that works: Web M5-A
 
 
 @pytest.mark.parametrize("width, height", [*SIZES, (1536, 730), (1280, 600)])
@@ -1501,7 +1582,7 @@ def test_the_workspace_pretends_nothing(tab, name):
                   "adobe", "photoshop", "unreal", "sync to", "github", "collaboration", "samurai", "tsushima"):
         assert claim not in said, claim
     assert tab.run(f"[...document.querySelectorAll('#place-{name} button, #missions-{name} button:not(.turn)')]"
-                   ".every(e => e.disabled)")  # nothing that cannot work can be pressed
+                   ".filter(e => !e.disabled).map(e => e.id)") == (["show-apps"] if name == "system" else [])  # Web M5-A
     assert tab.run(f"document.querySelectorAll(':is(#place-{name}, #missions-{name}) "
                    ":is(input, textarea, select, form, a, iframe)').length") == 0
 

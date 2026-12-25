@@ -23,6 +23,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from eren.core.contracts import ErenUnavailableError, InvalidRequestError
+from eren.core.web_facade import SettingsProblem
 from webui.diagnostics import describe
 from webui.gate import ADDRESS, MAX_BODY, PORT, Gate, Refused, Route, SignIn
 from webui.messages import WAIT_SECONDS, Messages, Updates
@@ -281,6 +282,12 @@ class LocalServer:
         value = self._gate.value(route, body)
         if route is Route.CANCEL:
             return _json({"stopped": self._messages.cancel(value)})
+        if route is Route.APPS:
+            if value != "all":
+                raise Refused(400, "The content is not as expected.")
+            return _json(self._messages.apps())
+        if route in (Route.APP_ON, Route.APP_OFF, Route.APPS_RESET):
+            return self._change_apps(route, value)
         if isinstance(value, int):
             return _json(asdict(self._updates(client, value)))
         if route is Route.SIGN_IN:
@@ -291,6 +298,21 @@ class LocalServer:
             raise Refused(400, "The message is empty or too long.") from None
         except ErenUnavailableError:
             raise Refused(503, "EREN takes no messages now.") from None
+
+    def _change_apps(self, route: Route, value: str) -> _Content:
+        """Change one permission, or start again with everything OFF; return the list as it is now."""
+        try:
+            if route is not Route.APPS_RESET:
+                self._messages.set_app(value, route is Route.APP_ON)
+            elif value == "off":
+                self._messages.reset_apps()
+            else:
+                raise Refused(400, "The content is not as expected.")
+        except KeyError:
+            raise Refused(400, "This is not one of the approved applications.") from None
+        except SettingsProblem as problem:  # its words are made for the user and hold no path
+            raise Refused(503, str(problem)) from None
+        return _json(self._messages.apps())
 
     def _updates(self, client: _Connection, after: int) -> Updates:
         """Wait for news in short pieces, so that a page that has gone frees its place soon."""

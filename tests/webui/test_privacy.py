@@ -135,8 +135,8 @@ def broken(*_args):
     raise MissionStoreError({WORDS!r} + str(runtime / {WORDS!r}))
 MissionStore.save = broken
 ask(core.eren, "remember my {WORDS} is private")
-ask(core.eren, "open blender and {WORDS}")
-ask(core.eren, "open blender")
+ask(core.eren, "create a cube in blender and {WORDS}")
+ask(core.eren, "create a cube in blender")
 core.stop()
 ''', used)
     text = log(used)

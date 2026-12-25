@@ -463,7 +463,7 @@
             <g fill="#0A0B2A" stroke="url(#sys-edge)" stroke-width="4" stroke-linejoin="round"><path d="M143.8 71.9L157.3 72.9L157.3 91.1L143.8 92.1L138.2 105.8L146.9 116.1L134.1 128.9L123.8 120.2L110.1 125.8L109.1 139.3L90.9 139.3L89.9 125.8L76.2 120.2L65.9 128.9L53.1 116.1L61.8 105.8L56.2 92.1L42.7 91.1L42.7 72.9L56.2 71.9L61.8 58.2L53.1 47.9L65.9 35.1L76.2 43.8L89.9 38.2L90.9 24.7L109.1 24.7L110.1 38.2L123.8 43.8L134.1 35.1L146.9 47.9L138.2 58.2z"/><circle cx="100" cy="82" r="22" fill="#160F4A"/><circle cx="100" cy="82" r="30" fill="none" stroke-opacity=".5" stroke-width="1.5"/></g>
           </svg>
           <img class="logo" src="/logo.webp" loading="lazy" width="380" height="380" alt="The KYRON logo: a mechanical and a human hand meet in front of the letter K. The future, within reach.">
-          <div class="words"><h1 id="h-system">System Hub</h1><p>Optimize. Secure. Maintain.</p></div>
+          <div class="words"><h1 id="h-system">System Hub</h1><p>Optimize. Secure. Maintain.</p><button type="button" id="show-apps" class="quiet"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Applications</button></div>
           <div class="facts">
             <div class="fact"><h3>System health</h3><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg><b>Not measured</b><small>Coming soon</small></div>
             <div class="fact"><h3>Uptime</h3><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><b>Not measured</b><small>Since the last start</small></div>
@@ -595,6 +595,13 @@
     <span id="notice">Test version. Please use invented data only.</span>
   </footer>
 </div>
+<dialog id="apps" aria-labelledby="h-apps">
+  <header><h2 id="h-apps">Applications</h2><button type="button" id="close-apps" class="quiet">Close</button></header>
+  <p>ON: EREN opens it when you ask. OFF: EREN asks you first. Everything is OFF until you turn it ON. This changes nothing in Windows itself.</p>
+  <div id="app-problem" role="status" hidden><p id="app-why"></p><button type="button" id="reset-apps" class="quiet" hidden>Start again with everything OFF</button></div>
+  <ul id="app-list"></ul>
+  <p id="app-note" role="status"></p>
+</dialog>
 <noscript>KYRON needs JavaScript from this computer. Nothing is loaded from the internet.</noscript>
 </body>
 </html>

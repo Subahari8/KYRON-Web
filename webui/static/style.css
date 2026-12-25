@@ -67,6 +67,23 @@ main { grid-area: main; position: relative; min-width: 0; min-height: 0; display
 .quiet .icon { width: 18px; height: 18px; color: #B9A8FF; }
 .quiet:hover { border-color: var(--violet); color: var(--text); }
 
+/* what EREN may open: a window in front of the dashboard */
+.hub .words #show-apps { margin-top: 6px; padding: 3px 12px; font-size: 13px; }
+#apps { width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 16px 20px 14px; border: 1px solid var(--violet); border-radius: 12px; background: var(--panel); color: var(--body); box-shadow: 0 0 34px rgba(110, 80, 255, .4); }
+#apps[open] { display: flex; flex-direction: column; }
+#apps::backdrop { background: rgba(0, 1, 9, .7); }
+#apps header { display: flex; align-items: center; justify-content: space-between; } #apps h2 { font: 600 19px/1.3 var(--display); color: var(--text); }
+#apps p { margin-top: 6px; font-size: 13px; color: var(--soft); } #apps #app-note { color: var(--amber); } #app-note:empty { display: none; }
+#app-problem { margin-top: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--inset); } #app-problem p { margin: 0; color: var(--body); }
+#app-problem.problem { border-color: var(--amber); } #reset-apps { margin-top: 8px; padding: 4px 12px; font-size: 13px; }
+#app-list { flex: 1; min-height: 0; overflow-y: auto; margin-top: 10px; }
+#app-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 62px; align-items: center; gap: 12px; padding: 5px 4px; border-top: 1px solid var(--line-soft); }
+#app-list b { font-weight: 400; color: var(--text); } #app-list small { font-size: 13px; color: var(--soft); }
+#app-list li:not([data-presence=installed]) small { color: var(--amber); }
+#app-list button { padding: 3px 0; border: 1px solid var(--line); border-radius: 14px; background: var(--chip); font-size: 13px; color: var(--soft); }
+#app-list button:disabled { opacity: .5; cursor: default; }
+#app-list button[aria-checked=true] { border-color: var(--green); background: rgba(0, 200, 83, .16); color: var(--text); }
+
 /* the conversation: one for all workspaces. It is hidden until Ctrl+K and then takes the place of the workspace, which
    keeps its size and stays as it was underneath, only hidden. */
 #conversation { display: none; grid-area: 1 / 1; min-width: 0; min-height: 0; flex-direction: column; gap: 14px; padding: 18px 24px 20px; }

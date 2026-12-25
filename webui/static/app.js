@@ -858,6 +858,7 @@ part("close-missions").addEventListener("click", () => {
   part("show-missions").focus();
 });
 addEventListener("keydown", event => {
+  if (part("apps").open) return; // the window in front has the keyboard; the browser closes it with Escape
   if (event.ctrlKey && event.key.toLowerCase() === "k") {
     event.preventDefault();
     talk(!document.body.classList.contains("open"));
@@ -869,8 +870,79 @@ addEventListener("keydown", event => {
     if (PLACES[event.key - 1]) go(PLACES[event.key - 1]);
   }
 });
+// -- applications: what EREN may open without asking. Only KYRON decides and saves; the page shows its answer ------
+
+const PRESENCE = {installed: "Installed", missing: "Not installed", invalid: "Cannot be used: not a proper program file",
+  inaccessible: "Installed, but Windows denies access"};
+let changing = false;
+
+function show_apps({apps, note, usable, can_reset}) {
+  part("app-why").textContent = note;
+  part("app-problem").hidden = !note;
+  part("app-problem").classList.toggle("problem", !usable);
+  part("reset-apps").hidden = !can_reset;
+  const focused = document.activeElement.dataset.app;
+  part("app-list").replaceChildren(...apps.map(app => {
+    const line = document.createElement("li");
+    const name = document.createElement("b");
+    const about = document.createElement("small");
+    const button = document.createElement("button");
+    name.textContent = app.name;
+    about.textContent = PRESENCE[app.presence] || "Unknown";
+    line.dataset.presence = app.presence;
+    button.type = "button";
+    button.dataset.app = app.id;
+    button.setAttribute("role", "switch");
+    button.setAttribute("aria-checked", app.on);
+    button.setAttribute("aria-label", app.name + ": EREN may open it without asking");
+    button.textContent = app.on ? "ON" : "OFF";
+    button.disabled = !usable; // nothing can be saved now; the note above says why
+    button.addEventListener("click", () => ask_apps(app.on ? "app-off" : "app-on", {app: app.id}));
+    line.append(name, about, button);
+    return line;
+  }));
+  if (focused) part("app-list").querySelector(`[data-app="${focused}"]`)?.focus();
+}
+
+async function ask_apps(what, content) {
+  if (changing) return;
+  changing = true;
+  const mine = session;
+  part("app-note").textContent = "";
+  let problem = "";
+  try {
+    const reply = await ask(what, content);
+    if (mine !== session) return;
+    if (reply.status === 200) show_apps(reply.data);
+    else if (reply.status === 401) {
+      part("apps").close();
+      end(SESSION_ENDED);
+    } else {
+      problem = reply.data.error;
+      const now = await ask("apps", {show: "all"}); // what is wrong may be new
+      if (mine === session && now.status === 200) show_apps(now.data);
+    }
+  } catch {
+    problem = "No connection to KYRON. It is unknown whether the setting was changed.";
+  } finally {
+    changing = false;
+  }
+  part("app-note").textContent = problem;
+}
+
+part("show-apps").addEventListener("click", () => {
+  part("app-list").replaceChildren();
+  part("app-problem").hidden = true;
+  part("apps").showModal();
+  if (key === null) part("app-note").textContent = "Not signed in. Press Enter in KYRON's window for a new link.";
+  else ask_apps("apps", {show: "all"});
+});
+part("reset-apps").addEventListener("click", () => ask_apps("apps-reset", {everything: "off"}));
+part("close-apps").addEventListener("click", () => part("apps").close());
+
 function arrive() { // at the start, with a new link in the same tab, or with "back"
   const code = location.hash.length > 1 && !location.hash.startsWith("#/");
+  part("apps").close();
   show_place(code ? "home" : asked());
   return code;
 }

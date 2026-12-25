@@ -31,9 +31,11 @@ from eren.execution.models import MissionSnapshot, MissionStatus
 from shared.configuration.experimental_paths import ExperimentalPaths
 from shared.configuration.original_guard import PathIsolationError
 from tests.eren.execution.support import wait_for
+from tests.eren.fake_windows import applications
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-STORE_PATHS = ("memory", "missions", "briefing", "files_root", "backups", "forgotten", "backup_config")
+STORE_PATHS = ("memory", "missions", "briefing", "files_root", "backups", "forgotten", "backup_config",
+               "apps_config", "web_config")
 
 
 class Results:
@@ -47,10 +49,13 @@ class Results:
 
 
 @pytest.fixture
-def guarded(monkeypatch: pytest.MonkeyPatch) -> None:
-    """As if the guard were on; the real one is used in the tests with their own process. Without the local AI."""
+def guarded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """As if the guard were on; the real one is used in the tests with their own process. Without the local AI, and with
+    a computer on which no application is installed."""
     monkeypatch.setattr(web_composition, "guard_is_active", lambda: True)
     monkeypatch.setattr(web_composition, "create_ai", lambda: (None, None))
+    monkeypatch.setattr(web_composition, "create_applications",
+                        lambda settings: applications(settings, tmp_path / "windows", on=False)[0])
 
 
 @pytest.fixture
@@ -122,6 +127,7 @@ def test_eren_is_composed_without_touching_a_file_or_starting_a_thread(guarded, 
 def test_every_store_has_its_own_explicit_runtime_path(guarded, paths):
     assert paths_held(create_web_facade(paths)) == {
         paths.memory, paths.missions, paths.briefing, paths.forgotten, paths.backup_config,
+        paths.apps_config, paths.web_config,  # Web M5-A
         paths.backups / "forgotten.json", paths.backups / "forgotten.unfinished",
         paths.runtime.parent / "protection" / "backup-key.sealed",  # the one path beside the runtime folder (M3)
         paths.files_root / "index.sqlite3", paths.files_root / "folders.json",
@@ -293,7 +299,8 @@ def test_the_briefing_date_is_kept_in_the_runtime_folder(guarded, paths, origina
 # -- application boundaries: no AI, browser or host application ------------------------------------
 
 
-@pytest.mark.parametrize("command", ["start recording", "create a cube in blender", "open my godot project"])
+@pytest.mark.parametrize("command", ["start recording", "create a cube in blender", "open my godot project",
+                                     "stop recording"])
 def test_application_commands_are_refused_and_start_nothing(guarded, paths, command):
     eren = create_web_facade(paths)
     eren.start()
@@ -438,7 +445,13 @@ from tests.eren.core.test_web_composition import ask
 from tests.eren.execution.support import wait_for
 experimental_paths.RUNTIME_ROOT = Path(sys.argv[1])
 from eren.core import web_composition
+from tests.eren.fake_windows import applications
 web_composition.create_ai = lambda: (None, None)  # no test reaches the Ollama of this computer (M4)
+made = []
+def stand_in(settings):  # and none starts a program of this computer (Web M5-A)
+    made.append(applications(settings, Path(sys.argv[2]).parent / "windows", "brave", "openshot", on=False))
+    return made[0][0]
+web_composition.create_applications = stand_in
 original, mine = Path(os.environ["LOCALAPPDATA"]) / "KYRON", Path(sys.argv[2])
 paths = experimental_paths.start_paths()
 events.clear()
@@ -447,9 +460,14 @@ eren.start()
 assert ask(eren, "remember my test word is invented").status is ResultStatus.COMPLETED
 assert "invented" in ask(eren, "what is my test word").message
 eren.start_briefing()
-for text in ("start recording", "open youtube", "search google for kyron", "tell me something nice"):
+assert not any(app.on for app in eren.apps().apps)
+for text in ("start recording", "yes", "open youtube", "yes", "search google for kyron", "tell me something nice"):
     ask(eren, text)
+windows = made[0][1]
+assert {app.id for app in eren.apps().apps if app.on} == {"openshot", "brave"}
 assert original_guard.blocked_operations() == (), original_guard.blocked_operations()
+assert [arguments for _, arguments in windows.started] == [
+    [], ["https://www.youtube.com"], ["https://www.google.com/search?q=kyron"]], windows.started
 
 for folder in (original, original / "memory", original.parent, Path(r"C:\Dev\KYRON_UNIFIED"), Path(r"C:\Dev")):
     eren.add_index_folder(str(folder))
@@ -486,7 +504,7 @@ def test_a_real_guarded_run_uses_nothing_but_the_runtime_folder(tmp_path, origin
     assert result.returncode == 0 and result.stdout.strip() == "OK", result.stderr
     assert unchanged(original)
     files = {p.relative_to(tmp_path / "runtime").as_posix() for p in (tmp_path / "runtime").rglob("*") if p.is_file()}
-    assert files == {"data/user_memory.json", "data/missions.json", "data/briefing.json", "data/files/folders.json",
+    assert files == {"config/web.json", "config/apps.json", "data/user_memory.json", "data/missions.json", "data/briefing.json", "data/files/folders.json",
                      "data/files/index.sqlite3", "backups/user_memory.json", "backups/missions.json",
                      "backups/folders.json"}
 

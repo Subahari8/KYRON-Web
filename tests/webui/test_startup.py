@@ -289,11 +289,13 @@ everything_released()
     files = {p.relative_to(runtime).as_posix() for p in runtime.rglob("*") if p.is_file()}
     versions = {name for name in files if name.startswith("backups/versions/user_memory-")}  # M3
     assert len(versions) == 1
-    assert files - versions == {"config/settings.json", "logs/kyron.log", "data/user_memory.json", "data/missions.json",
+    assert files - versions == {"config/settings.json", "config/apps.json", "logs/kyron.log", "data/user_memory.json", "data/missions.json",
                      "backups/settings.json", "backups/user_memory.json", "backups/missions.json"}
     log = (runtime / "logs" / "kyron.log").read_text(encoding="utf-8")
     assert "KYRON Web core started." in log and "KYRON Web core stopped." in log and "invented-secret" not in log
     assert json.loads((runtime / "config" / "settings.json").read_text(encoding="utf-8"))["application_name"] == "KYRON Web"
+    apps = json.loads((runtime / "config" / "apps.json").read_text(encoding="utf-8"))["apps"]
+    assert len(apps) == 15 and not any(apps.values())  # Web M5-A: everything is OFF at the first start
     assert all(p.read_text(encoding="utf-8") == "ORIGINAL-MARKER" for p in original.rglob("*") if p.is_file())
 
 

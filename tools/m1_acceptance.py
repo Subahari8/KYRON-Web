@@ -842,7 +842,7 @@ def run_a(run: Run) -> None:
         answers = core.tell(index=str(folder))
         run.check("the invented folder is indexed", answers["accepted"] and answers["indexed"] == 1, answers)
         run.check("its file is found", core.tell(search="recipe")["names"] == ["invented recipe.txt"])
-        core.tell(ask="open blender")
+        core.tell(ask="create a cube in blender")  # "open blender" really opens it since Web M5-A
         missions = core.tell(missions=True)["missions"]
         run.check("an application command is refused and nothing is run",
                   len(missions) == 1 and missions[0][1] == "failed" and "nothing was run" in missions[0][2], missions)

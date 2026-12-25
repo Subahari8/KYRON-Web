@@ -31,6 +31,9 @@ ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender
                                # M11 (PR-003; ADR-001 V1 addendum r3, AA-P5): only the Premiere launcher.
                                "eren/engines/premiere.py": {"integrations.video_editing.premiere_launcher"},
                                "eren/engines/obs.py": {"integrations.obs.client"},  # M8: only the OBS client
+                               # Web M5-A: the approved Windows applications; only their launcher. KYRON Web only:
+                               # the desktop composition does not load it (see the last test).
+                               "eren/engines/apps.py": {"integrations.windows.programs"},
                                # M9 (AI-010; ADR-011 D3 places the Ollama provider in eren/ai; AA-3): the local
                                # Ollama provider is the only EREN module that may use HTTP and sockets, and the AI
                                # configuration may parse its base URL. Nothing else in eren gains network access.
@@ -80,6 +83,36 @@ def test_eren_never_configures_logging(path: Path) -> None:
     names = [getattr(n, "attr", None) or getattr(n, "id", None) for n in ast.walk(tree)]
 
     assert forbidden.isdisjoint(names)
+
+
+@pytest.mark.parametrize("package", ["core", "conversation"])
+def test_the_core_of_kyron_web_holds_nothing_of_the_windows_launcher(package: str) -> None:
+    """Web M5-A, D3 of the audit: not by an own import, and not by a name that an engine passes on."""
+    script = (
+        "import importlib, sys\n"
+        "for name in sys.argv[1:]:\n"
+        "    module = importlib.import_module(name)\n"
+        "    for key, value in vars(module).items():\n"
+        "        home = getattr(value, '__module__', None) or getattr(value, '__name__', '')\n"
+        "        assert not str(home).startswith('integrations'), (name, key)\n"
+    )
+    names = [f"eren.{package}.{path.stem}" for path in sorted((REPO_ROOT / "eren" / package).glob("*.py"))
+             if path.stem != "__init__"]
+    assert len(names) > 3
+    result = subprocess.run([sys.executable, "-B", "-c", script, *names], cwd=REPO_ROOT, capture_output=True, text=True,
+                            timeout=120, check=False)
+    assert result.returncode == 0, result.stderr
+    for path in (REPO_ROOT / "eren" / package).glob("*.py"):  # nor through a private part of another object
+        attributes = {node.attr for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(
+            node, ast.Attribute)}
+        assert "_programs" not in attributes and "spawn" not in attributes, path.name
+
+
+def test_only_the_engine_for_applications_uses_the_windows_launcher() -> None:
+    users = [_relative(path) for folder in ("eren", "webui", "desktop", "shared", "integrations")
+             for path in (REPO_ROOT / folder).rglob("*.py")
+             if any(name.startswith("integrations.windows") for name in _imports(ast.parse(path.read_text(encoding="utf-8"))))]
+    assert users == ["eren/engines/apps.py"]
 
 
 def test_later_eren_packages_are_still_empty() -> None:

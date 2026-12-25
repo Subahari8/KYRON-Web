@@ -15,6 +15,7 @@ from eren.conversation.handler import RequestHandler
 from eren.core.contracts import (ErenRequest, ErenResult, ErenUnavailableError, FacadeState, FacadeStatus,
                                  InvalidRequestError, ResultStatus)
 from eren.core.facade import ErenFacade, _LazyBrain
+from eren.engines.apps import APPS, AppState, AppsView, SettingsProblem
 from tests.webui.test_startup import passes, runtime  # noqa: F401 - the fixture is used by its name
 from webui.messages import Messages, ModelState
 
@@ -47,6 +48,25 @@ class FakeEren:
         self.model = RuntimeStatus(state, "invented:1b", external)
         for observer in self.model_observers:
             observer.on_ai_status(self.model)
+
+    def apps(self) -> AppsView:
+        on = self.__dict__.setdefault("on", set())
+        note, usable, can_reset = getattr(self, "settings", ("", True, False))
+        return AppsView(tuple(AppState(app, name, app in on, "missing" if app == "blender" else "installed")
+                              for app, name in APPS.items()), note, usable, can_reset)
+
+    def reset_apps(self) -> None:
+        if not self.apps().can_reset:
+            raise SettingsProblem("The application settings are fine. Nothing was changed.")
+        self.on, self.settings = set(), ("", True, False)
+
+    def set_app(self, app: str, on: bool) -> None:
+        if app not in APPS:
+            raise KeyError(app)
+        if getattr(self, "disk_full", False):
+            raise SettingsProblem("The setting could not be saved. Nothing was changed.")
+        self.apps()
+        (self.on.add if on else self.on.discard)(app)
 
     def cancel_answer(self, number: int) -> bool:
         self.cancelled = [*getattr(self, "cancelled", []), number]

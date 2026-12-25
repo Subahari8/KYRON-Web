@@ -197,6 +197,57 @@ def test_a_running_answer_can_be_stopped_only_with_the_key(place):
     assert place.eren.cancelled == [1, 7]
 
 
+def test_the_applications_are_shown_and_changed_only_with_the_key(place):
+    """Web M5-A. The page can only turn a permission ON or OFF; there is no address that opens anything."""
+    for target, content in (("apps", {"show": "all"}), ("app-on", {"app": "notepad"}), ("app-off", {"app": "notepad"}),
+                            ("apps-reset", {"everything": "off"})):
+        assert place.post(f"/api/{target}", content)[0] == 401
+    assert place.eren.__dict__.get("on", set()) == set()
+    place.signed_in()
+    status, _, body = place.post("/api/apps", {"show": "all"})
+    apps = json.loads(body)["apps"]
+    assert status == 200 and len(apps) == 15
+    assert apps[1] == {"id": "blender", "name": "Blender", "on": False, "presence": "missing"}
+    status, _, body = place.post("/api/app-on", {"app": "notepad"})
+    assert status == 200 and [app["id"] for app in json.loads(body)["apps"] if app["on"]] == ["notepad"]
+    place.post("/api/app-on", {"app": "steam"})
+    status, _, body = place.post("/api/app-off", {"app": "notepad"})
+    assert [app["id"] for app in json.loads(body)["apps"] if app["on"]] == ["steam"]
+    assert place.eren.requests == []
+
+
+@pytest.mark.parametrize("target, content", [
+    ("apps", {"show": "x"}), ("apps", {}), ("app-on", {"app": "photoshop"}), ("app-on", {"app": r"C:\\Windows\\cmd.exe"}),
+    ("app-on", {"app": True}), ("app-on", {"app": "notepad", "path": "x"}), ("app-off", {"app": ""}), ("app-off", {"on": "vlc"}),
+    ("apps-reset", {"everything": "on"}), ("apps-reset", {"everything": ""}), ("apps-reset", {"app": "vlc"})])
+def test_nothing_but_an_approved_application_can_be_changed(place, target, content):
+    place.signed_in()
+    assert place.post(f"/api/{target}", content)[0] == 400 and place.eren.__dict__.get("on", set()) == set()
+
+
+def test_no_address_opens_an_application(place):
+    place.signed_in()
+    for target in ("app-open", "app-start", "open", "launch", "run"):
+        assert place.post(f"/api/{target}", {"app": "notepad"})[0] == 404
+
+
+def test_a_setting_that_cannot_be_saved_is_told(place):
+    place.signed_in()
+    place.eren.disk_full = True
+    status, _, body = place.post("/api/app-off", {"app": "vlc"})
+    assert status == 503 and json.loads(body) == {"error": "The setting could not be saved. Nothing was changed."}
+
+
+def test_a_new_start_of_the_settings_only_if_they_are_unusable(place):
+    place.signed_in()
+    assert place.post("/api/apps-reset", {"everything": "off"})[0] == 503
+    place.eren.settings = ("damaged", False, True)
+    view = json.loads(place.post("/api/apps", {"show": "all"})[2])
+    assert (view["note"], view["usable"], view["can_reset"]) == ("damaged", False, True)
+    status, _, body = place.post("/api/apps-reset", {"everything": "off"})
+    assert status == 200 and json.loads(body)["usable"] and not any(app["on"] for app in json.loads(body)["apps"])
+
+
 def test_code_message_and_answer(place):
     status, _, body = place.post("/api/sign-in", {"code": place.sign_in.new_code()}, key=b"")
     assert status == 200

@@ -47,6 +47,10 @@ class Route(Enum):
     MESSAGE = "message"
     UPDATES = "updates"
     CANCEL = "cancel"
+    APPS = "apps"
+    APP_ON = "app-on"
+    APP_OFF = "app-off"
+    APPS_RESET = "apps-reset"
 
 
 _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path on the disk
@@ -58,10 +62,15 @@ _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path 
     "/api/message": ("POST", Route.MESSAGE),
     "/api/updates": ("POST", Route.UPDATES),
     "/api/cancel": ("POST", Route.CANCEL),
+    "/api/apps": ("POST", Route.APPS),
+    "/api/app-on": ("POST", Route.APP_ON),
+    "/api/app-off": ("POST", Route.APP_OFF),
+    "/api/apps-reset": ("POST", Route.APPS_RESET),
 }
 _FIELDS: dict[Route, tuple[str, type]] = {
     Route.SIGN_IN: ("code", str), Route.MESSAGE: ("text", str), Route.UPDATES: ("after", int),
-    Route.CANCEL: ("request", int)}
+    Route.CANCEL: ("request", int), Route.APPS: ("show", str), Route.APP_ON: ("app", str), Route.APP_OFF: ("app", str),
+    Route.APPS_RESET: ("everything", str)}
 
 
 class Refused(Exception):
