@@ -1,6 +1,6 @@
 """Files and folders for EREN: find them, decide what may be opened, and the executor that opens one (Web M5-B3).
 
-The fourth and last engine file that uses ``integrations.windows``: only Windows knows which program would open a file.
+The fourth engine file that uses ``integrations.windows``: only Windows knows which program would open a file.
 Finding and opening files is approved for KYRON Web V1, although the older Desktop rules leave opening a file out of V1
 (Owner decision of 2026-12-25).
 

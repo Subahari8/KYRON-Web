@@ -5,6 +5,7 @@
 * a running answer can be stopped, by the user or because KYRON Web stops
 * a request to open an application, and the answer to a question about it, is handled before everything else; the
   answer is what was really seen, not only that a mission exists (``eren.core.web_apps``)
+* then a request to type into Notepad or to scroll it (``eren.core.web_typing``)
 * then a request to find or open files (``eren.core.web_files``), then one about the system volume
   (``eren.core.web_sound``), then one about open windows (``eren.core.web_windows``)
 * what the user tells EREN to forget also leaves the conversation of this session, which the model reads
@@ -27,6 +28,7 @@ from eren.core.facade import ERROR_MESSAGE, ErenFacade
 from eren.core.web_apps import AppAnswer, AppControl
 from eren.core.web_files import FileControl
 from eren.core.web_sound import SoundControl
+from eren.core.web_typing import TypingControl
 from eren.core.web_windows import WindowControl
 from eren.engines.apps import AppsView, SettingsProblem  # noqa: F401 - the page's server needs the second one
 from eren.memory.commands import CommandKind, MemoryCommand
@@ -37,6 +39,7 @@ APP_RESULT_KIND = "app"  # ``ErenResult.kind`` of an answer about an application
 WINDOW_RESULT_KIND = "window"  # and about open windows
 SOUND_RESULT_KIND = "sound"  # and about the system volume
 FILE_RESULT_KIND = "file"  # and about files and folders
+TYPING_RESULT_KIND = "typing"  # and about typing and scrolling in Notepad
 
 
 class _Conversation:
@@ -62,15 +65,17 @@ class WebFacade(ErenFacade):
 
     def __init__(self, handler: Any, *, chat: WebAIService | None = None, apps: AppControl | None = None,
                  windows: WindowControl | None = None, sound: SoundControl | None = None,
-                 workspace_files: FileControl | None = None, **parts: Any) -> None:
+                 workspace_files: FileControl | None = None, typing: TypingControl | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
-        open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files."""
+        open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
+        ``typing`` types into Notepad."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
         self._windows = windows
         self._sound = sound
         self._workspace_files = workspace_files
+        self._typing = typing
 
     def apps(self) -> AppsView:
         """Return the approved applications with their ON/OFF setting (Web M5-A)."""
@@ -104,13 +109,13 @@ class WebFacade(ErenFacade):
         super().start()
 
     def cancel_answer(self, request_id: int) -> bool:
-        """Stop the work on ``request_id`` if it is being done now: a search for files, waiting for an application, a file,
-        a window or the sound, or the model's answer. Never waits. It ends no application.
+        """Stop the work on ``request_id`` if it is being done now: a search for files, waiting for an application, Notepad,
+        a file, a window or the sound, or the model's answer. Never waits. It ends no application.
         """
         with self._lock:
             now = self._current == request_id
         if now and any(part is not None and part.cancel() for part in (
-                self._apps, self._workspace_files, self._sound, self._windows)):
+                self._apps, self._typing, self._workspace_files, self._sound, self._windows)):
             return True
         return now and self._answers is not None and self._answers.cancel()
 
@@ -120,6 +125,8 @@ class WebFacade(ErenFacade):
             self._answers.close()
         if self._apps is not None:
             self._apps.close()
+        if self._typing is not None:
+            self._typing.close()
         if self._windows is not None:
             self._windows.close()
         if self._sound is not None:
@@ -129,10 +136,13 @@ class WebFacade(ErenFacade):
         super().stop()
 
     def _answer(self, request_id: int, request: ErenRequest) -> ErenResult:
-        """Look for a request about an application first, then files, the sound, a window; never logs text or answer."""
+        """Look for a request about an application first, then typing, files, sound, windows; never logs a text."""
         kind, name = APP_RESULT_KIND, "application"
         try:
             answer: AppAnswer | None = self._apps.answer(request.text) if self._apps is not None else None
+            if answer is None and self._typing is not None:
+                kind, name = TYPING_RESULT_KIND, "typing"
+                answer = self._typing.answer(request.text)
             if self._workspace_files is not None:
                 if answer is not None:
                     self._workspace_files.drop_question()
