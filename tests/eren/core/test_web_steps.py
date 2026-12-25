@@ -273,7 +273,7 @@ def test_help_and_what_does_not_exist_do_not_reach_the_model(made):
     for command in ("open notepad", "show my windows", "minimise brave", "switch to notepad", "close this window", "increase volume",
                     "set volume to 40", "mute", "find budget", "show recent files", "open 2", "open my C workspace",
                     "type hello in Notepad", "scroll down in Notepad", "shut down my PC", "put the PC to sleep", "open youtube",
-                    "search google for blender"):
+                    "search google for blender", "gaming mode", "creation mode", "normal mode", "how is my PC doing"):
         assert f"\"{command}\"" in HELP and web_steps.judge(command) in ("yes", "last"), command
     answer = made.say("delete budget.pdf")
     assert answer.message.startswith("I cannot delete") and answer.status is ResultStatus.UNSUPPORTED

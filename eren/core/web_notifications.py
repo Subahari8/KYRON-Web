@@ -33,7 +33,7 @@ MOST_TOLD = 10
 
 _WORK = {"chat": "The AI model's answer", "app": "Opening an application", "file": "Work with files", "window": "Work with a window",
          "sound": "Changing the sound", "typing": "Work in Notepad", "power": "Shutdown or sleep", "steps": "Several steps",
-         "downloads": "Work with downloads"}
+         "downloads": "Work with downloads", "mode": "Changing the mode"}
 _SERIOUS = ("damaged", "restored", "missing", "switched off", "lost")  # words of the recovery report
 
 NOT_SAVED = "Notifications cannot be saved now. They are kept only until KYRON ends."

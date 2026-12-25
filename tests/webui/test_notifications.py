@@ -153,7 +153,7 @@ def test_it_fits_everywhere_and_the_menu_keeps_its_look(tab, site, width, height
     tab.until("document.getElementById('unread').textContent === '30'")
     for name in ("home", "learn", "system"):
         way(tab, name)
-        tab.run("new Promise(done => setTimeout(done, 250))")  # the colours of the menu fade
+        tab.until("!document.getAnimations().some(e => e instanceof CSSTransition)")  # the colours of the menu fade
         assert seen(tab, "#bell") and seen(tab, ".go[data-place=system]") and tab.run("document.documentElement.scrollWidth <= innerWidth"), name
         assert tab.run("(() => { const r = document.getElementById('bell').getBoundingClientRect(), s = document.querySelector('#bell span')"
                        ".getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && s.right <= r.right + 1; })()"), name

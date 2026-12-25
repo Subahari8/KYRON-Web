@@ -18,6 +18,7 @@ from eren.core.contracts import (ErenRequest, ErenResult, ErenUnavailableError, 
 from eren.core.facade import ErenFacade, _LazyBrain
 from eren.core.web_notifications import News, Notifications
 from eren.engines.apps import APPS, AppState, AppsView, SettingsProblem
+from eren.engines.system import SystemValues
 from shared.storage.notifications import History
 from tests.webui.test_startup import passes, runtime  # noqa: F401 - the fixture is used by its name
 from webui.messages import Messages, ModelState
@@ -54,6 +55,13 @@ class FakeEren:
 
     def progress(self) -> str:
         return getattr(self, "step", "")
+
+    def mode(self) -> str:
+        return getattr(self, "now", "normal")
+
+    def system_values(self) -> SystemValues:
+        self.looks = getattr(self, "looks", 0) + 1
+        return getattr(self, "values", SystemValues())
 
     def add_ai_observer(self, observer) -> None:
         self.model_observers.append(observer)

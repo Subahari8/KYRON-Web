@@ -73,6 +73,7 @@ class Updates:
     closing: bool
     step: str = ""  # which of several steps EREN is doing, without what it is
     news: News = News()  # about the notifications
+    mode: str = "normal"  # normal, gaming or creation
 
 
 class Messages:
@@ -86,6 +87,7 @@ class Messages:
         self._dropped = 0  # the number of the last event that was removed
         self._state = FacadeState.NOT_STARTED
         self._step = ""
+        self._mode = "normal"
         self._news = News()
         self._model = ModelStatus()
         self._closing = False
@@ -129,6 +131,10 @@ class Messages:
         """Turn one application ON or OFF for EREN. Nothing is opened. Raises as ``WebFacade.set_app``."""
         self._eren.set_app(app, on)
 
+    def system(self) -> dict[str, object]:
+        """Return how busy the computer is now (``SystemValues``); what cannot be read is ``None``."""
+        return asdict(self._eren.system_values())
+
     def _centre(self) -> Notifications | None:
         return self._eren.notifications() if hasattr(self._eren, "notifications") else None  # Desktop's has none
 
@@ -159,7 +165,7 @@ class Messages:
                 after = 0
             self._changed.wait_for(lambda: self._latest > after or self._closing, timeout)
             return Updates(tuple(event for event in self._events if event.number > after), self._latest,
-                           self._state.value, self._model, after < self._dropped, self._closing, self._step, self._news)
+                           self._state.value, self._model, after < self._dropped, self._closing, self._step, self._news, self._mode)
 
     def close(self) -> None:
         """Free all waiting pages at once and take no more messages; may be called again."""
@@ -174,8 +180,9 @@ class Messages:
         """Keep the new state. "Stopped" is final: a late report of the worker may come after it."""
         with self._changed:
             step = getattr(self._eren, "progress", str)()  # KYRON Desktop's facade does no steps
-            if (status.state is not self._state or step != self._step) and self._state is not FacadeState.STOPPED:
-                self._state, self._step = status.state, step
+            mode = getattr(self._eren, "mode", lambda: "normal")()
+            if (status.state is not self._state or step != self._step or mode != self._mode) and self._state is not FacadeState.STOPPED:
+                self._state, self._step, self._mode = status.state, step, mode
                 self._latest += 1
                 self._changed.notify_all()
 

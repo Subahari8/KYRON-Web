@@ -1352,7 +1352,7 @@ def test_develop_has_nothing_to_type_into_and_asks_the_server_for_nothing_new(de
     assert set(asked) - {"/favicon.ico"} <= known  # Brave itself looks for a favicon, in every workspace
     script = (REPO_ROOT / "webui" / "static" / "app.js").read_text(encoding="utf-8")
     assert set(re.findall(r'ask\("([a-z-]+)"', script)) == {
-        "sign-in", "updates", "message", "cancel", "apps"}  # cancel since M4, apps since Web M5-A
+        "sign-in", "updates", "message", "cancel", "apps", "system"}  # cancel since M4, apps since Web M5-A
     assert set(re.findall(r'"(apps?-?[a-z]*)"(?=[,:]| :)', "".join(re.findall(r"ask_apps\(.*", script)))) == {
         "apps", "app-on", "app-off", "apps-reset"}  # Web M5-A
     assert set(re.findall(r'ask_alerts\("([a-z-]+)"', script)) == {
@@ -1360,7 +1360,8 @@ def test_develop_has_nothing_to_type_into_and_asks_the_server_for_nothing_new(de
     assert {route for route, _ in gate._ROUTES.items()} == {
         "/", "/app.js", "/style.css", "/logo.webp", "/api/sign-in", "/api/message", "/api/updates",
         "/api/cancel", "/api/apps", "/api/app-on", "/api/app-off", "/api/apps-reset",  # Web M5-A: only permissions, nothing that opens
-        "/api/notes", "/api/notes-read", "/api/notes-clear", "/api/notes-clear-critical", "/api/quiet"}  # Web M5-D
+        "/api/notes", "/api/notes-read", "/api/notes-clear", "/api/notes-clear-critical", "/api/quiet",  # Web M5-D
+        "/api/system"}  # Web M5-F1: only reads how busy the computer is
     assert site.eren.requests == []
 
 
@@ -1581,7 +1582,7 @@ def test_the_workspace_pretends_nothing(tab, name):
     assert all(any(word in text.lower() for word in honest) for text in sections), sections
     values = tab.run(f"[...document.querySelectorAll(':is(#place-{name}, #missions-{name}) :is(dd:not(.known), .rings small, "
                      ".mixer small, .fact > b)')].map(e => e.textContent)")
-    assert len(values) > 15 and set(values) <= {"None", "None yet", "Not connected", "Not measured", "Not checked",
+    assert len(values) > 15 and set(values) <= {"None", "None yet", "Not connected", "Not measured", "Not available", "Not checked",
                                                 "Coming soon", "Connect OBS Studio"}, values  # not one invented value
     said = tab.run(f"document.getElementById('place-{name}').textContent + "
                    f"document.getElementById('missions-{name}').textContent").lower()

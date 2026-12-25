@@ -272,7 +272,7 @@ class LocalServer:
         except Exception as error:  # noqa: BLE001 - one broken request must not end the others
             _LOGGER.error("A request failed: %s.", describe(error))
             status, content = 500, _json({"error": "KYRON Web could not handle this. The log names the kind of error."})
-        _LOGGER.log(logging.DEBUG if name == Route.UPDATES.value and status == 200 else logging.INFO,
+        _LOGGER.log(logging.DEBUG if name in (Route.UPDATES.value, Route.SYSTEM.value) and status == 200 else logging.INFO,
                     "Request: %s %d.", name, status)
         return status, content
 
@@ -290,6 +290,10 @@ class LocalServer:
             return self._change_apps(route, value)
         if route in (Route.NOTES, Route.NOTES_READ, Route.NOTES_CLEAR, Route.NOTES_CLEAR_CRITICAL, Route.QUIET):
             return self._notes(route, value)
+        if route is Route.SYSTEM:
+            if value != "all":
+                raise Refused(400, "The content is not as expected.")
+            return _json(self._messages.system())
         if isinstance(value, int):
             return _json(asdict(self._updates(client, value)))
         if route is Route.SIGN_IN:

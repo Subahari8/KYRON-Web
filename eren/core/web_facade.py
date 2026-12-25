@@ -9,6 +9,8 @@
 * a request to open an application, and the answer to a question about it, is handled before everything else; the
   answer is what was really seen, not only that a mission exists (``eren.core.web_apps``)
 * then a request to shut the computer down or put it to sleep (``eren.core.web_power``)
+* then a request about the three modes or about how busy the computer is (``eren.core.web_modes``); in Gaming Mode EREN
+  asks before the AI model answers
 * then a request about downloads (``eren.core.web_downloads``)
 * then a request to type into Notepad or to scroll it (``eren.core.web_typing``)
 * then a request to find or open files (``eren.core.web_files``), then one about the system volume
@@ -38,6 +40,7 @@ from eren.core.facade import ERROR_MESSAGE, ErenFacade
 from eren.core.web_apps import AppAnswer, AppControl
 from eren.core.web_downloads import DownloadControl
 from eren.core.web_files import FileControl
+from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import News, Notifications
 from eren.core.web_power import PowerControl
 from eren.core.web_sound import SoundControl
@@ -45,6 +48,7 @@ from eren.core.web_steps import StepControl
 from eren.core.web_typing import TypingControl
 from eren.core.web_windows import WindowControl
 from eren.engines.apps import AppsView, SettingsProblem  # noqa: F401 - the page's server needs the second one
+from eren.engines.system import SystemValues
 from eren.memory.commands import CommandKind, MemoryCommand
 from eren.planning.plan import is_mission_request
 
@@ -57,6 +61,7 @@ TYPING_RESULT_KIND = "typing"  # and about typing and scrolling in Notepad
 POWER_RESULT_KIND = "power"  # and about shutdown and sleep
 STEPS_RESULT_KIND = "steps"  # and about several steps
 DOWNLOADS_RESULT_KIND = "downloads"  # and about downloads
+MODE_RESULT_KIND = "mode"  # and about modes and measurements
 NOTES_RESULT_KIND = "notifications"  # and about notifications and Quiet Mode
 CONTROL_RESULT_KIND = "control"  # and about stop, what EREN can do, and what it cannot
 STOP_SECONDS = 2.0  # for work that has only just begun and cannot be stopped in its first moment
@@ -90,11 +95,13 @@ class WebFacade(ErenFacade):
                  windows: WindowControl | None = None, sound: SoundControl | None = None,
                  workspace_files: FileControl | None = None, typing: TypingControl | None = None,
                  power: PowerControl | None = None, steps: StepControl | None = None,
-                 notifications: Notifications | None = None, downloads: DownloadControl | None = None, **parts: Any) -> None:
+                 notifications: Notifications | None = None, downloads: DownloadControl | None = None,
+                 modes: ModeControl | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
-        in one message, ``notifications`` keeps what the user could miss, ``downloads`` sorts downloads."""
+        in one message, ``notifications`` keeps what the user could miss, ``downloads`` sorts downloads,
+        ``modes`` holds the present mode and measures how busy the computer is."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -106,6 +113,7 @@ class WebFacade(ErenFacade):
         self._steps = steps
         self._notes = notifications
         self._downloads = downloads
+        self._modes = modes
         self._cancelled = 0  # the request that the user has stopped last
         self._last_id = 0
         self._stopped_before = 0  # earlier messages that have not begun are not started any more
@@ -150,6 +158,14 @@ class WebFacade(ErenFacade):
         """Keep the recovery report of this start as notifications."""
         if self._notes is not None:
             self._notes.recovered(lines)
+
+    def mode(self) -> str:
+        """Return the present mode: ``normal``, ``gaming`` or ``creation``."""
+        return self._modes.mode if self._modes is not None else "normal"
+
+    def system_values(self) -> SystemValues:
+        """Return how busy the computer is now. It may take a few seconds; what cannot be read is ``None``."""
+        return self._modes.values() if self._modes is not None else SystemValues()
 
     def progress(self) -> str:
         """Return which of several steps is being done ("Step 2 of 3"), or an empty text."""
@@ -215,7 +231,7 @@ class WebFacade(ErenFacade):
             now = self._current == request_id
         steps = now and self._steps is not None and self._steps.cancel()  # and the part that does the present step
         if now and any(part is not None and part.cancel() for part in (
-                self._apps, self._power, self._downloads, self._typing, self._workspace_files, self._sound, self._windows)):
+                self._apps, self._power, self._modes, self._downloads, self._typing, self._workspace_files, self._sound, self._windows)):
             return True
         return steps or (now and self._answers is not None and self._answers.cancel())
 
@@ -229,6 +245,8 @@ class WebFacade(ErenFacade):
             self._apps.close()
         if self._power is not None:
             self._power.close()
+        if self._modes is not None:
+            self._modes.close()
         if self._downloads is not None:
             self._downloads.close()
         if self._typing is not None:
@@ -252,6 +270,12 @@ class WebFacade(ErenFacade):
     def _answer_now(self, request_id: int, request: ErenRequest) -> ErenResult:
         """Look for a stop, several steps and then a request for one of the parts; never logs a text."""
         self._kind, self._name = CONTROL_RESULT_KIND, "control"
+        if self._modes is not None and request_id >= self._stopped_before and (
+                message := self._modes.agreed(request.text)) is not None:
+            try:
+                return super()._answer(request_id, ErenRequest(message))
+            finally:
+                self._modes.answered()
         try:
             if is_stop(request.text):
                 answer: AppAnswer | None = self._after_stop(request.text)
@@ -291,8 +315,8 @@ class WebFacade(ErenFacade):
         return AppAnswer(ResultStatus.COMPLETED, STOPPED + rest, "stop")
 
     def _by_parts(self, text: str) -> AppAnswer | None:
-        """Give ``text`` to the part that understands it: applications, power, notifications, downloads, typing,
-        files, sound, windows."""
+        """Give ``text`` to the part that understands it: applications, power, notifications, modes, downloads,
+        typing, files, sound, windows."""
         self._kind, self._name = APP_RESULT_KIND, "application"
         answer: AppAnswer | None = self._apps.answer(text) if self._apps is not None else None
         if self._power is not None:
@@ -304,6 +328,12 @@ class WebFacade(ErenFacade):
         if answer is None and self._notes is not None:
             self._kind, self._name = NOTES_RESULT_KIND, "notifications"
             answer = self._notes.answer(text)
+        if self._modes is not None:
+            if answer is not None:
+                self._modes.drop_question()
+            else:
+                self._kind, self._name = MODE_RESULT_KIND, "mode"
+                answer = self._modes.answer(text)
         if self._downloads is not None:
             if answer is not None:
                 self._downloads.drop_question()
@@ -331,6 +361,14 @@ class WebFacade(ErenFacade):
                 if answer is not None and self._workspace_files is not None:
                     self._workspace_files.drop_question(numbers=True)
         return answer
+
+    def _answer_chat(self, request_id: int, text: str, outcome: Outcome) -> ErenResult:
+        question = self._modes.ask_before_ai(text) if self._modes is not None else None
+        if question is None:
+            return super()._answer_chat(request_id, text, outcome)
+        _LOGGER.info("EREN request %d completed (mode: question before the AI model).", request_id)
+        return ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=MODE_RESULT_KIND, message=question,
+                          reason="question: ai")
 
     def _answer_memory(self, request_id: int, command: MemoryCommand, outcome: Outcome) -> ErenResult:
         result = super()._answer_memory(request_id, command, outcome)

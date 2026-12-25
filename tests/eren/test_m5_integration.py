@@ -23,6 +23,7 @@ from tests.eren.fake_files import workspaces
 from tests.eren.fake_notepad import notepad
 from tests.eren.fake_power import system_power
 from tests.eren.fake_sound import system_sound
+from tests.eren.fake_system import FakeSystem
 from tests.eren.fake_windows import applications
 
 
@@ -37,11 +38,12 @@ class Everything:
         self.space = workspaces(folder / "spaces")
         self.power, self.pc = system_power()
         self.apps, self.programs = applications(held.apps_config, folder / "windows", "notepad", "brave", on=False)
+        self.system = FakeSystem()
         self.typing = SystemTyping(lambda: self.apps.is_on("notepad"), self.pad)
         for name, made in (("create_applications", lambda _: self.apps), ("create_windows", lambda: OpenWindows(self.pad._desk)),
                            ("create_sound", lambda: self.sound), ("create_files", lambda: self.space.files),
                            ("create_typing", lambda _: self.typing), ("create_power", lambda: self.power),
-                           ("create_downloads", self.make_downloads)):
+                           ("create_downloads", self.make_downloads), ("create_system", lambda: self.system.state)):
             monkeypatch.setattr(web_composition, name, made)
         self.eren = web_composition.create_web_facade(held)
 
@@ -112,6 +114,20 @@ def test_anything_in_between_ends_the_question(all_parts, question, between):
     before = all_parts.done()
     all_parts.say("yes")
     assert all_parts.done() == before
+
+
+@pytest.mark.parametrize("kind", QUESTIONS)
+@pytest.mark.parametrize("mode", ["gaming mode", "creation mode"])
+def test_a_yes_never_reaches_a_question_that_a_mode_has_replaced_or_the_other_way_round(all_parts, kind, mode):
+    all_parts.say(QUESTIONS[kind])
+    all_parts.say(mode)
+    all_parts.say("no")
+    all_parts.say("yes")
+    assert set(all_parts.done().values()) == {0}
+    all_parts.say(mode)
+    all_parts.say(QUESTIONS[kind])
+    all_parts.say("no")
+    assert all_parts.say("yes").kind != "mode" and set(all_parts.done().values()) == {0}
 
 
 def test_numbers_belong_to_the_newest_list(all_parts):

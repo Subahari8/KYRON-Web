@@ -54,6 +54,8 @@ class FakeOllama:
         """With ``listen=False`` the port is reserved but refuses connections until ``start()`` (Ollama absent)."""
         self.models = list(models)
         self.loaded: dict[str, Any] = {}
+        self.slow_unloads: list[float] = []  # seconds in which one unload is not answered, and then one look at the models
+        self._slow_look = 0.0
         self.requests: list[tuple[str, str, dict[str, Any], bool]] = []
         self.visible = visible
         self.load_delay = 0.0
@@ -115,6 +117,9 @@ class FakeOllama:
                 elif self.path == "/api/tags":
                     self._send(200, {"models": [{"name": m} for m in fake.models]})
                 elif self.path == "/api/ps":
+                    seconds, fake._slow_look = fake._slow_look, 0.0
+                    if seconds:
+                        self.server.hold(seconds=seconds)
                     self._send(200, {"models": [{"name": m, "expires_at": str(v)} for m, v in fake.loaded.items()]})
                 else:
                     self._send(404, {"error": "not found"})
@@ -130,6 +135,9 @@ class FakeOllama:
                     model, keep = body.get("model"), body.get("keep_alive")
                     loaded = fake.loaded  # that of this life; the next start has another one
                     if keep == 0:
+                        if fake.slow_unloads:
+                            fake._slow_look = fake.slow_unloads.pop(0)
+                            self.server.hold(seconds=fake._slow_look)
                         fake.loaded.pop(model, None)
                         self._send(200, {"model": model, "done": True, "done_reason": "unload"})
                         return
@@ -156,6 +164,8 @@ class FakeOllama:
                         self.close_connection = True
                         return
                     loaded[body.get("model")] = body.get("keep_alive")
+                    if body.get("keep_alive") == 0:  # it leaves the memory right after the answer
+                        loaded.pop(body.get("model"), None)
                     self._send(200, {"message": {"role": "assistant", "content": "hi"}, "done": True})
                 else:
                     self._send(404, {"error": "not found"})

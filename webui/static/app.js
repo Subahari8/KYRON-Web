@@ -11,6 +11,7 @@ const MODEL = {
   not_connected: "Not connected", preparing: "Preparing", available: "Available", ready: "Ready",
   unavailable: "Unavailable",
 };
+const MODE = {normal: "Normal", gaming: "Gaming", creation: "Creation"};
 const SESSION_ENDED = "Session ended. Press Enter in KYRON's window for a new link.";
 const STOPPED = "KYRON was stopped. Start it again and use the new link.";
 const LOST = "No connection to KYRON. Trying again ...";
@@ -32,6 +33,7 @@ let sending = false;
 let place = "home";
 let left_at = document.body; // where the keyboard was before the conversation took the place of the workspace
 let frame = 0;
+let mode = ""; // KYRON's, not of the page
 let told = 0; // the number of the newest notification that this page has shown or counted
 
 async function ask(what, content) {
@@ -51,10 +53,16 @@ function unsay(...texts) {
   if (texts.includes(part("note").textContent)) say("");
 }
 
+function mode_is(name) {
+  mode = name;
+  part("mode").querySelector("b").textContent = MODE[name] || "Unknown";
+}
+
 function core(name) {
   const look = LOOK[name] || "unknown";
   part("core").querySelector("b").textContent = part("system-core").textContent = name;
   part("state").textContent = look === "unknown" ? "Not connected" : name;
+  if (look === "unknown" || look === "stopped") mode_is("");
   if (document.body.dataset.core === look) return;
   document.body.dataset.core = look;
   draw();
@@ -143,6 +151,7 @@ async function follow(mine) {
         return;
       }
       allow(true);
+      if (first) measure();
       if (first && document.body.classList.contains("open")) part("text").focus();
       first = false;
     } else if (reply.status === 401) {
@@ -179,6 +188,7 @@ part("halt").addEventListener("click", async () => {
 
 function show(updates, known) { // known: the conversation so far, which is no news
   core(CORE[updates.state] || "Unknown");
+  mode_is(updates.mode);
   const model = updates.model;
   part("model").querySelector("b").textContent = part("system-model").textContent =
     (MODEL[model.state] || MODEL.unavailable) + (model.problem ? " (" + model.problem + ")" : "");
@@ -270,6 +280,7 @@ function show_place(name) {
   talk(false);
   open_missions(false);
   draw();
+  measure();
 }
 
 function go(name) {
@@ -298,6 +309,7 @@ function talk(yes) { // the one conversation takes the place of the workspace, w
     part("text").focus();
   } else {
     draw(); // Home has less height again, because its input is back
+    measure();
     document.activeElement.blur();
     left_at.focus({preventScroll: true});
   }
@@ -945,6 +957,40 @@ part("show-apps").addEventListener("click", () => {
 part("reset-apps").addEventListener("click", () => ask_apps("apps-reset", {everything: "off"}));
 part("close-apps").addEventListener("click", () => part("apps").close());
 
+// -- how busy the computer is: KYRON measures only while somebody looks at it -----------------------------------------
+
+const MEASURE_SECONDS = 5;
+let measuring = false;
+
+async function measure() {
+  const looks = () => place === "system" && !document.hidden && !document.body.classList.contains("open");
+  if (measuring || key === null || !looks()) return;
+  measuring = true;
+  const mine = session;
+  let reply = null;
+  try {
+    reply = await ask("system", {show: "all"});
+  } catch {
+    // KYRON does not answer; then nothing is known
+  }
+  measuring = false;
+  if (mine !== session) return;
+  if (reply !== null && reply.status === 401) end(SESSION_ENDED);
+  show_values(reply !== null && reply.status === 200 ? reply.data : {});
+}
+
+function show_values(values) {
+  for (const ring of part("rings").children) {
+    const share = values[ring.dataset.value];
+    const known = Number.isInteger(share);
+    ring.querySelector("small").textContent = known ? share + "%" : "Not available";
+    ring.querySelector(".share").setAttribute("stroke-dasharray", (known ? share : 0) + " 100");
+  }
+}
+
+setInterval(measure, MEASURE_SECONDS * 1000);
+document.addEventListener("visibilitychange", measure);
+
 // -- notifications: KYRON keeps them; the page shows the list, the number of unread ones, and short pop-ups --------------
 
 const LEVEL = {critical: "Critical", warning: "Warning", information: "Information"};
@@ -968,7 +1014,7 @@ async function pop_new(since, first) {
   if (now === null) return;
   for (const note of now.notes.slice().reverse()) {
     if (note.number <= since || note.read) continue;
-    if (note.level === "critical" || (note.level === "warning" && !now.quiet && !first)) pop(note);
+    if (note.level === "critical" || (note.level === "warning" && !now.quiet && mode !== "gaming" && !first)) pop(note);
   }
 }
 

@@ -324,6 +324,7 @@ main { grid-area: main; position: relative; min-width: 0; min-height: 0; display
 .gauge { fill: none; stroke: #241F57; stroke-width: 5; }
 .donut { flex: 1; display: flex; align-items: center; gap: 20px; } .donut .gauge { width: 108px; flex: 0 1 auto; min-width: 40px; } .donut.large .gauge { width: 150px; } .donut .rows { flex: 1 0 min-content; width: auto; margin: 0; }
 .rings { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; }
+.rings .share { stroke: var(--violet); transform: rotate(-90deg); transform-origin: 50% 50%; }
 .rings li { display: grid; justify-items: center; } .rings .gauge { width: 92px; }
 .rings b { margin-top: 6px; font-size: 14px; font-weight: 400; color: var(--text); } .rings small { font-size: 12px; color: var(--soft); }
 
@@ -685,6 +686,7 @@ footer .dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px;
   #dock .tabs button { padding: 3px 5px; font-size: 12px; }
   #dock [role=tabpanel] { margin: 6px 0 3px; font-size: 12px; }
 }
+@media (max-width: 720px) and (min-height: 640px), (max-height: 690px) and (min-height: 640px), (max-width: 1279px) and (max-height: 740px) and (min-height: 640px), (max-width: 900px) and (max-height: 930px) and (min-height: 640px) { .row > section > .rings { display: grid; } .rings .gauge { width: 40px; } } /* real values */
 @media (min-width: 721px) and (max-height: 690px), (min-width: 721px) and (max-width: 1279px) and (max-height: 740px) { /* low but wide */
   #cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .row { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } .r-record { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }

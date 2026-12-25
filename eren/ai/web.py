@@ -12,6 +12,8 @@ different here was decided for KYRON Web:
 * the status follows what is true: every few seconds the manager looks whether Ollama still answers and whether the
   conversation model is still loaded
 * KYRON's own Ollama never holds both models at once; an independent one decides that itself
+* in Gaming Mode KYRON's two models leave the video memory, also in an independent Ollama (MO-2, an exception to OL-9),
+  and after an answer they leave it again at once
 * a running answer can be stopped at once, because its connection is KYRON's own to close; Ollama then ends the work
 
 Texts of the conversation are never logged.
@@ -21,8 +23,10 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any
 
 from eren.ai.config import AIConfig
@@ -59,6 +63,8 @@ CONTEXT = 8192  # tokens: the session's 12,000 characters, the message and the a
 # because Ollama loads a model again when it changes
 WATCH_SECONDS = 5.0
 WATCH_NAME = "eren-ai-watch"
+FREE_SECONDS, FREE_PAUSE = 12.0, 0.1  # until an unloaded model has really left the video memory
+FREE_LIMIT = 4.0  # for one request meanwhile: Ollama may not answer for some seconds while it unloads
 CANCELLED = "I stopped this answer."
 LOAD_TIMEOUT_TEXT = "EREN's AI could not load {model} within {seconds:.0f} seconds."
 CODE_MISSING = "coding model {model} is not installed"
@@ -92,6 +98,23 @@ class WebStatus(RuntimeStatus):
         if self.state is RuntimeState.LOAD_TIMEOUT:
             return LOAD_TIMEOUT_TEXT.format(model=self.model, seconds=LOAD_SECONDS)
         return super().text
+
+
+class Freed(str, Enum):
+    """What became of KYRON's models in the video memory."""
+
+    DONE = "done"
+    NOTHING = "nothing"  # none was loaded
+    NO_SERVICE = "no service"  # no Ollama answers
+    FAILED = "failed"
+    LATER = "later"  # the manager is still busy, for example with loading a model
+
+
+class Freeing:
+    """One request to free the video memory. ``how`` is final when ``done`` is set."""
+
+    def __init__(self) -> None:
+        self.done, self.how = threading.Event(), Freed.LATER
 
 
 class WebApi(OllamaRuntimeApi):
@@ -145,6 +168,8 @@ class WebRuntime(AIRuntime):
         self._watcher = threading.Thread(target=self._watch, name=WATCH_NAME, daemon=True)
         self._answering = False
         self._notice = ""
+        self._sparing = False  # Gaming Mode: no model stays loaded
+        self._freeing: Freeing | None = None
 
     # -- calls from other threads ----------------------------------------------------------------------
 
@@ -168,6 +193,32 @@ class WebRuntime(AIRuntime):
         super().stop()
         if self._watcher.is_alive():
             self._watcher.join(1.0)
+
+    @property
+    def sparing(self) -> bool:
+        """Whether KYRON's models shall not stay in the video memory."""
+        return self._sparing
+
+    def spare_memory(self) -> Freeing:
+        """Take KYRON's two models out of the video memory and load none by itself any more. Never waits.
+
+        This also holds for an Ollama that the user has started (Owner decision MO-2, the one exception to OL-9), and
+        only for these two models. Ollama itself keeps running.
+        """
+        with self._lock:
+            self._sparing = True
+            if self._freeing is None or self._freeing.done.is_set():
+                self._freeing = Freeing()
+            if self._thread is None or self._stopping:
+                self._freeing.how = Freed.NO_SERVICE
+                self._freeing.done.set()
+            else:
+                self._enqueue("free")
+            return self._freeing
+
+    def use_memory(self) -> None:
+        """A model may stay loaded again. The next answer loads it."""
+        self._sparing = False
 
     def answering(self, now: bool) -> None:
         """An answer is being made: a model may be loading, so the watch must not judge it."""
@@ -193,6 +244,42 @@ class WebRuntime(AIRuntime):
             if not self._stopping:
                 self._enqueue("installed")
 
+    def _job_free(self) -> None:
+        freeing, how = self._freeing, Freed.FAILED
+        try:
+            how = self._free()
+        except (RequestAbandoned, TimeoutError, OSError, ValueError) as error:
+            _LOGGER.warning("AI runtime: the models could not be unloaded (%s).", type(error).__name__)
+        finally:
+            if freeing is not None:
+                freeing.how = how
+                freeing.done.set()
+        _LOGGER.info("AI runtime: video memory for the user: %s.", how.value)
+
+    def _free(self) -> Freed:
+        if not self._sparing:
+            return Freed.NOTHING  # the user has changed the mode again
+        if self._api is None or self._api.identify(self._request_limit) != IDENT_OLLAMA:
+            return Freed.NO_SERVICE
+        end = time.monotonic() + FREE_SECONDS
+        models = [model for model in (CHAT_MODEL, CODE_MODEL) if self._api.loaded(model, FREE_LIMIT)]
+        for model in models:
+            try:
+                self._api.unload(model, FREE_LIMIT)
+            except TimeoutError:
+                pass  # it may be unloading all the same; only the next looks tell
+        while models:
+            try:
+                models = [model for model in models if self._api.loaded(model, FREE_LIMIT)]
+            except TimeoutError:
+                pass
+            if not models:
+                self._change(RuntimeState.AVAILABLE, (RuntimeState.READY,))
+                return Freed.DONE
+            if time.monotonic() >= end or self._ended.wait(FREE_PAUSE):
+                return Freed.FAILED
+        return Freed.NOTHING
+
     def _job_installed(self) -> None:
         try:
             if not self._api.has_model(CHAT_MODEL, self._request_limit):
@@ -217,8 +304,8 @@ class WebRuntime(AIRuntime):
             self._set(RuntimeState.MODEL_MISSING, model=model, external=external)
             return
         self.code_model_missing(not self._api.has_model(CODE_MODEL, self._limit(deadline)))
-        if external:
-            self._set(RuntimeState.AVAILABLE, model=model, external=True)
+        if external or self._sparing:
+            self._set(RuntimeState.AVAILABLE, model=model, external=external)
             return
         self._set(RuntimeState.LOADING, model=model)
         self._check_visible()
@@ -360,10 +447,11 @@ class WebAIService(AIService):
             api.unload(other, limit)  # first, so that both are never in the graphics memory together
         reply = self._make_provider(self._config.base_url, slot).chat(
             messages, model, self._config.timeout_seconds,
-            keep_alive=KEEP_LOADED if own and not coding else STAGED_KEEP_ALIVE)
+            keep_alive=0 if self._manager.sparing else KEEP_LOADED if own and not coding else STAGED_KEEP_ALIVE)
         if reply.ok:
             self._last_was_code = coding
-            self._manager.answered(conversation_model_loaded=not coding or api.loaded(CHAT_MODEL, limit))
+            self._manager.answered(conversation_model_loaded=not self._manager.sparing and (
+                not coding or api.loaded(CHAT_MODEL, limit)))
         elif reply.status is ChatStatus.UNAVAILABLE:
             self._manager.report_unavailable()
         elif reply.status is ChatStatus.MODEL_MISSING:

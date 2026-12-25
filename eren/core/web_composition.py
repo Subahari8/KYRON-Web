@@ -10,7 +10,7 @@ EREN's one Ollama manager (``eren.ai.web``). Since Web M5-A also the executor th
 and the listed web sites and searches in Brave, and since M5-B1 the one that manages open windows. Since M5-B4 also
 the one for the system volume, and since M5-B3 the one that opens files of the two workspaces, and since M5-B2 the one
 that types into Notepad. Since M5-B5 also the one for shutdown and sleep, and since M5-E1 the one that sorts
-downloads. Left out, so that this EREN cannot reach them: the executors that control Blender, Godot, Premiere and OBS.
+downloads. Since M5-F1 EREN also reads how busy the computer is, which needs no executor. Left out, so that this EREN cannot reach them: the executors that control Blender, Godot, Premiere and OBS.
 A command for them becomes a mission that is refused; what is no command is answered by the local model.
 
 EREN writes to named loggers only (ADR-011 D16). The application attaches the log files and reads the
@@ -34,6 +34,7 @@ from eren.core.web_data import protected_files
 from eren.core.web_downloads import DownloadControl
 from eren.core.web_facade import WebFacade
 from eren.core.web_files import FileControl
+from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import Notifications
 from eren.core.web_power import PowerControl
 from eren.core.web_sound import SoundControl
@@ -45,6 +46,7 @@ from eren.engines.downloads import Downloads
 from eren.engines.files import SystemFiles
 from eren.engines.power import SystemPower
 from eren.engines.sound import SystemSound
+from eren.engines.system import SystemState
 from eren.engines.typing import SystemTyping
 from eren.engines.windows import OpenWindows
 from eren.execution.history import MissionStore
@@ -99,6 +101,11 @@ def create_downloads(notify: Callable[[int], None]) -> Downloads:
     return Downloads(notify=notify)
 
 
+def create_system() -> SystemState:
+    """Return how busy the computer is. A test replaces this function, so that none depends on the real one."""
+    return SystemState()
+
+
 def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     """Return EREN for KYRON Web, not started yet; reads only what the checks need and writes nothing.
 
@@ -145,10 +152,11 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     downloads = create_downloads(centre.download_ready)
     registry.add(downloads.executor)
     manager = MissionManager(registry, MissionStore(missions, protected=protected["missions"]))
+    apps = AppControl(applications, manager, sites)
     return WebFacade(
         RequestHandler(_LazyBrain()),
         missions=manager,
-        apps=AppControl(applications, manager, sites),
+        apps=apps,
         windows=WindowControl(windows, manager),
         sound=SoundControl(sound, manager),
         workspace_files=FileControl(workspace_files, manager),
@@ -157,6 +165,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         steps=StepControl(),
         notifications=centre,
         downloads=DownloadControl(downloads, manager, unclear=centre.download_unclear),
+        modes=ModeControl(create_system(), apps.answer, runtime),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),

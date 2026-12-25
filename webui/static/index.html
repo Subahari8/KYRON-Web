@@ -475,8 +475,8 @@
         </div>
         <div class="row r-system-top">
           <section>
-            <header><h2>Performance overview</h2><span class="soon">Coming soon</span></header>
-            <ul class="rings"><li><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><b>CPU</b><small>Not measured</small></li><li><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><b>GPU</b><small>Not measured</small></li><li><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><b>RAM</b><small>Not measured</small></li><li><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><b>Disk</b><small>Not measured</small></li></ul>
+            <header><h2>Performance overview</h2></header>
+            <ul class="rings" id="rings"><li data-value="processor"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle class="share" cx="30" cy="30" r="25" pathLength="100" stroke-dasharray="0 100"/></svg><b>CPU</b><small>Not measured</small></li><li data-value="graphics"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle class="share" cx="30" cy="30" r="25" pathLength="100" stroke-dasharray="0 100"/></svg><b>GPU</b><small>Not measured</small></li><li data-value="memory"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle class="share" cx="30" cy="30" r="25" pathLength="100" stroke-dasharray="0 100"/></svg><b>RAM</b><small>Not measured</small></li><li data-value="disk"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle class="share" cx="30" cy="30" r="25" pathLength="100" stroke-dasharray="0 100"/></svg><b>Disk</b><small>Not measured</small></li></ul>
           </section>
           <section>
             <header><h2>Storage overview</h2><span class="soon">Coming soon</span></header>
@@ -592,6 +592,7 @@
   <footer>
     <span id="core"><i class="dot" aria-hidden="true"></i>Core: <b>Unknown</b></span>
     <span id="model">AI model: <b>Not connected</b></span>
+    <span id="mode">Mode: <b>Unknown</b></span>
     <button type="button" id="news" hidden>New answer from EREN: Ctrl+K</button>
     <span class="where">Only on this computer, 127.0.0.1:4710</span>
     <span id="notice">Test version. Please use invented data only.</span>
