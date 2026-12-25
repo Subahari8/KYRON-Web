@@ -70,6 +70,7 @@ class Updates:
     model: ModelStatus
     missed: bool  # older events exist no more
     closing: bool
+    step: str = ""  # which of several steps EREN is doing, without what it is
 
 
 class Messages:
@@ -82,6 +83,7 @@ class Messages:
         self._latest = 0  # counts events and changes of a state
         self._dropped = 0  # the number of the last event that was removed
         self._state = FacadeState.NOT_STARTED
+        self._step = ""
         self._model = ModelStatus()
         self._closing = False
         eren.add_observer(self)
@@ -127,7 +129,7 @@ class Messages:
                 after = 0
             self._changed.wait_for(lambda: self._latest > after or self._closing, timeout)
             return Updates(tuple(event for event in self._events if event.number > after), self._latest,
-                           self._state.value, self._model, after < self._dropped, self._closing)
+                           self._state.value, self._model, after < self._dropped, self._closing, self._step)
 
     def close(self) -> None:
         """Free all waiting pages at once and take no more messages; may be called again."""
@@ -141,8 +143,9 @@ class Messages:
     def on_status(self, status: FacadeStatus) -> None:
         """Keep the new state. "Stopped" is final: a late report of the worker may come after it."""
         with self._changed:
-            if status.state is not self._state and self._state is not FacadeState.STOPPED:
-                self._state = status.state
+            step = getattr(self._eren, "progress", str)()  # KYRON Desktop's facade does no steps
+            if (status.state is not self._state or step != self._step) and self._state is not FacadeState.STOPPED:
+                self._state, self._step = status.state, step
                 self._latest += 1
                 self._changed.notify_all()
 

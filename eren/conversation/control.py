@@ -1,0 +1,148 @@
+"""Stop, several steps in one message, and what EREN can do (Web M5-C): fixed rules, no model.
+
+* ``is_stop``: the whole message only says that the present work shall end.
+* ``divide``: a message is divided at "and", "then" and commas, never inside quotation marks, into as few steps as
+  possible. Every step must be a request that ``known`` accepts. So "type a and b in Notepad" stays one step.
+* ``help_wanted``, ``hint``, ``impossible``: whole sentences that the AI model would answer wrongly, because it does not
+  know the commands.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+
+from eren.conversation.apps import named
+from eren.conversation.coding import is_coding_request
+from eren.conversation.windows import _whole
+
+MOST_PARTS = 12  # between separators; a longer sentence is conversation
+_TO_EREN = re.compile(r"^\s*(?:(?:hey|hi|hello|ok|okay)[ ,]+)?eren[ ,:]+(?=\S)", re.IGNORECASE)
+_SEPARATOR = re.compile(r"\s*[,;]?\s+(?:and then|then|and)\s+|\s*[,;]\s+", re.IGNORECASE)
+_QUOTED = re.compile(r"\"[^\"]*\"|\u201c[^\u201d]*\u201d|(?<!\S)'[^']*'(?!\S)")
+
+_STOP = _whole(r"(?:stop|cancel|abort|halt)(?: (?:it|that|this|everything|all|working|typing|searching|answering|"
+               r"(?:the|my|your) (?:work|search|answer|countdown|shut ?down|sleep)|shut ?down|sleep|countdown))?")
+_HELP = _whole(r"what (?:can|could) (?:you|eren) do(?: for me)?|what are you able to do|how can you help(?: me)?|help(?: me)?|"
+               r"(?:show|list|tell)(?: me)?(?: (?:all|the|your|my))* commands|what commands (?:do you (?:know|understand|have)|"
+               r"are there|can i (?:use|say))|what can i (?:say|ask(?: you)?)")
+_HINTS = (
+    (_whole(r"(?:turn|crank) it up|(?:it is|it'?s) too quiet|i can(?:'?t|not) hear (?:it|anything)"), "increase volume"),
+    (_whole(r"turn it down|(?:it is|it'?s) too loud"), "decrease volume"),
+    (_whole(r"(?:show|list|see)(?: me)?(?: (?:all|the|my))* files|my files"), "show recent files"),
+    (_whole(r"what(?: is|'?s| programs are| apps are) open(?: now)?"), "show my windows"),
+    (_whole(r"close (?:it|this|that)"), "close this window"),
+)
+_OPEN = _whole(r"open (?P<name>(?!the |my |a |an |your |up$|(?:it|this|that|source)\b)[\w-]+(?: [\w-]+){0,2})")
+
+_NAME = r"(?:[0-9]+|(?:the |my )?(?:file |folder )?\S[^,;]*?\.[a-z0-9]{2,5}|(?:the |my )?(?:\S+ ){0,3}(?:files?|folders?))"
+_FILES = _whole(rf"(?:delete|erase|remove|rename|copy|move|duplicate) {_NAME}(?: (?:to|into|as|from) .+)?")
+_SAVE = _whole(r"save (?:it|this|that|(?:the|my) (?:note|file|text|document))(?: (?:as|to|in) .+)?")
+_REMIND = _whole(r"remind me .+|set (?:a|an|the|my) (?:alarm|timer|reminder)(?: .+)?")
+_SEND = _whole(r"send (?:a|an|the|my) (?:e-?mail|mail|message|text)(?: .+)?")
+_SCREEN = _whole(r"(?:take|make) (?:a )?(?:screenshot|screen shot|picture of (?:the|my) screen)")
+
+HELP = ("I understand fixed commands. For example:\n"
+        "Applications: \"open notepad\", \"open youtube\", \"search google for blender\"\n"
+        "Windows: \"show my windows\", \"minimise brave\", \"switch to notepad\", \"close this window\"\n"
+        "Sound: \"increase volume\", \"set volume to 40\", \"mute\"\n"
+        "Files: \"find budget\", \"show recent files\", \"open 2\", \"open my C workspace\"\n"
+        "Notepad: \"type hello in Notepad\", \"scroll down in Notepad\"\n"
+        "PC: \"shut down my PC\", \"put the PC to sleep\"\n"
+        "Several steps: \"open notepad and type hello\". And \"stop\" ends what I am doing.\n"
+        "Applications must be ON in System, under Applications. I cannot delete, rename, copy or save files, press keys, or "
+        "send anything. Everything else you write is conversation.")
+_CANNOT = ((_FILES, "I cannot delete, rename, copy or move files. I can show the folder, for example: open the folder of 2."),
+           (_SAVE, "I cannot save files. Please save it yourself."),
+           (_REMIND, "I have no reminders, alarms or timers yet."),
+           (_SEND, "I cannot send messages or emails."),
+           (_SCREEN, "I cannot take screenshots."))
+
+
+def is_stop(text: str) -> bool:
+    """Whether ``text`` only says that the present work shall end."""
+    return _STOP.fullmatch(_plain(text)) is not None
+
+
+def help_wanted(text: str) -> bool:
+    """Whether ``text`` asks what EREN can do."""
+    return _HELP.fullmatch(_plain(text)) is not None
+
+
+def hint(text: str) -> str | None:
+    """Return the command that ``text`` probably means, or ``None``. It must be asked, never just done."""
+    sentence = _plain(text)
+    for pattern, command in _HINTS:
+        if pattern.fullmatch(sentence):
+            return command
+    if (match := _OPEN.fullmatch(sentence)) and not is_coding_request(sentence):
+        return f"find {match['name']}"
+    return None
+
+
+def impossible(text: str) -> str | None:
+    """Return why ``text``, which sounds like a command, cannot be done, or ``None`` if it is something else."""
+    sentence = _plain(text)
+    if is_coding_request(sentence):
+        return None
+    return next((why for pattern, why in _CANNOT if pattern.fullmatch(sentence)), None)
+
+
+def divide(text: str, known: Callable[[str], bool]) -> tuple[tuple[str, ...], str]:
+    """Divide ``text`` into the fewest steps that ``known`` accepts.
+
+    Returns the steps and an empty text; or the steps up to the first part that is not understood, and that part. A
+    text without a separator is one part.
+    """
+    text = _TO_EREN.sub("", text, count=1).strip()
+    quoted = [match.span() for match in _QUOTED.finditer(text)]
+    cuts = [match.span() for match in _SEPARATOR.finditer(text)
+            if not any(start < match.end() and match.start() < end for start, end in quoted)]
+    if len(cuts) >= MOST_PARTS:
+        return (), text
+    starts, ends = [0, *(end for _, end in cuts)], [*(start for start, _ in cuts), len(text)]
+    best: list[tuple[str, ...] | None] = [()] + [None] * len(starts)  # the fewest steps for the first parts
+    for last in range(len(starts)):
+        for first in range(last + 1):
+            before = best[first]
+            if before is None or (best[last + 1] is not None and len(before) + 1 >= len(best[last + 1] or ())):
+                continue
+            step = in_context(text[starts[first]:ends[last]].strip(), before[-1] if before else "")
+            if step and known(step):
+                best[last + 1] = (*before, step)
+    if best[-1] is not None:
+        return best[-1], ""
+    reached = max(place for place, steps in enumerate(best) if steps is not None)
+    return best[reached] or (), text[starts[reached]:ends[reached]].strip()
+
+
+_TYPES = re.compile(r"(?:type|write|enter|put)\b", re.IGNORECASE)
+_TYPES_QUOTED = re.compile(r"(?:type|write|enter|put)(?: (?:the|this) (?:text|words?))?:?\s*[\"'\u201c]", re.IGNORECASE)
+_IN_NOTEPAD = re.compile(r"\bnotepad\b", re.IGNORECASE)
+_SCROLLS = re.compile(r"scroll (?:up|down)(?: (?:a|one) page)?", re.IGNORECASE)
+_SEARCHES = re.compile(r"search(?: for)? (?!google\b|youtube\b)(?P<text>.+)", re.IGNORECASE)
+_OPENS = re.compile(r"(?:open|launch|start|switch to)(?: up)? (?P<name>.+)", re.IGNORECASE)
+
+
+def opens(step: str) -> tuple[str, ...]:
+    """Return the applications that ``step`` opens, or nothing."""
+    match = _OPENS.fullmatch(step.strip(" .!?"))
+    return named(match["name"]) if match else ()
+
+
+def in_context(step: str, before: str) -> str:
+    """Complete ``step`` with what the step ``before`` it says: "open Notepad and type hello" means Notepad."""
+    if (_TYPES.match(step) or _SCROLLS.fullmatch(step)) and not _IN_NOTEPAD.search(step) and _IN_NOTEPAD.search(before):
+        step = step.rstrip() if _TYPES.match(step) else step.strip(" .!?")
+        if _TYPES_QUOTED.match(step) and step.rstrip(" .!?")[-1] not in "\"'\u201d":
+            return ""  # something follows the quoted words, so this is more than one step
+        return f"{step} in Notepad"
+    if opens(before) == ("brave",) and (match := _SEARCHES.fullmatch(step)):
+        return f"search google for {match['text']}"
+    if opens(before) and named(step):
+        return f"open {step}"
+    return step
+
+
+def _plain(text: str) -> str:
+    return " ".join(text.split()).strip(" .!?")

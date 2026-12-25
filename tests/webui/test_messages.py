@@ -41,6 +41,9 @@ class FakeEren:
     def ai_status(self) -> RuntimeStatus | None:
         return self.model
 
+    def progress(self) -> str:
+        return getattr(self, "step", "")
+
     def add_ai_observer(self, observer) -> None:
         self.model_observers.append(observer)
 
@@ -432,3 +435,17 @@ def test_stopping_eren_while_messages_arrive_never_blocks():
     for thread in threads:
         thread.join(5)
     assert refused == [True] * 3 and not any(thread.is_alive() for thread in threads)
+
+
+def test_the_step_that_eren_does_is_news_and_ends_with_it():
+    eren = FakeEren()
+    messages = Messages(eren)
+    after = messages.updates(0, 0).latest
+    for step, state in (("Step 1 of 2", FacadeState.PROCESSING), ("Step 2 of 2", FacadeState.PROCESSING), ("", FacadeState.IDLE)):
+        eren.step = step
+        messages.on_status(FacadeStatus(state))
+        updates = messages.updates(after, 0)
+        assert (updates.step, updates.state) == (step, state.value) and updates.latest > after
+        after = updates.latest
+    messages.on_status(FacadeStatus(FacadeState.IDLE))
+    assert messages.updates(after, 0).latest == after  # nothing new

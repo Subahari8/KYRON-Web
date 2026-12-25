@@ -215,6 +215,10 @@ def test_while_eren_works_the_page_says_so_and_the_answer_can_be_stopped(tab, si
     tab.until("getComputedStyle(document.getElementById('busy')).visibility === 'visible' && "
               "document.getElementById('busy').getClientRects().length > 0")
     assert "EREN is working on an answer." in tab.text("busy")
+    site.eren.step = "Step 2 of 3"
+    site.messages.on_status(FacadeStatus(FacadeState.PROCESSING, 0, 1))
+    tab.until("document.getElementById('busy').innerText.includes('EREN is working: step 2 of 3.')")
+    site.eren.step = ""
     tab.run("document.getElementById('halt').click()")
     assert until(lambda: getattr(site.eren, "cancelled", []) == [1])
     site.messages.on_result(result(1, "I stopped this answer."))

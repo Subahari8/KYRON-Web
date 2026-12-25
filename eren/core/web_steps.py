@@ -1,0 +1,232 @@
+"""Several steps in one message, hints, and what EREN can do (Web M5-C).
+
+Every step is a request of its own: it goes the same way as if the user had written it alone, with all its checks and
+questions. Nothing is started unless every step is understood. The first step that does not succeed ends the rest.
+
+If a step asks something, the remaining steps wait for the answer to exactly this question. Any other message drops them.
+The steps are kept in memory only; nothing here logs a text.
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from eren.conversation import apps, files, power, sound, typing, windows
+from eren.conversation.control import HELP, divide, help_wanted, hint, impossible, opens
+from eren.core.contracts import ResultStatus
+from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer
+from eren.engines.web import DEFAULT_SITES, WebAction, parse
+
+MOST_STEPS = 5
+Do = Callable[[str], AppAnswer | None]  # hands one request to the part that understands it
+
+NOTHING = "Nothing was started."
+TOO_MANY = f"I can do at most {MOST_STEPS} steps at once. {NOTHING}"
+NOT_LAST = f"Shutdown and sleep can only be the last step. {NOTHING}"
+NOT_UNDERSTOOD = "I do not understand this step: \"{step}\". " + NOTHING
+NOT_POSSIBLE = "This step is not possible: \"{step}\". {why} " + NOTHING
+MEANT = "Did you mean: {command}? Please answer yes or no."
+DECLINED = "All right, nothing was done."
+_NO_RESULT = "I found nothing for this step."
+_VERB = re.compile(r"(?:open|close|start|launch|type|write|enter|put|find|search|show|list|delete|remove|rename|copy|move|save|"
+                   r"send|remind|take|play|mute|unmute|set|turn|increase|decrease|shut|restart|sleep|minimi[sz]e|maximi[sz]e|"
+                   r"restore|switch|scroll|click|press|download|install|run|create|make|record)\b", re.IGNORECASE)
+
+_NEXT = re.compile(rf"(?:[,;]|\b(?:and|then)\b)\s+(?:and |then )*{_VERB.pattern}", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class _Rest:
+    """The steps that wait for an answer: ``steps[at]`` has asked."""
+
+    steps: tuple[str, ...]
+    at: int
+    report: tuple[str, ...]
+
+
+def judge(text: str) -> str:
+    """Return how ``text`` alone is understood: ``yes``, ``last`` (only as the last step), ``no`` (understood, but not
+    possible), ``several`` or an empty text.
+    """
+    if (app := apps.understand(text)) is not None:
+        return {apps.WishKind.SEVERAL: "several", apps.WishKind.UNKNOWN: "no"}.get(app.kind, "yes")
+    if (what := power.understand(text)) is not None:
+        return "last" if what in ("shut down", "sleep") else "no"
+    web = parse(text)
+    if web is not None and (web.action is WebAction.SEARCH or (
+            web.action is WebAction.OPEN and web.text.strip(" .!?").casefold() in {site.casefold() for site in DEFAULT_SITES})):
+        return "yes"
+    if (typed := typing.understand(text)) is not None:
+        return "yes" if typed.what in ("type", "scroll") else "no"
+    if files.understand(text) is not None:
+        return "yes"
+    if (heard := sound.understand(text)) is not None:
+        return "yes" if heard.what in ("read", "set", "change", "mute", "unmute") else "no"
+    if (window := windows.understand(text)) is not None:
+        if window.target is windows.Target.SEVERAL:
+            return "several"
+        return "no" if window.target is windows.Target.ALL else "yes"
+    return ""
+
+
+def _swallows(text: str) -> bool:
+    """Whether the rule for files has taken another command as part of a name: "find budget, open 1"."""
+    wish = files.understand(text) if judge(text) == "yes" else None
+    return wish is not None and _NEXT.search(wish.name) is not None
+
+
+class StepControl:
+    """Runs several steps. ``answer`` is called on EREN's request worker only."""
+
+    def __init__(self) -> None:
+        """Nothing is planned yet."""
+        self._rest: _Rest | None = None
+        self._hint = ""
+        self._guard = threading.Lock()
+        self._running = False
+        self._stopped = threading.Event()
+        self._closed = False
+        self.had_several = False  # whether the last answer is the report about several steps
+        self.progress = ""  # for the page: "Step 2 of 3", without what the step is
+
+    def cancel(self) -> bool:
+        """Start no further step, from any thread; return whether steps were running."""
+        with self._guard:
+            if self._running:
+                self._stopped.set()
+            return self._running
+
+    def close(self) -> None:
+        """KYRON stops: start nothing any more."""
+        self._closed = True
+        self._stopped.set()
+
+    def answer(self, text: str, do: Do, changed: Callable[[], None]) -> AppAnswer | None:
+        """Answer ``text`` if it has several steps, or answers a question that was asked here; otherwise ``None``.
+
+        ``do`` hands one request to the other parts. ``changed`` is called when ``progress`` has changed.
+        """
+        self.had_several = False
+        rest, self._rest = self._rest, None
+        command, self._hint = self._hint, ""
+        plain = TO_EREN.sub("", " ".join(text.split())).strip(" .!?")
+        if command and NO.fullmatch(plain):
+            return AppAnswer(ResultStatus.COMPLETED, DECLINED, "declined")
+        if command and YES.fullmatch(plain):
+            return do(command)
+        if rest is not None and not judge(text):
+            reply = do(text)
+            if reply is None:
+                return None  # no answer to the question: conversation
+            self.had_several = True
+            return self._go_on(rest.steps, rest.at, rest.report, do, changed, reply)
+        return self._several(text, do, changed)
+
+    def drop(self) -> None:
+        """The user has said stop: no step waits for an answer any more."""
+        self._rest, self._hint = None, ""
+
+    def last(self, text: str) -> AppAnswer | None:
+        """Answer what no part understands but the AI model would answer wrongly, or return ``None``."""
+        if help_wanted(text):
+            return AppAnswer(ResultStatus.COMPLETED, HELP, "help")
+        if (why := impossible(text)) is not None:
+            return AppAnswer(ResultStatus.UNSUPPORTED, why, "not possible")
+        command = hint(text)
+        if command is None or not judge(command):
+            return None
+        self._hint = command
+        return AppAnswer(ResultStatus.COMPLETED, MEANT.format(command=command), "question: hint")
+
+    # -- the parts ---------------------------------------------------------------------------------------------
+
+    def _several(self, text: str, do: Do, changed: Callable[[], None]) -> AppAnswer | None:
+        whole = judge(text)
+        swallowed = _swallows(text)
+        if whole in ("yes", "last", "no") and not swallowed and not self._perhaps_a_window(text):
+            return None
+        self.had_several = True
+        steps, unknown = divide(text, lambda step: judge(step) in ("yes", "last") and not _swallows(step))
+        if unknown:
+            if swallowed or not steps or not (apps.understand(text) or _VERB.match(unknown)):
+                self.had_several = False
+                return None
+            return _no("a step", self._why_not(unknown, do))
+        if len(steps) < 2:
+            self.had_several = False
+            return None
+        if len(steps) > MOST_STEPS:
+            return _no("too many", TOO_MANY)
+        if any(judge(step) == "last" for step in steps[:-1]):
+            return _no("not last", NOT_LAST)
+        return self._go_on(steps, 0, (), do, changed, None)
+
+    @staticmethod
+    def _perhaps_a_window(text: str) -> bool:
+        """"Close the letter and mute" names no window, although the rule for windows takes any words."""
+        if apps.understand(text) or power.understand(text) or typing.understand(text) or files.understand(text) or (
+                sound.understand(text) or parse(text)):
+            return False
+        wish = windows.understand(text)
+        return wish is not None and wish.target is windows.Target.NAMED and not wish.says_window and not apps.named(wish.text)
+
+    @staticmethod
+    def _why_not(step: str, do: Do) -> str:
+        why = impossible(step)
+        if why is None and judge(step) == "no":  # what is understood as not possible does nothing
+            refusal = do(step)
+            why = refusal.message if refusal is not None else None
+        return NOT_POSSIBLE.format(step=step, why=why) if why else NOT_UNDERSTOOD.format(step=step)
+
+    def _go_on(self, steps: tuple[str, ...], at: int, report: tuple[str, ...], do: Do, changed: Callable[[], None],
+               reply: AppAnswer | None) -> AppAnswer:
+        """Do ``steps`` from number ``at`` on; ``reply``: what followed from the user's answer to that one."""
+        with self._guard:
+            self._running = True
+            if not self._closed:
+                self._stopped.clear()
+        try:
+            while True:
+                if reply is None:
+                    self.progress = f"Step {at + 1} of {len(steps)}"
+                    changed()
+                    reply = do(steps[at]) or AppAnswer(ResultStatus.UNSUPPORTED, _NO_RESULT, "no result")
+                asks = reply.reason.startswith("question")
+                if asks and self._is_needless(steps, at, reply):
+                    reply, asks = AppAnswer(ResultStatus.COMPLETED, "Notepad is open already.", "open already"), False
+                report = (*report, f"Step {at + 1}: {reply.message}") if not asks else report
+                left = len(steps) - at - 1
+                if asks:
+                    self._rest = _Rest(steps, at, report)
+                    then = f"\n(After that: {left} more step{'s' if left > 1 else ''}.)" if left else ""
+                    return AppAnswer(reply.status, "\n".join((*report, f"Step {at + 1}: {reply.message}")) + then, reply.reason)
+                if reply.status is not ResultStatus.COMPLETED or reply.reason in ("declined", "stopped") or (
+                        self._stopped.is_set()):
+                    end = f"{left} later step{'s were' if left > 1 else ' was'} not started." if left else ""
+                    status = reply.status if reply.status is not ResultStatus.COMPLETED or not left else (
+                        ResultStatus.UNSUPPORTED)
+                    return AppAnswer(status, "\n".join(filter(None, (*report, end))), "ended early" if left else reply.reason)
+                if not left:
+                    return AppAnswer(ResultStatus.COMPLETED, "\n".join(report), "all steps")
+                at, reply = at + 1, None
+        finally:
+            with self._guard:
+                self._running = False
+            if self.progress:
+                self.progress = ""
+                changed()
+
+    @staticmethod
+    def _is_needless(steps: tuple[str, ...], at: int, reply: AppAnswer) -> bool:
+        """Notepad is open already, and the next step uses it: whether to switch or to open another one does not matter."""
+        if reply.reason != "question: running" or opens(steps[at]) != ("notepad",) or at + 1 >= len(steps):
+            return False
+        following = typing.understand(steps[at + 1])
+        return following is not None and following.what in ("type", "scroll")
+
+
+def _no(reason: str, message: str) -> AppAnswer:
+    return AppAnswer(ResultStatus.UNSUPPORTED, message, reason)

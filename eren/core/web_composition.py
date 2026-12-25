@@ -34,6 +34,7 @@ from eren.core.web_facade import WebFacade
 from eren.core.web_files import FileControl
 from eren.core.web_power import PowerControl
 from eren.core.web_sound import SoundControl
+from eren.core.web_steps import StepControl
 from eren.core.web_typing import TypingControl
 from eren.core.web_windows import WindowControl
 from eren.engines.apps import Applications
@@ -139,6 +140,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         workspace_files=FileControl(workspace_files, manager),
         typing=TypingControl(typing, manager),
         power=PowerControl(power, windows, manager),
+        steps=StepControl(),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),

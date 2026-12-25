@@ -154,7 +154,8 @@ async function follow(mine) {
 
 const waiting = new Set(); // messages that have no answer yet
 
-function busy(working) { // the first one is the one EREN works on
+function busy(working, step) { // the first one is the one EREN works on
+  part("busy").querySelector("span").textContent = step ? "EREN is working: " + step.toLowerCase() + "." : "EREN is working on an answer.";
   part("busy").hidden = !working || !waiting.size;
   part("halt").disabled = false;
 }
@@ -196,7 +197,7 @@ function show(updates, known) { // known: the conversation so far, which is no n
     page.append(line);
     if (line.className === "answer" && !known) announce();
   }
-  busy(updates.state === "processing");
+  busy(updates.state === "processing", updates.step);
   if (atEnd) page.scrollTop = page.scrollHeight;
 }
 

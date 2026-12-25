@@ -63,7 +63,7 @@ def all_parts(guarded, paths, monkeypatch, tmp_path) -> Iterator[Everything]:  #
 
 
 @pytest.mark.parametrize("text, kind", [
-    ("open notepad", "app"), ("open setup.exe", "app"), ("open notepad.exe", "app"), ("open notepad and type hello", "app"),
+    ("open notepad", "app"), ("open setup.exe", "app"), ("open notepad.exe", "app"), ("open notepad and type hello", "steps"),
     ("show recent files", "file"), ("open letter.docx", "file"), ("find letter", "file"), ("open my C workspace", "file"),
     ("show my windows", "window"), ("maximise brave", "window"), ("close brave", "window"),
     ("volume", "sound"), ("mute", "sound"), ("turn off the sound", "sound"),
