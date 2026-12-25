@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -15,7 +16,9 @@ from eren.conversation.handler import RequestHandler
 from eren.core.contracts import (ErenRequest, ErenResult, ErenUnavailableError, FacadeState, FacadeStatus,
                                  InvalidRequestError, ResultStatus)
 from eren.core.facade import ErenFacade, _LazyBrain
+from eren.core.web_notifications import News, Notifications
 from eren.engines.apps import APPS, AppState, AppsView, SettingsProblem
+from shared.storage.notifications import History
 from tests.webui.test_startup import passes, runtime  # noqa: F401 - the fixture is used by its name
 from webui.messages import Messages, ModelState
 
@@ -40,6 +43,14 @@ class FakeEren:
 
     def ai_status(self) -> RuntimeStatus | None:
         return self.model
+
+    def notifications(self) -> Notifications:
+        if "centre" not in self.__dict__:
+            self.centre = Notifications(SimpleNamespace(load=lambda: (History(), False), save=lambda _: None))
+        return self.centre
+
+    def news(self) -> News:
+        return self.notifications().news()
 
     def progress(self) -> str:
         return getattr(self, "step", "")

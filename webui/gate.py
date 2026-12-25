@@ -51,6 +51,11 @@ class Route(Enum):
     APP_ON = "app-on"
     APP_OFF = "app-off"
     APPS_RESET = "apps-reset"
+    NOTES = "notes"
+    NOTES_READ = "notes-read"
+    NOTES_CLEAR = "notes-clear"
+    NOTES_CLEAR_CRITICAL = "notes-clear-critical"
+    QUIET = "quiet"
 
 
 _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path on the disk
@@ -66,11 +71,17 @@ _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path 
     "/api/app-on": ("POST", Route.APP_ON),
     "/api/app-off": ("POST", Route.APP_OFF),
     "/api/apps-reset": ("POST", Route.APPS_RESET),
+    "/api/notes": ("POST", Route.NOTES),
+    "/api/notes-read": ("POST", Route.NOTES_READ),
+    "/api/notes-clear": ("POST", Route.NOTES_CLEAR),
+    "/api/notes-clear-critical": ("POST", Route.NOTES_CLEAR_CRITICAL),
+    "/api/quiet": ("POST", Route.QUIET),
 }
 _FIELDS: dict[Route, tuple[str, type]] = {
     Route.SIGN_IN: ("code", str), Route.MESSAGE: ("text", str), Route.UPDATES: ("after", int),
     Route.CANCEL: ("request", int), Route.APPS: ("show", str), Route.APP_ON: ("app", str), Route.APP_OFF: ("app", str),
-    Route.APPS_RESET: ("everything", str)}
+    Route.APPS_RESET: ("everything", str), Route.NOTES: ("show", str), Route.NOTES_READ: ("up_to", int),
+    Route.NOTES_CLEAR: ("up_to", int), Route.NOTES_CLEAR_CRITICAL: ("up_to", int), Route.QUIET: ("mode", str)}
 
 
 class Refused(Exception):

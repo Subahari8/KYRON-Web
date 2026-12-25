@@ -288,6 +288,8 @@ class LocalServer:
             return _json(self._messages.apps())
         if route in (Route.APP_ON, Route.APP_OFF, Route.APPS_RESET):
             return self._change_apps(route, value)
+        if route in (Route.NOTES, Route.NOTES_READ, Route.NOTES_CLEAR, Route.NOTES_CLEAR_CRITICAL, Route.QUIET):
+            return self._notes(route, value)
         if isinstance(value, int):
             return _json(asdict(self._updates(client, value)))
         if route is Route.SIGN_IN:
@@ -298,6 +300,18 @@ class LocalServer:
             raise Refused(400, "The message is empty or too long.") from None
         except ErenUnavailableError:
             raise Refused(503, "EREN takes no messages now.") from None
+
+    def _notes(self, route: Route, value: str | int) -> _Content:
+        """Return the notifications, after marking, clearing or changing Quiet Mode."""
+        if route is Route.NOTES and value != "all" or route is Route.QUIET and value not in ("on", "off"):
+            raise Refused(400, "The content is not as expected.")
+        if route is Route.NOTES_READ:
+            self._messages.read_notes(value)
+        elif route in (Route.NOTES_CLEAR, Route.NOTES_CLEAR_CRITICAL):
+            self._messages.clear_notes(value, critical=route is Route.NOTES_CLEAR_CRITICAL)
+        elif route is Route.QUIET:
+            self._messages.set_quiet(value == "on")
+        return _json(self._messages.notes())
 
     def _change_apps(self, route: Route, value: str) -> _Content:
         """Change one permission, or start again with everything OFF; return the list as it is now."""

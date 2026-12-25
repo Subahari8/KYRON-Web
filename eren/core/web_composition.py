@@ -32,6 +32,7 @@ from eren.core.web_backups import ManagedBackups
 from eren.core.web_data import protected_files
 from eren.core.web_facade import WebFacade
 from eren.core.web_files import FileControl
+from eren.core.web_notifications import Notifications
 from eren.core.web_power import PowerControl
 from eren.core.web_sound import SoundControl
 from eren.core.web_steps import StepControl
@@ -52,6 +53,7 @@ from eren.memory.user_memory import UserMemory
 from shared.configuration.experimental_paths import ExperimentalPaths
 from shared.configuration.original_guard import PathIsolationError, guard_is_active
 from shared.storage.file_index import FileIndex
+from shared.storage.notifications import NotificationStore
 
 
 def create_ai() -> tuple[WebRuntime | None, WebAIService | None]:
@@ -109,6 +111,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     memory = _required(paths, planned, "memory")
     missions = _required(paths, planned, "missions")
     briefing = _required(paths, planned, "briefing")
+    notifications = _required(paths, planned, "notifications")
     files = _required(paths, planned, "files_root")
     _required(paths, planned, "backups")
     _required(paths, planned, "forgotten")
@@ -141,6 +144,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         typing=TypingControl(typing, manager),
         power=PowerControl(power, windows, manager),
         steps=StepControl(),
+        notifications=Notifications(NotificationStore(notifications)),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),

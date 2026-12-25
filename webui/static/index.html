@@ -62,6 +62,7 @@
   <symbol id="i-debug" viewBox="0 0 24 24"><path d="M8 9a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0zM12 9v10M8 12H3m5 4l-4 3m4-10L4 6m12 6h5m-5 4l4 3m-4-10l4-3"/></symbol>
   <symbol id="i-build" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
   <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 9l3 3-3 3m6 0h4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7M10 20a2 2 0 0 0 4 0"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L3 10l7 3 3 7zM21 3L10 13"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M8 21h8"/></symbol>
   <symbol id="i-type" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM7 10h.1M11 10h.1M15 10h.1M8 14h8"/></symbol>
@@ -83,6 +84,7 @@
       <li><button type="button" class="go" data-place="learn"><svg class="icon" aria-hidden="true"><use href="#i-learn"/></svg><span>Learn</span></button></li>
       <li><button type="button" class="go" data-place="projects"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><span>Projects</span></button></li>
       <li><button type="button" class="go" data-place="system"><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg><span>System</span></button></li>
+      <li><button type="button" id="bell" class="bell" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span>Notifications</span><b id="unread" hidden></b></button></li>
     </ul>
   </nav>
 
@@ -602,6 +604,22 @@
   <ul id="app-list"></ul>
   <p id="app-note" role="status"></p>
 </dialog>
+<dialog id="alerts" aria-labelledby="h-alerts">
+  <header><h2 id="h-alerts">Notifications</h2><button type="button" id="close-alerts" class="quiet">Close</button></header>
+  <p>What you could have missed. Information is kept for 7 days, warnings for 30 days, critical ones until you clear them.</p>
+  <p id="alerts-problem" role="status"></p>
+  <div id="alert-kinds" role="group" aria-label="Show">
+    <button type="button" data-kind="all" aria-pressed="true">All</button><button type="button" data-kind="unread" aria-pressed="false">Unread</button><button type="button" data-kind="critical" aria-pressed="false">Critical</button><button type="button" data-kind="warning" aria-pressed="false">Warnings</button><button type="button" data-kind="information" aria-pressed="false">Information</button>
+  </div>
+  <ul id="alert-list"></ul>
+  <p id="no-alerts" hidden>Nothing here.</p>
+  <div id="alert-ways">
+    <button type="button" id="quiet-mode" role="switch" aria-checked="false">Quiet Mode: OFF</button>
+    <button type="button" id="read-alerts">Mark all as read</button><button type="button" id="clear-alerts">Clear</button><button type="button" id="clear-critical">Clear critical</button>
+  </div>
+  <div id="sure" role="alert" hidden><p>Really remove all critical notifications? This cannot be undone.</p><button type="button" id="sure-yes">Remove them</button> <button type="button" id="sure-no">Keep them</button></div>
+</dialog>
+<div id="pops"></div>
 <noscript>KYRON needs JavaScript from this computer. Nothing is loaded from the internet.</noscript>
 </body>
 </html>

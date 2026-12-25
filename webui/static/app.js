@@ -32,6 +32,7 @@ let sending = false;
 let place = "home";
 let left_at = document.body; // where the keyboard was before the conversation took the place of the workspace
 let frame = 0;
+let told = 0; // the number of the newest notification that this page has shown or counted
 
 async function ask(what, content) {
   const headers = {"Content-Type": "application/json"};
@@ -104,7 +105,9 @@ async function begin() {
   if (key !== run) { // another run of KYRON: its conversation begins again, and so do its numbers
     part("talk").replaceChildren();
     waiting.clear();
+    part("pops").replaceChildren();
     shown = 0;
+    told = 0;
     run = key;
   }
   say("");
@@ -198,6 +201,7 @@ function show(updates, known) { // known: the conversation so far, which is no n
     if (line.className === "answer" && !known) announce();
   }
   busy(updates.state === "processing", updates.step);
+  news_of(updates.news, known);
   if (atEnd) page.scrollTop = page.scrollHeight;
 }
 
@@ -859,7 +863,7 @@ part("close-missions").addEventListener("click", () => {
   part("show-missions").focus();
 });
 addEventListener("keydown", event => {
-  if (part("apps").open) return; // the window in front has the keyboard; the browser closes it with Escape
+  if (part("apps").open || part("alerts").open) return; // the window in front has the keyboard; the browser closes it with Escape
   if (event.ctrlKey && event.key.toLowerCase() === "k") {
     event.preventDefault();
     talk(!document.body.classList.contains("open"));
@@ -941,9 +945,132 @@ part("show-apps").addEventListener("click", () => {
 part("reset-apps").addEventListener("click", () => ask_apps("apps-reset", {everything: "off"}));
 part("close-apps").addEventListener("click", () => part("apps").close());
 
+// -- notifications: KYRON keeps them; the page shows the list, the number of unread ones, and short pop-ups --------------
+
+const LEVEL = {critical: "Critical", warning: "Warning", information: "Information"};
+const POP_SECONDS = 8; // a critical one stays until the user closes it
+let alerts = {notes: [], quiet: false, problem: ""};
+let alert_kind = "all";
+
+function news_of(news, first) { // first: the page has just come, so only what is critical is worth a pop-up
+  part("unread").textContent = news.unread > 99 ? "99+" : news.unread;
+  part("unread").hidden = !news.unread;
+  part("bell").setAttribute("aria-label", news.unread ? "Notifications, " + news.unread + " unread" : "Notifications");
+  part("bell").classList.toggle("still", news.quiet);
+  const since = told;
+  told = Math.max(told, news.newest);
+  if (told > since) pop_new(since, first);
+  else if (part("alerts").open) ask_alerts("notes", {show: "all"});
+}
+
+async function pop_new(since, first) {
+  const now = await ask_alerts("notes", {show: "all"});
+  if (now === null) return;
+  for (const note of now.notes.slice().reverse()) {
+    if (note.number <= since || note.read) continue;
+    if (note.level === "critical" || (note.level === "warning" && !now.quiet && !first)) pop(note);
+  }
+}
+
+function alert_line(note, kind) {
+  const line = document.createElement(kind);
+  const level = document.createElement("b");
+  const about = document.createElement("small");
+  const words = document.createElement("span");
+  line.dataset.level = note.level;
+  line.classList.toggle("unseen-yet", !note.read);
+  level.textContent = LEVEL[note.level] || "Notification";
+  const time = new Date(note.time * 1000).toLocaleString("en-GB", {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"});
+  about.textContent = note.source + ", " + time + (note.read ? "" : ", unread");
+  words.textContent = note.text;
+  line.append(level, about, words);
+  return line;
+}
+
+function pop(note) {
+  const box = alert_line(note, "div");
+  const close = document.createElement("button");
+  box.setAttribute("role", note.level === "critical" ? "alert" : "status");
+  close.type = "button";
+  close.textContent = "Close";
+  close.addEventListener("click", () => box.remove());
+  box.append(close);
+  part("pops").append(box);
+  if (note.level !== "critical") setTimeout(() => box.remove(), POP_SECONDS * 1000);
+}
+
+function show_alerts() {
+  const fits = note => alert_kind === "all" || (alert_kind === "unread" ? !note.read : note.level === alert_kind);
+  const lines = alerts.notes.filter(fits).map(note => alert_line(note, "li"));
+  part("alert-list").replaceChildren(...lines);
+  part("no-alerts").hidden = lines.length > 0;
+  part("alerts-problem").textContent = alerts.problem;
+  for (const button of part("alert-kinds").children) button.setAttribute("aria-pressed", button.dataset.kind === alert_kind);
+  part("quiet-mode").setAttribute("aria-checked", alerts.quiet);
+  part("quiet-mode").textContent = "Quiet Mode: " + (alerts.quiet ? "ON" : "OFF");
+  part("read-alerts").disabled = !alerts.notes.some(note => !note.read);
+  part("clear-alerts").disabled = !alerts.notes.some(note => note.level !== "critical");
+  part("clear-critical").disabled = !alerts.notes.some(note => note.level === "critical");
+}
+
+async function ask_alerts(what, content) { // returns what KYRON keeps now, or null
+  const mine = session;
+  let problem = "No connection to KYRON.";
+  try {
+    const reply = await ask(what, content);
+    if (mine !== session) return null;
+    if (reply.status === 200) {
+      alerts = reply.data;
+      show_alerts();
+      return alerts;
+    }
+    if (reply.status === 401) {
+      part("alerts").close();
+      end(SESSION_ENDED);
+      return null;
+    }
+    problem = reply.data.error;
+  } catch {
+    // the text above says it
+  }
+  part("alerts-problem").textContent = problem;
+  return null;
+}
+
+const newest = () => alerts.notes.length ? alerts.notes[0].number : 0; // only what the user can see is marked or removed
+part("bell").addEventListener("click", () => {
+  part("sure").hidden = true;
+  part("alerts").showModal();
+  if (key === null) part("alerts-problem").textContent = "Not signed in. Press Enter in KYRON's window for a new link.";
+  else ask_alerts("notes", {show: "all"});
+});
+part("close-alerts").addEventListener("click", () => part("alerts").close());
+for (const button of part("alert-kinds").children) button.addEventListener("click", () => {
+  alert_kind = button.dataset.kind;
+  show_alerts();
+});
+part("quiet-mode").addEventListener("click", () => ask_alerts("quiet", {mode: alerts.quiet ? "off" : "on"}));
+part("read-alerts").addEventListener("click", () => ask_alerts("notes-read", {up_to: newest()}));
+part("clear-alerts").addEventListener("click", () => ask_alerts("notes-clear", {up_to: newest()}));
+part("clear-critical").addEventListener("click", () => {
+  part("sure").hidden = false;
+  part("sure-no").focus();
+});
+part("sure-no").addEventListener("click", () => {
+  part("sure").hidden = true;
+  part("close-alerts").focus();
+});
+part("sure-yes").addEventListener("click", async () => {
+  part("sure").hidden = true;
+  part("pops").replaceChildren();
+  await ask_alerts("notes-clear-critical", {up_to: newest()});
+  part("close-alerts").focus();
+});
+
 function arrive() { // at the start, with a new link in the same tab, or with "back"
   const code = location.hash.length > 1 && !location.hash.startsWith("#/");
   part("apps").close();
+  part("alerts").close();
   show_place(code ? "home" : asked());
   return code;
 }

@@ -49,6 +49,7 @@ HELP = ("I understand fixed commands. For example:\n"
         "Files: \"find budget\", \"show recent files\", \"open 2\", \"open my C workspace\"\n"
         "Notepad: \"type hello in Notepad\", \"scroll down in Notepad\"\n"
         "PC: \"shut down my PC\", \"put the PC to sleep\"\n"
+        "Notifications: \"show notifications\", \"quiet mode\", \"normal notifications\"\n"
         "Several steps: \"open notepad and type hello\". And \"stop\" ends what I am doing.\n"
         "Applications must be ON in System, under Applications. I cannot delete, rename, copy or save files, press keys, or "
         "send anything. Everything else you write is conversation.")

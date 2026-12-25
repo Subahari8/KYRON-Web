@@ -5,6 +5,7 @@
 * a running answer can be stopped, by the user or because KYRON Web stops. A message that only says "stop" does it at
   once: it is noticed when it comes, not after what is running (M5-C)
 * a message with several steps is done step by step (``eren.core.web_steps``)
+* what the user could miss becomes a notification (``eren.core.web_notifications``)
 * a request to open an application, and the answer to a question about it, is handled before everything else; the
   answer is what was really seen, not only that a mission exists (``eren.core.web_apps``)
 * then a request to shut the computer down or put it to sleep (``eren.core.web_power``)
@@ -31,10 +32,11 @@ from eren.ai.web import WebAIService
 from eren.conversation.coding import is_coding_request
 from eren.conversation.control import is_stop
 from eren.conversation.handler import NOT_UNDERSTOOD_MESSAGE, Outcome, OutcomeKind
-from eren.core.contracts import ErenRequest, ErenResult, ResultStatus
+from eren.core.contracts import ErenRequest, ErenResult, FacadeState, ResultStatus
 from eren.core.facade import ERROR_MESSAGE, ErenFacade
 from eren.core.web_apps import AppAnswer, AppControl
 from eren.core.web_files import FileControl
+from eren.core.web_notifications import News, Notifications
 from eren.core.web_power import PowerControl
 from eren.core.web_sound import SoundControl
 from eren.core.web_steps import StepControl
@@ -52,6 +54,7 @@ FILE_RESULT_KIND = "file"  # and about files and folders
 TYPING_RESULT_KIND = "typing"  # and about typing and scrolling in Notepad
 POWER_RESULT_KIND = "power"  # and about shutdown and sleep
 STEPS_RESULT_KIND = "steps"  # and about several steps
+NOTES_RESULT_KIND = "notifications"  # and about notifications and Quiet Mode
 CONTROL_RESULT_KIND = "control"  # and about stop, what EREN can do, and what it cannot
 STOP_SECONDS = 2.0  # for work that has only just begun and cannot be stopped in its first moment
 STOPPED = "I stopped what I was doing."
@@ -83,11 +86,12 @@ class WebFacade(ErenFacade):
     def __init__(self, handler: Any, *, chat: WebAIService | None = None, apps: AppControl | None = None,
                  windows: WindowControl | None = None, sound: SoundControl | None = None,
                  workspace_files: FileControl | None = None, typing: TypingControl | None = None,
-                 power: PowerControl | None = None, steps: StepControl | None = None, **parts: Any) -> None:
+                 power: PowerControl | None = None, steps: StepControl | None = None,
+                 notifications: Notifications | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
-        in one message."""
+        in one message, ``notifications`` keeps what the user could miss."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -97,6 +101,8 @@ class WebFacade(ErenFacade):
         self._typing = typing
         self._power = power
         self._steps = steps
+        self._notes = notifications
+        self._cancelled = 0  # the request that the user has stopped last
         self._last_id = 0
         self._stopped_before = 0  # earlier messages that have not begun are not started any more
         self._stops: deque[tuple[bool, int]] = deque()  # for every stop: was something running, how many were waiting
@@ -127,6 +133,19 @@ class WebFacade(ErenFacade):
         end = time.monotonic() + STOP_SECONDS
         while time.monotonic() < end and self._current == request_id and not self.cancel_answer(request_id):
             time.sleep(0.05)
+
+    def notifications(self) -> Notifications | None:
+        """Return the notification centre, if there is one."""
+        return self._notes
+
+    def news(self) -> News:
+        """Return how many notifications are unread, the newest one, and whether Quiet Mode is on."""
+        return self._notes.news() if self._notes is not None else News()
+
+    def report_recovery(self, lines: tuple[str, ...]) -> None:
+        """Keep the recovery report of this start as notifications."""
+        if self._notes is not None:
+            self._notes.recovered(lines)
 
     def progress(self) -> str:
         """Return which of several steps is being done ("Step 2 of 3"), or an empty text."""
@@ -164,8 +183,14 @@ class WebFacade(ErenFacade):
             self._apps.reset()
 
     def start(self) -> None:
+        if self._notes is not None:
+            self._notes.begin()
+            self.add_ai_observer(self._notes)
         if self._apps is not None:
             self._apps.begin()
+            view = self._apps.view() if self._notes is not None else None
+            if self._notes is not None and view is not None and not view.usable:
+                self._notes.settings_unusable(view.note or "The application settings cannot be used.")
         if self._windows is not None:
             self._windows.begin()
         super().start()
@@ -174,6 +199,12 @@ class WebFacade(ErenFacade):
         """Stop the work on ``request_id`` if it is being done now: a countdown, a search for files, waiting for an
         application, Notepad, a file, a window or the sound, or the model's answer. Never waits. It ends no application.
         """
+        stopped = self._cancel_work(request_id)
+        if stopped:
+            self._cancelled = request_id
+        return stopped
+
+    def _cancel_work(self, request_id: int) -> bool:
         with self._lock:
             now = self._current == request_id
         steps = now and self._steps is not None and self._steps.cancel()  # and the part that does the present step
@@ -203,6 +234,14 @@ class WebFacade(ErenFacade):
         super().stop()
 
     def _answer(self, request_id: int, request: ErenRequest) -> ErenResult:
+        """Answer, and keep a notification if it took long and nobody stopped it."""
+        began = time.monotonic()
+        result = self._answer_now(request_id, request)
+        if self._notes is not None and self._cancelled != request_id and self._state is not FacadeState.STOPPED:
+            self._notes.finished(result, time.monotonic() - began)
+        return result
+
+    def _answer_now(self, request_id: int, request: ErenRequest) -> ErenResult:
         """Look for a stop, several steps and then a request for one of the parts; never logs a text."""
         self._kind, self._name = CONTROL_RESULT_KIND, "control"
         try:
@@ -244,7 +283,8 @@ class WebFacade(ErenFacade):
         return AppAnswer(ResultStatus.COMPLETED, STOPPED + rest, "stop")
 
     def _by_parts(self, text: str) -> AppAnswer | None:
-        """Give ``text`` to the part that understands it: applications, power, typing, files, sound, windows."""
+        """Give ``text`` to the part that understands it: applications, power, notifications, typing, files, sound,
+        windows."""
         self._kind, self._name = APP_RESULT_KIND, "application"
         answer: AppAnswer | None = self._apps.answer(text) if self._apps is not None else None
         if self._power is not None:
@@ -253,6 +293,9 @@ class WebFacade(ErenFacade):
             else:
                 self._kind, self._name = POWER_RESULT_KIND, "power"
                 answer = self._power.answer(text)
+        if answer is None and self._notes is not None:
+            self._kind, self._name = NOTES_RESULT_KIND, "notifications"
+            answer = self._notes.answer(text)
         if answer is None and self._typing is not None:
             self._kind, self._name = TYPING_RESULT_KIND, "typing"
             answer = self._typing.answer(text)

@@ -71,6 +71,7 @@ class ExperimentalPaths:
         self.forgotten = data / "forgotten.json"  # checksums of forgotten names, for the backups (M3)
         self.missions = data / "missions.json"
         self.briefing = data / "briefing.json"
+        self.notifications = data / "notifications.json"  # the history of the notification centre (Web M5-D)
         self.files_root = data / "files"  # folders.json and index.sqlite3
         self.logs = self.runtime / "logs"
         self.protection = self.runtime.parent / "protection"  # sealed records, apart from the data (M3)
@@ -92,7 +93,7 @@ class ExperimentalPaths:
         """Every folder and file path handed out by this object."""
         return (*self._folders, self.settings, self.ai_config, self.obs_config, self.web_config,
                 self.apps_config, self.backup_config, self.memory, self.forgotten, self.missions, self.briefing,
-                self.locks / LOCK_NAME)
+                self.notifications, self.locks / LOCK_NAME)
 
     def require_inside(self, path: Path | str) -> Path:
         """Return the real ``path`` if it is inside the runtime folder.

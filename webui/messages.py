@@ -19,6 +19,7 @@ from enum import Enum
 from eren.core.contracts import ErenRequest, ErenResult, ErenUnavailableError, FacadeState, FacadeStatus
 from eren.core.facade import RuntimeStatus
 from eren.core.web_facade import WebFacade
+from eren.core.web_notifications import News, Notifications
 
 EVENT_LIMIT = 200  # messages and answers together
 WAIT_SECONDS = 20.0
@@ -71,6 +72,7 @@ class Updates:
     missed: bool  # older events exist no more
     closing: bool
     step: str = ""  # which of several steps EREN is doing, without what it is
+    news: News = News()  # about the notifications
 
 
 class Messages:
@@ -84,10 +86,15 @@ class Messages:
         self._dropped = 0  # the number of the last event that was removed
         self._state = FacadeState.NOT_STARTED
         self._step = ""
+        self._news = News()
         self._model = ModelStatus()
         self._closing = False
         eren.add_observer(self)
         eren.add_ai_observer(self)
+        centre = self._centre()
+        if centre is not None:
+            centre.add_listener(self.on_notes)
+            self.on_notes()
         self.on_status(eren.status())
         self.on_ai_status()
 
@@ -122,6 +129,29 @@ class Messages:
         """Turn one application ON or OFF for EREN. Nothing is opened. Raises as ``WebFacade.set_app``."""
         self._eren.set_app(app, on)
 
+    def _centre(self) -> Notifications | None:
+        return self._eren.notifications() if hasattr(self._eren, "notifications") else None  # Desktop's has none
+
+    def notes(self) -> dict[str, object]:
+        """Return all notifications, the newest first (``Notifications.view``)."""
+        centre = self._centre()
+        return centre.view() if centre is not None else {"notes": [], "quiet": False, "problem": ""}
+
+    def read_notes(self, up_to: int) -> None:
+        """The user has seen the notifications up to this number."""
+        if (centre := self._centre()) is not None:
+            centre.mark_read(up_to)
+
+    def clear_notes(self, up_to: int, critical: bool) -> None:
+        """Remove the notifications up to this number: only the critical ones, or only all others."""
+        if (centre := self._centre()) is not None:
+            centre.clear(up_to, critical)
+
+    def set_quiet(self, on: bool) -> None:
+        """Begin or end Quiet Mode."""
+        if (centre := self._centre()) is not None:
+            centre.set_quiet(on)
+
     def updates(self, after: int, timeout: float = WAIT_SECONDS) -> Updates:
         """Return what came after the number ``after``; wait up to ``timeout`` seconds if there is nothing yet."""
         with self._changed:
@@ -129,7 +159,7 @@ class Messages:
                 after = 0
             self._changed.wait_for(lambda: self._latest > after or self._closing, timeout)
             return Updates(tuple(event for event in self._events if event.number > after), self._latest,
-                           self._state.value, self._model, after < self._dropped, self._closing, self._step)
+                           self._state.value, self._model, after < self._dropped, self._closing, self._step, self._news)
 
     def close(self) -> None:
         """Free all waiting pages at once and take no more messages; may be called again."""
@@ -146,6 +176,15 @@ class Messages:
             step = getattr(self._eren, "progress", str)()  # KYRON Desktop's facade does no steps
             if (status.state is not self._state or step != self._step) and self._state is not FacadeState.STOPPED:
                 self._state, self._step = status.state, step
+                self._latest += 1
+                self._changed.notify_all()
+
+    def on_notes(self) -> None:
+        """Keep what is new about the notifications; from any thread."""
+        with self._changed:
+            news = self._eren.news()
+            if news != self._news and not self._closing:
+                self._news = news
                 self._latest += 1
                 self._changed.notify_all()
 

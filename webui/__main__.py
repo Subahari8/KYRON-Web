@@ -58,6 +58,7 @@ def main() -> int:
         _say(READY if core.eren.ai_status() is None else CORE_READY, sys.stdout)
         _ModelNews(core)
         core.eren.watch_windows_end(windows_ends)
+        core.eren.report_recovery(core.recovery)
 
         def show_link() -> None:
             host, port = server.address
