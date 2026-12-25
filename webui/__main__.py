@@ -1,8 +1,8 @@
 """``python -m webui``: start the KYRON Web core, stay open, and stop on Ctrl+C (M1 steps 4 and 5).
 
 Since M2 it also runs the one local server and shows the link to its page; Enter gives a new link. Since M4 it says
-how the local AI model is, whenever that changes. KYRON
-Desktop's ``main.py`` is separate.
+how the local AI model is, whenever that changes. Since M5-B5 it also stops when Windows ends. KYRON Desktop's
+``main.py`` is separate.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from webui.shutdown import StopRequest
 from webui.startup import ExitCode, StartupError, WebCore, start
 
 KEY_SECONDS = 0.2
+END_SECONDS = 4.5  # when Windows ends, it gives a program about five seconds
 READY = "KYRON core ready \u2014 AI model not connected."  # if no model service is composed
 CORE_READY = "KYRON core ready."
 MODEL_WORDS = {ModelState.NOT_CONNECTED: "not connected", ModelState.PREPARING: "preparing",
@@ -43,12 +44,20 @@ def main() -> int:
         return _end(error.code, error.work_left)
     server: LocalServer | None = None
     port_refused = False
+    stopped = threading.Event()
+
+    def windows_ends() -> None:
+        """Called on another thread: Windows waits until this returns."""
+        core.request_stop()
+        stopped.wait(END_SECONDS)
+
     try:
         sign_in = SignIn()
         server = _server(core, sign_in)
         server.start()
         _say(READY if core.eren.ai_status() is None else CORE_READY, sys.stdout)
         _ModelNews(core)
+        core.eren.watch_windows_end(windows_ends)
 
         def show_link() -> None:
             host, port = server.address
@@ -69,6 +78,7 @@ def main() -> int:
     _say("KYRON Web is stopping...", sys.stdout)
     server_ended = server is None or server.stop()  # first, so that nobody asks a stopping EREN
     report = core.stop()
+    stopped.set()
     if not report.eren_finished:
         _say("EREN did not finish its work in time. KYRON Web was ended.", sys.stderr)
         return _end(ExitCode.WORK_UNFINISHED, work_left=True)

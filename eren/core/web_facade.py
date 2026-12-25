@@ -5,6 +5,7 @@
 * a running answer can be stopped, by the user or because KYRON Web stops
 * a request to open an application, and the answer to a question about it, is handled before everything else; the
   answer is what was really seen, not only that a mission exists (``eren.core.web_apps``)
+* then a request to shut the computer down or put it to sleep (``eren.core.web_power``)
 * then a request to type into Notepad or to scroll it (``eren.core.web_typing``)
 * then a request to find or open files (``eren.core.web_files``), then one about the system volume
   (``eren.core.web_sound``), then one about open windows (``eren.core.web_windows``)
@@ -17,6 +18,7 @@ Remembered facts are not given to the model (Owner decision M10-D2).
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
@@ -27,6 +29,7 @@ from eren.core.contracts import ErenRequest, ErenResult, ResultStatus
 from eren.core.facade import ERROR_MESSAGE, ErenFacade
 from eren.core.web_apps import AppAnswer, AppControl
 from eren.core.web_files import FileControl
+from eren.core.web_power import PowerControl
 from eren.core.web_sound import SoundControl
 from eren.core.web_typing import TypingControl
 from eren.core.web_windows import WindowControl
@@ -40,6 +43,7 @@ WINDOW_RESULT_KIND = "window"  # and about open windows
 SOUND_RESULT_KIND = "sound"  # and about the system volume
 FILE_RESULT_KIND = "file"  # and about files and folders
 TYPING_RESULT_KIND = "typing"  # and about typing and scrolling in Notepad
+POWER_RESULT_KIND = "power"  # and about shutdown and sleep
 
 
 class _Conversation:
@@ -65,10 +69,11 @@ class WebFacade(ErenFacade):
 
     def __init__(self, handler: Any, *, chat: WebAIService | None = None, apps: AppControl | None = None,
                  windows: WindowControl | None = None, sound: SoundControl | None = None,
-                 workspace_files: FileControl | None = None, typing: TypingControl | None = None, **parts: Any) -> None:
+                 workspace_files: FileControl | None = None, typing: TypingControl | None = None,
+                 power: PowerControl | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
-        ``typing`` types into Notepad."""
+        ``typing`` types into Notepad, ``power`` shuts the computer down."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -76,6 +81,14 @@ class WebFacade(ErenFacade):
         self._sound = sound
         self._workspace_files = workspace_files
         self._typing = typing
+        self._power = power
+
+    def watch_windows_end(self, ends: Callable[[], None]) -> bool:
+        """Call ``ends`` once, on a thread of its own, when Windows ends (Web M5-B5). Windows waits a few seconds for it.
+
+        Returns whether that can be heard; everything else works without it.
+        """
+        return self._power is not None and self._power.watch_end(ends)
 
     def apps(self) -> AppsView:
         """Return the approved applications with their ON/OFF setting (Web M5-A)."""
@@ -109,13 +122,13 @@ class WebFacade(ErenFacade):
         super().start()
 
     def cancel_answer(self, request_id: int) -> bool:
-        """Stop the work on ``request_id`` if it is being done now: a search for files, waiting for an application, Notepad,
-        a file, a window or the sound, or the model's answer. Never waits. It ends no application.
+        """Stop the work on ``request_id`` if it is being done now: a countdown, a search for files, waiting for an
+        application, Notepad, a file, a window or the sound, or the model's answer. Never waits. It ends no application.
         """
         with self._lock:
             now = self._current == request_id
         if now and any(part is not None and part.cancel() for part in (
-                self._apps, self._typing, self._workspace_files, self._sound, self._windows)):
+                self._apps, self._power, self._typing, self._workspace_files, self._sound, self._windows)):
             return True
         return now and self._answers is not None and self._answers.cancel()
 
@@ -125,6 +138,8 @@ class WebFacade(ErenFacade):
             self._answers.close()
         if self._apps is not None:
             self._apps.close()
+        if self._power is not None:
+            self._power.close()
         if self._typing is not None:
             self._typing.close()
         if self._windows is not None:
@@ -136,10 +151,16 @@ class WebFacade(ErenFacade):
         super().stop()
 
     def _answer(self, request_id: int, request: ErenRequest) -> ErenResult:
-        """Look for a request about an application first, then typing, files, sound, windows; never logs a text."""
+        """Look for a request about an application first, then power, typing, files, sound, windows; never logs a text."""
         kind, name = APP_RESULT_KIND, "application"
         try:
             answer: AppAnswer | None = self._apps.answer(request.text) if self._apps is not None else None
+            if self._power is not None:
+                if answer is not None:
+                    self._power.drop_question()
+                else:
+                    kind, name = POWER_RESULT_KIND, "power"
+                    answer = self._power.answer(request.text)
             if answer is None and self._typing is not None:
                 kind, name = TYPING_RESULT_KIND, "typing"
                 answer = self._typing.answer(request.text)

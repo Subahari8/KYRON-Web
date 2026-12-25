@@ -9,9 +9,9 @@ Composed: the Brain, missions, user memory, file search, the briefing date and, 
 EREN's one Ollama manager (``eren.ai.web``). Since Web M5-A also the executor that opens the approved applications,
 and the listed web sites and searches in Brave, and since M5-B1 the one that manages open windows. Since M5-B4 also
 the one for the system volume, and since M5-B3 the one that opens files of the two workspaces, and since M5-B2 the one
-that types into Notepad. Left out, so that this EREN cannot reach them: the executors that control Blender, Godot,
-Premiere and OBS. A command for them becomes a mission that is refused; what is no command is answered by the local
-model.
+that types into Notepad. Since M5-B5 also the one for shutdown and sleep. Left out, so that this EREN cannot reach
+them: the executors that control Blender, Godot, Premiere and OBS. A command for them becomes a mission that is
+refused; what is no command is answered by the local model.
 
 EREN writes to named loggers only (ADR-011 D16). The application attaches the log files and reads the
 application settings, with ``paths.logs`` and ``paths.settings``.
@@ -32,11 +32,13 @@ from eren.core.web_backups import ManagedBackups
 from eren.core.web_data import protected_files
 from eren.core.web_facade import WebFacade
 from eren.core.web_files import FileControl
+from eren.core.web_power import PowerControl
 from eren.core.web_sound import SoundControl
 from eren.core.web_typing import TypingControl
 from eren.core.web_windows import WindowControl
 from eren.engines.apps import Applications
 from eren.engines.files import SystemFiles
+from eren.engines.power import SystemPower
 from eren.engines.sound import SystemSound
 from eren.engines.typing import SystemTyping
 from eren.engines.windows import OpenWindows
@@ -81,6 +83,11 @@ def create_typing(applications: Applications) -> SystemTyping:
     return SystemTyping(lambda: applications.is_on("notepad"))
 
 
+def create_power() -> SystemPower:
+    """Return shutdown and sleep. A test replaces this function, so that none ends the real Windows."""
+    return SystemPower()
+
+
 def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     """Return EREN for KYRON Web, not started yet; reads only what the checks need and writes nothing.
 
@@ -120,6 +127,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     registry.add(workspace_files.executor)
     typing = create_typing(applications)
     registry.add(typing.executor)
+    power = create_power()
+    registry.add(power.executor)
     manager = MissionManager(registry, MissionStore(missions, protected=protected["missions"]))
     return WebFacade(
         RequestHandler(_LazyBrain()),
@@ -129,6 +138,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         sound=SoundControl(sound, manager),
         workspace_files=FileControl(workspace_files, manager),
         typing=TypingControl(typing, manager),
+        power=PowerControl(power, windows, manager),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),
