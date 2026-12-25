@@ -649,7 +649,12 @@ def _refuse_in_tests() -> None:
 
 def _processes() -> list[tuple[int, str]]:
     """Return number and file name of every running program."""
-    found: list[tuple[int, str]] = []
+    return [(number, name) for number, _, name in running_programs()]
+
+
+def running_programs() -> list[tuple[int, int, str]]:
+    """Return number, number of the program that started it, and file name of every running program."""
+    found: list[tuple[int, int, str]] = []
     snapshot = _kernel32.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
     if snapshot in (None, wintypes.HANDLE(-1).value):
         raise ctypes.WinError(ctypes.get_last_error())
@@ -657,7 +662,7 @@ def _processes() -> list[tuple[int, str]]:
         entry = _ProcessEntry(size=ctypes.sizeof(_ProcessEntry))
         more = _kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
         while more:
-            found.append((entry.number, entry.name))
+            found.append((entry.number, entry.parent, entry.name))
             more = _kernel32.Process32NextW(snapshot, ctypes.byref(entry))
     finally:
         _kernel32.CloseHandle(snapshot)

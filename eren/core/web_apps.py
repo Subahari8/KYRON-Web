@@ -29,6 +29,7 @@ from pathlib import Path
 
 from eren.conversation.apps import WishKind, named, understand
 from eren.core.contracts import ResultStatus
+from eren.core.web_missions import result_of
 from eren.engines.apps import (
     APPS,
     ENGINE,
@@ -50,8 +51,6 @@ _LOGGER = logging.getLogger(__name__)
 
 QUESTION_SECONDS = 120.0
 MISSION_SECONDS = 90.0  # longer than any start waits for its window
-LOOK_SECONDS = 0.05
-CANCEL_SECONDS = 0.5  # for the executor to say how far it was, after the user has stopped it
 
 RECORDING = (" In OpenShot choose View, then Recording View, and press Record when you are ready. I cannot press it for "
              "you, so nothing is being recorded yet.")
@@ -66,11 +65,11 @@ STOPPED = "I stopped waiting for {name}. It may still open, or be open already. 
 NO_MISSIONS = "Missions are not available right now, so nothing was opened."
 STILL_WAITING = "I have not heard yet whether {name} opened. Please have a look."
 
-_TO_EREN = re.compile(r"^(?:hey )?eren[ ,:]+", re.IGNORECASE)
-_YES = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|of course|go ahead|do it|please do|enable it|turn it on|allow it)"
-                  r"(?:[ ,]+(?:please|eren|do it|go ahead|open it|enable it))*", re.IGNORECASE)
-_NO = re.compile(r"(?:no|nope|nah|cancel|stop|never ?mind|leave it|forget it|don'?t|do not|neither|nothing)"
-                 r"(?:[ ,]+(?:thanks|thank you|please|eren|open it|do it|enable it|that))*", re.IGNORECASE)
+TO_EREN = re.compile(r"^(?:hey )?eren[ ,:]+", re.IGNORECASE)
+YES = re.compile(r"(?:yes|yeah|yep|yup|sure|ok|okay|of course|go ahead|do it|please do|enable it|turn it on|allow it)"
+                 r"(?:[ ,]+(?:please|eren|do it|go ahead|open it|enable it))*", re.IGNORECASE)
+NO = re.compile(r"(?:no|nope|nah|cancel|stop|never ?mind|leave it|forget it|don'?t|do not|neither|nothing)"
+                r"(?:[ ,]+(?:thanks|thank you|please|eren|open it|do it|enable it|that))*", re.IGNORECASE)
 _SWITCH = re.compile(r"(?:please )?(?:switch|switch (?:to )?(?:it|that|the (?:existing|open|old) (?:one|window))|"
                      r"(?:the |use the )?(?:existing|open|old)(?: one| window)?)(?: please)?", re.IGNORECASE)
 _ANOTHER = re.compile(r"(?:please )?(?:open )?(?:a |an )?(?:new|another|second)(?: one| window)?(?: please)?", re.IGNORECASE)
@@ -158,7 +157,7 @@ class AppControl:
         """Answer ``text``, or return ``None`` if it has nothing to do with applications."""
         question, self._question = self._question, None
         if question is not None and self._clock() - question.asked < QUESTION_SECONDS:
-            answer = self._reply(question, _TO_EREN.sub("", " ".join(text.split())).strip(" .!?"))
+            answer = self._reply(question, TO_EREN.sub("", " ".join(text.split())).strip(" .!?"))
             if answer is not None:
                 return answer
         wish = understand(text)
@@ -186,9 +185,9 @@ class AppControl:
 
     def _reply(self, question: _Question, text: str) -> AppAnswer | None:
         """Return what follows from ``text`` as the answer to ``question``, or ``None`` if it is something else."""
-        if _NO.fullmatch(text):
+        if NO.fullmatch(text):
             return AppAnswer(ResultStatus.COMPLETED, DECLINED, "declined")
-        yes = _YES.fullmatch(text) is not None
+        yes = YES.fullmatch(text) is not None
         if question.kind is _Ask.WHICH:
             chosen = tuple(app for app in named(text) if app in question.apps)
             if len(chosen) == 1:
@@ -277,17 +276,7 @@ class AppControl:
 
     def _result_of(self, number: str, stop: threading.Event) -> MissionSnapshot | None:
         """Wait for the end of the mission, but only a moment once the user has stopped it."""
-        end, stopped = self._clock() + MISSION_SECONDS, False
-        while self._clock() < end:
-            for mission in self._missions.view().history:
-                if mission.id == number:
-                    return mission
-            if stop.is_set() and not stopped:
-                stopped, end = True, self._clock() + CANCEL_SECONDS
-                self._missions.cancel(number)  # if it has not begun, it never does
-            if self._closing.wait(LOOK_SECONDS):
-                return None
-        return None
+        return result_of(self._missions, number, stop, self._closing, self._clock, MISSION_SECONDS)
 
     # -- web addresses ---------------------------------------------------------------------------------
 

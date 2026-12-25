@@ -6,10 +6,10 @@ or different path stops the composition, and nothing falls back. The guard must 
 folders held (``start_paths()``).
 
 Composed: the Brain, missions, user memory, file search, the briefing date and, since M4, the local AI models with
-EREN's one Ollama manager (``eren.ai.web``). Since Web M5-A also the executor that opens the approved applications, and
-the listed web sites and searches in Brave. Left out, so that this EREN cannot reach them: the executors that control
-Blender, Godot, Premiere and OBS. A command for them becomes a mission that is refused; what is no command is answered
-by the local model.
+EREN's one Ollama manager (``eren.ai.web``). Since Web M5-A also the executor that opens the approved applications,
+and the listed web sites and searches in Brave, and since M5-B1 the one that manages open windows. Left out, so that
+this EREN cannot reach them: the executors that control Blender, Godot, Premiere and OBS. A command for them becomes a
+mission that is refused; what is no command is answered by the local model.
 
 EREN writes to named loggers only (ADR-011 D16). The application attaches the log files and reads the
 application settings, with ``paths.logs`` and ``paths.settings``.
@@ -29,7 +29,9 @@ from eren.core.web_apps import AppControl
 from eren.core.web_backups import ManagedBackups
 from eren.core.web_data import protected_files
 from eren.core.web_facade import WebFacade
+from eren.core.web_windows import WindowControl
 from eren.engines.apps import Applications
+from eren.engines.windows import OpenWindows
 from eren.execution.history import MissionStore
 from eren.execution.mission_manager import MissionManager
 from eren.execution.registry import ExecutorRegistry
@@ -49,6 +51,11 @@ def create_ai() -> tuple[WebRuntime | None, WebAIService | None]:
 def create_applications(settings: Path) -> Applications:
     """Return the approved applications. A test replaces this function, so that none starts a real one."""
     return Applications(settings)
+
+
+def create_windows() -> OpenWindows:
+    """Return the open windows. A test replaces this function, so that none reads or changes a real one."""
+    return OpenWindows()
 
 
 def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
@@ -82,11 +89,14 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     runtime, chat = create_ai()
     registry = ExecutorRegistry()
     registry.add(applications.executor)
+    windows = create_windows()
+    registry.add(windows.executor)
     manager = MissionManager(registry, MissionStore(missions, protected=protected["missions"]))
     return WebFacade(
         RequestHandler(_LazyBrain()),
         missions=manager,
         apps=AppControl(applications, manager, sites),
+        windows=WindowControl(windows, manager),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),

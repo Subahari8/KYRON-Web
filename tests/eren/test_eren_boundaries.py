@@ -34,6 +34,8 @@ ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender
                                # Web M5-A: the approved Windows applications; only their launcher. KYRON Web only:
                                # the desktop composition does not load it (see the last test).
                                "eren/engines/apps.py": {"integrations.windows.programs"},
+                               # Web M5-B1: the open windows of all applications; the only other one.
+                               "eren/engines/windows.py": {"integrations.windows.desk"},
                                # M9 (AI-010; ADR-011 D3 places the Ollama provider in eren/ai; AA-3): the local
                                # Ollama provider is the only EREN module that may use HTTP and sockets, and the AI
                                # configuration may parse its base URL. Nothing else in eren gains network access.
@@ -105,14 +107,16 @@ def test_the_core_of_kyron_web_holds_nothing_of_the_windows_launcher(package: st
     for path in (REPO_ROOT / "eren" / package).glob("*.py"):  # nor through a private part of another object
         attributes = {node.attr for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(
             node, ast.Attribute)}
-        assert "_programs" not in attributes and "spawn" not in attributes, path.name
+        assert "_programs" not in attributes and "spawn" not in attributes and "_desk" not in attributes, path.name
 
 
-def test_only_the_engine_for_applications_uses_the_windows_launcher() -> None:
+def test_only_two_engines_use_the_windows_layer() -> None:
+    """The one for applications (M5-A) and the one for open windows (M5-B1), each its own part of it."""
     users = [_relative(path) for folder in ("eren", "webui", "desktop", "shared", "integrations")
              for path in (REPO_ROOT / folder).rglob("*.py")
              if any(name.startswith("integrations.windows") for name in _imports(ast.parse(path.read_text(encoding="utf-8"))))]
-    assert users == ["eren/engines/apps.py"]
+    assert [user for user in users if not user.startswith("integrations/windows/")] == [
+        "eren/engines/apps.py", "eren/engines/windows.py"]
 
 
 def test_later_eren_packages_are_still_empty() -> None:
