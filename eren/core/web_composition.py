@@ -8,9 +8,9 @@ folders held (``start_paths()``).
 Composed: the Brain, missions, user memory, file search, the briefing date and, since M4, the local AI models with
 EREN's one Ollama manager (``eren.ai.web``). Since Web M5-A also the executor that opens the approved applications,
 and the listed web sites and searches in Brave, and since M5-B1 the one that manages open windows. Since M5-B4 also
-the one for the system volume. Left out, so that this EREN cannot reach them: the executors that control Blender,
-Godot, Premiere and OBS. A command for them becomes a mission that is refused; what is no command is answered by the
-local model.
+the one for the system volume, and since M5-B3 the one that opens files of the two workspaces. Left out, so that this
+EREN cannot reach them: the executors that control Blender, Godot, Premiere and OBS. A command for them becomes a
+mission that is refused; what is no command is answered by the local model.
 
 EREN writes to named loggers only (ADR-011 D16). The application attaches the log files and reads the
 application settings, with ``paths.logs`` and ``paths.settings``.
@@ -30,9 +30,11 @@ from eren.core.web_apps import AppControl
 from eren.core.web_backups import ManagedBackups
 from eren.core.web_data import protected_files
 from eren.core.web_facade import WebFacade
+from eren.core.web_files import FileControl
 from eren.core.web_sound import SoundControl
 from eren.core.web_windows import WindowControl
 from eren.engines.apps import Applications
+from eren.engines.files import SystemFiles
 from eren.engines.sound import SystemSound
 from eren.engines.windows import OpenWindows
 from eren.execution.history import MissionStore
@@ -64,6 +66,11 @@ def create_windows() -> OpenWindows:
 def create_sound() -> SystemSound:
     """Return the system sound. A test replaces this function, so that none reads or changes the real one."""
     return SystemSound()
+
+
+def create_files() -> SystemFiles:
+    """Return the files of the workspaces. A test replaces this function, so that none reads or opens a real one."""
+    return SystemFiles()
 
 
 def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
@@ -101,6 +108,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     registry.add(windows.executor)
     sound = create_sound()
     registry.add(sound.executor)
+    workspace_files = create_files()
+    registry.add(workspace_files.executor)
     manager = MissionManager(registry, MissionStore(missions, protected=protected["missions"]))
     return WebFacade(
         RequestHandler(_LazyBrain()),
@@ -108,6 +117,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         apps=AppControl(applications, manager, sites),
         windows=WindowControl(windows, manager),
         sound=SoundControl(sound, manager),
+        workspace_files=FileControl(workspace_files, manager),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),

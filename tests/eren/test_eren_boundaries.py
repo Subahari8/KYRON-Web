@@ -39,6 +39,9 @@ ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender
                                # Web M5-B4: volume and mute of the default playback device. Approved for KYRON Web V1,
                                # although the older Desktop plan places it in V2 (Owner decision of 2026-12-25).
                                "eren/engines/sound.py": {"integrations.windows.sound"},
+                               # Web M5-B3: which program opens a file, and opening it. Approved for KYRON Web V1,
+                               # although the older rules leave it out of V1 (Owner decision of 2026-12-25).
+                               "eren/engines/files.py": {"integrations.windows.files"},
                                # M9 (AI-010; ADR-011 D3 places the Ollama provider in eren/ai; AA-3): the local
                                # Ollama provider is the only EREN module that may use HTTP and sockets, and the AI
                                # configuration may parse its base URL. Nothing else in eren gains network access.
@@ -113,13 +116,13 @@ def test_the_core_of_kyron_web_holds_nothing_of_the_windows_launcher(package: st
         assert "_programs" not in attributes and "spawn" not in attributes and "_desk" not in attributes, path.name
 
 
-def test_only_three_engines_use_the_windows_layer() -> None:
-    """For applications (M5-A), open windows (M5-B1) and the system sound (M5-B4), each its own part of it."""
+def test_only_four_engines_use_the_windows_layer() -> None:
+    """For applications (M5-A), open windows (M5-B1), sound (M5-B4) and files (M5-B3), each its own part of it."""
     users = [_relative(path) for folder in ("eren", "webui", "desktop", "shared", "integrations")
              for path in (REPO_ROOT / folder).rglob("*.py")
              if any(name.startswith("integrations.windows") for name in _imports(ast.parse(path.read_text(encoding="utf-8"))))]
     assert [user for user in users if not user.startswith("integrations/windows/")] == [
-        "eren/engines/apps.py", "eren/engines/sound.py", "eren/engines/windows.py"]
+        "eren/engines/apps.py", "eren/engines/files.py", "eren/engines/sound.py", "eren/engines/windows.py"]
 
 
 def test_later_eren_packages_are_still_empty() -> None:
