@@ -5,7 +5,8 @@
 * a running answer can be stopped, by the user or because KYRON Web stops
 * a request to open an application, and the answer to a question about it, is handled before everything else; the
   answer is what was really seen, not only that a mission exists (``eren.core.web_apps``)
-* a request about open windows comes next (``eren.core.web_windows``)
+* then a request about the system volume (``eren.core.web_sound``), then one about open windows
+  (``eren.core.web_windows``)
 * what the user tells EREN to forget also leaves the conversation of this session, which the model reads
 * everything else is ``ErenFacade``, unchanged
 
@@ -24,6 +25,7 @@ from eren.conversation.handler import NOT_UNDERSTOOD_MESSAGE, Outcome, OutcomeKi
 from eren.core.contracts import ErenRequest, ErenResult, ResultStatus
 from eren.core.facade import ERROR_MESSAGE, ErenFacade
 from eren.core.web_apps import AppAnswer, AppControl
+from eren.core.web_sound import SoundControl
 from eren.core.web_windows import WindowControl
 from eren.engines.apps import AppsView, SettingsProblem  # noqa: F401 - the page's server needs the second one
 from eren.memory.commands import CommandKind, MemoryCommand
@@ -32,6 +34,7 @@ from eren.planning.plan import is_mission_request
 _LOGGER = logging.getLogger(__name__)
 APP_RESULT_KIND = "app"  # ``ErenResult.kind`` of an answer about an application
 WINDOW_RESULT_KIND = "window"  # and about open windows
+SOUND_RESULT_KIND = "sound"  # and about the system volume
 
 
 class _Conversation:
@@ -56,13 +59,14 @@ class WebFacade(ErenFacade):
     """The one entry of ``webui`` to EREN."""
 
     def __init__(self, handler: Any, *, chat: WebAIService | None = None, apps: AppControl | None = None,
-                 windows: WindowControl | None = None, **parts: Any) -> None:
+                 windows: WindowControl | None = None, sound: SoundControl | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
-        open windows."""
+        open windows, ``sound`` changes the system volume."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
         self._windows = windows
+        self._sound = sound
 
     def apps(self) -> AppsView:
         """Return the approved applications with their ON/OFF setting (Web M5-A)."""
@@ -96,12 +100,12 @@ class WebFacade(ErenFacade):
         super().start()
 
     def cancel_answer(self, request_id: int) -> bool:
-        """Stop the work on ``request_id`` if it is being done now: waiting for an application or a window, or the model's
-        answer. Never waits. It ends no application.
+        """Stop the work on ``request_id`` if it is being done now: waiting for an application, a window or the sound, or
+        the model's answer. Never waits. It ends no application.
         """
         with self._lock:
             now = self._current == request_id
-        if now and any(part is not None and part.cancel() for part in (self._apps, self._windows)):
+        if now and any(part is not None and part.cancel() for part in (self._apps, self._sound, self._windows)):
             return True
         return now and self._answers is not None and self._answers.cancel()
 
@@ -113,13 +117,18 @@ class WebFacade(ErenFacade):
             self._apps.close()
         if self._windows is not None:
             self._windows.close()
+        if self._sound is not None:
+            self._sound.close()
         super().stop()
 
     def _answer(self, request_id: int, request: ErenRequest) -> ErenResult:
-        """Look for a request about an application first, then about a window; never logs the text or the answer."""
+        """Look for a request about an application first, then the sound, then a window; never logs text or answer."""
         kind, name = APP_RESULT_KIND, "application"
         try:
             answer: AppAnswer | None = self._apps.answer(request.text) if self._apps is not None else None
+            if answer is None and self._sound is not None:
+                kind, name = SOUND_RESULT_KIND, "sound"
+                answer = self._sound.answer(request.text)
             if self._windows is not None:
                 if answer is not None:
                     self._windows.drop_question()
