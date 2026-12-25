@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 
-from tests.webui.test_shutdown import in_console
-from tests.webui.test_startup import runtime  # noqa: F401 - the fixture
+from shared.configuration import experimental_paths
+from tests.webui.test_shutdown import HELPERS, in_console
+from tests.webui.test_startup import PRELUDE, REPO_ROOT, runtime  # noqa: F401 - the fixture
+from webui.instance_lock import InstanceLock
 
 END = r'''
 send = ctypes.WinDLL("user32").SendMessageTimeoutW
@@ -48,7 +52,7 @@ except SystemExit as end:
 time.sleep(0.3)
 assert len(took) == 1 and took[0] < 4, took
 log = (runtime / "logs" / "kyron.log").read_text(encoding="utf-8")
-assert "Windows ends the session." in log and "KYRON Web core stopped." in log
+assert "KYRON's window was closed." in log and "KYRON Web core stopped." in log
 lock = InstanceLock(LOCK)
 assert lock.acquire()
 lock.release()
@@ -63,7 +67,7 @@ try:
 except SystemExit as end:
     assert end.code == ExitCode.OK, end.code
 assert len(took) == 1
-assert "Windows ends the session." not in (runtime / "logs" / "kyron.log").read_text(encoding="utf-8")
+assert "KYRON's window was closed." not in (runtime / "logs" / "kyron.log").read_text(encoding="utf-8")
 ''', runtime)
 
 
@@ -86,3 +90,34 @@ except SystemExit:
     pass
 assert len(took) == 1 and 4 < took[0] < 5, took
 ''', runtime)
+
+
+def test_the_window_closed_with_its_x_button(tmp_path):
+    """In an own hidden console window, which gets the message that its X button sends."""
+    script = PRELUDE + HELPERS + r'''
+def close_window(core):
+    def go():
+        while not core.eren._power._power._signal._window:
+            time.sleep(0.05)
+        time.sleep(0.5)
+        kernel, user = ctypes.WinDLL("kernel32"), ctypes.WinDLL("user32")
+        kernel.GetConsoleWindow.restype = ctypes.c_void_p
+        user.PostMessageW.argtypes = (ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t)
+        (runtime.parent / "asked").write_text(str(bool(user.PostMessageW(kernel.GetConsoleWindow(), 0x10, 0, 0))))
+    threading.Thread(target=go, daemon=True).start()
+when_started(close_window)
+command()
+'''
+    hidden = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=0)
+    process = subprocess.Popen([sys.executable, "-B", "-c", script, str(tmp_path / "runtime")], cwd=REPO_ROOT,
+                               creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=hidden)
+    try:
+        process.wait(40)
+    finally:
+        process.kill()
+    assert (tmp_path / "asked").read_text() == "True"
+    log = (tmp_path / "runtime" / "logs" / "kyron.log").read_text(encoding="utf-8")
+    assert "KYRON's window was closed." in log and "KYRON Web core stopped." in log
+    lock = InstanceLock(tmp_path / "runtime" / "locks" / experimental_paths.LOCK_NAME)
+    assert lock.acquire()
+    lock.release()

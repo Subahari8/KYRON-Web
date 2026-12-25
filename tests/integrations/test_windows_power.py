@@ -104,6 +104,17 @@ def test_an_error_in_the_work_does_not_hold_up_windows(caplog):
     signal.close()
 
 
+def test_only_the_closed_window_counts_and_everything_is_told_once():
+    signal, heard = EndSignal(), []
+    signal.start(lambda: heard.append(1))
+    try:
+        assert not signal._console_event(0) and not signal._console_event(1) and heard == []  # Ctrl+C and Ctrl+Break
+        assert signal._console_event(2) and signal._console_event(2) and heard == [1]
+        assert tell(signal, 0x16, 1) == 0 and heard == [1]
+    finally:
+        signal.close()
+
+
 def test_it_ends_completely_and_can_be_used_again():
     for _ in range(3):
         signal = EndSignal()

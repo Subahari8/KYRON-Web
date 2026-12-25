@@ -1,7 +1,7 @@
 """``python -m webui``: start the KYRON Web core, stay open, and stop on Ctrl+C (M1 steps 4 and 5).
 
 Since M2 it also runs the one local server and shows the link to its page; Enter gives a new link. Since M4 it says
-how the local AI model is, whenever that changes. Since M5-B5 it also stops when Windows ends. KYRON Desktop's
+how the local AI model is, whenever that changes. Since M5-B5 it also stops when Windows ends, or its window is closed. KYRON Desktop's
 ``main.py`` is separate.
 """
 

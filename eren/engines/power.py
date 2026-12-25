@@ -8,7 +8,7 @@ The sixth engine file that uses ``integrations.windows`` (Owner decision of 2026
   has asked, never that the computer is off.
 * Restart, hibernation and log-off do not exist.
 
-``watch_end`` lets KYRON Web finish its own work when Windows ends, whoever wanted that.
+``watch_end`` lets KYRON Web finish its own work when Windows ends, whoever wanted that, or when its window is closed.
 """
 
 from __future__ import annotations
@@ -122,9 +122,9 @@ class SystemPower:
         self._executor.agree(what)
 
     def watch_end(self, ends: Callable[[], None]) -> bool:
-        """Call ``ends`` once when Windows ends; it may take a few seconds. Return whether that can be heard."""
+        """Call ``ends`` once when Windows ends or KYRON's window is closed; it may take a few seconds. Return whether that can be heard."""
         def told() -> None:
-            _LOGGER.info("Windows ends the session.")
+            _LOGGER.info("Windows ends, or KYRON's window was closed.")
             ends()
         try:
             self._signal.start(told)

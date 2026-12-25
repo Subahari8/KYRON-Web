@@ -97,6 +97,18 @@ def test_kinds_places_and_recent_files(made):
     assert made.say("find files named note in the E workspace").message == web_files.NONE_FOUND
 
 
+def test_empty_workspaces_are_told_and_a_number_never_reaches_the_model(made):
+    assert made.say("show recent files").message == web_files.EMPTY.format(where="your workspaces")
+    answer = made.say("Open 1")
+    assert (answer.kind, answer.message, answer.status) == ("file", web_files.NOTHING_SHOWN, ResultStatus.UNSUPPORTED)
+    assert made.say("open the folder of 1").message == web_files.NOTHING_SHOWN
+    made.space.add("e/plan.txt")
+    assert made.say("recent files in my C workspace").message == web_files.EMPTY.format(where="your C workspace")
+    assert made.say("show recent pictures").message == web_files.NONE_FOUND  # there are files, but none of these
+    made.say("show recent files")
+    assert made.say("open 1").status is ResultStatus.COMPLETED
+
+
 def test_a_short_find_without_a_result_stays_conversation(made):
     assert made.say("find happiness").kind != "file" and made.say("find a recipe for pancakes").kind != "file"
     assert made.say("find my pdf files").message == web_files.NONE_FOUND
@@ -268,7 +280,7 @@ def test_numbers_are_not_mixed_up_with_windows(made):
     made.say("show recent files")
     assert made.say("close 1").message == web_files.NOT_WINDOWS and made.desk.asked == []  # the last list shows files
     made.say("show my windows")
-    assert made.say("open 1").kind != "file" and made.opened == []  # and now windows
+    assert made.say("open 1").message == web_files.NOTHING_SHOWN and made.opened == []  # and now windows
     assert made.say("minimise 1").kind == "window" and [what for _, what in made.desk.asked] == ["minimise"]
 
 
@@ -294,7 +306,7 @@ def test_numbers_and_questions_end_after_two_minutes(made):
     made.say("open letter.docx")
     made.offset += 121
     assert made.say("yes").kind != "file" and made.opened == []
-    assert made.say("open 1").kind != "file" and made.say("open file 1").message == web_files.NO_LIST
+    assert made.say("open 1").message == made.say("open file 1").message == web_files.NOTHING_SHOWN and made.opened == []
     made.say("show recent files")
     assert made.say("open 9").message == web_files.NO_LIST
 

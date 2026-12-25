@@ -30,6 +30,10 @@ QUESTION_SECONDS = 120.0
 MISSION_SECONDS = 40.0  # longer than any action takes
 
 NONE_FOUND = "I found nothing like that in your workspaces."
+EMPTY = ("There are no files in {where} yet, so I have nothing to show. Put a file there, for example with File Explorer: say "
+         "\"open my C workspace\".")
+NOTHING_SHOWN = ("I have not shown you a list of files just now, so nothing was opened. Say \"show recent files\", or "
+                 "\"find\" and a name, and then the number.")
 NO_LIST = "That number is not in the last list of files, so nothing was opened. Please search again."
 WHICH = "Which one do you mean? Please answer with its number."
 ASK_PROGRAM = "Windows would open {name} with {program}. Shall I open it there? Please answer yes or no."
@@ -122,6 +126,9 @@ class FileControl:
         if not view.files:
             if wish.what == "perhaps" and not note:
                 return None
+            if wish.what == "recent" and not wish.extensions and not note:
+                where = f"your {wish.workspace} workspace" if wish.workspace else "your workspaces"
+                return _no("empty", EMPTY.format(where=where))
             return _no("none found", NONE_FOUND + note)
         if wish.what == "open":
             if view.total == 1 and not note:  # otherwise there may be another one with this name
@@ -140,10 +147,10 @@ class FileControl:
                        "Your workspaces are not there now, so nothing was opened.")
         return self._open(found[0]) if letter else self._ask_which(found, "")
 
-    def _numbered(self, wish: FileWish) -> AppAnswer | None:
+    def _numbered(self, wish: FileWish) -> AppAnswer:
         when, shown = self._shown
         if not shown or self._clock() - when >= QUESTION_SECONDS:
-            return _no("no list", NO_LIST) if wish.says_file else None
+            return _no("no list", NOTHING_SHOWN)  # the model could only say that it cannot open anything
         if wish.number > len(shown):
             return _no("no such number", NO_LIST)
         file = shown[wish.number - 1]

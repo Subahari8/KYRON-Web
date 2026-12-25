@@ -4,7 +4,8 @@
   hold it up, and the user decides.
 * There is no restart, no hibernation and no log-off here.
 * ``EndSignal`` is a window that nobody sees. Windows tells it that the session ends, whoever wanted that, and gives a
-  program about five seconds. Without it a console program such as KYRON Web is just ended.
+  program about five seconds. Without it a console program such as KYRON Web is just ended. It also hears when the user
+  closes the console window with its X button, for which the same is true (M5-B6).
 * Automated tests lock the two requests. The signal only listens, so it is not locked.
 
 Whether the user has agreed is decided in ``eren.engines.power``.
@@ -29,6 +30,8 @@ _START_SECONDS = 5.0
 _POINTER = ctypes.c_void_p
 _PROCEDURE = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 _WM_CLOSE, _WM_DESTROY, _WM_ENDSESSION = 0x10, 0x2, 0x16
+_CONSOLE = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.DWORD)
+_CONSOLE_CLOSED = 2  # CTRL_CLOSE_EVENT
 
 
 class _WindowClass(ctypes.Structure):
@@ -49,6 +52,7 @@ for _library, _name, _arguments, _result in (
         (_powrprof, "SetSuspendState", (wintypes.BOOLEAN, wintypes.BOOLEAN, wintypes.BOOLEAN), wintypes.BOOLEAN),
         (_kernel32, "GetCurrentProcess", (), wintypes.HANDLE),
         (_kernel32, "CloseHandle", (wintypes.HANDLE,), wintypes.BOOL),
+        (_kernel32, "SetConsoleCtrlHandler", (_CONSOLE, wintypes.BOOL), wintypes.BOOL),
         (_kernel32, "GetModuleHandleW", (wintypes.LPCWSTR,), wintypes.HMODULE),
         (_advapi32, "OpenProcessToken", (wintypes.HANDLE, wintypes.DWORD, _POINTER), wintypes.BOOL),
         (_advapi32, "LookupPrivilegeValueW", (wintypes.LPCWSTR, wintypes.LPCWSTR, _POINTER), wintypes.BOOL),
@@ -109,7 +113,7 @@ def _right_to_shut_down() -> Iterator[None]:
 
 
 class EndSignal:
-    """Tells once that the Windows session ends."""
+    """Tells once that the Windows session ends, or that the console window was closed."""
 
     _numbers = itertools.count(1)
 
@@ -119,6 +123,9 @@ class EndSignal:
         self._thread: threading.Thread | None = None
         self._window = 0
         self._told = False
+        self._once = threading.Lock()
+        self._ends: Callable[[], None] = lambda: None
+        self._console = _CONSOLE(self._console_event)  # kept as long as Windows may call it
 
     def start(self, ends: Callable[[], None]) -> None:
         """Listen from now on. ``ends`` is called on a thread of its own; Windows waits a few seconds until it returns.
@@ -129,14 +136,16 @@ class EndSignal:
         with self._lock:
             if self._thread is not None:
                 return
+            self._ends = ends
             ready: list[OSError | None] = []
             there = threading.Event()
-            self._thread = threading.Thread(target=self._listen, args=(ends, ready, there), name=SIGNAL_NAME, daemon=True)
+            self._thread = threading.Thread(target=self._listen, args=(ready, there), name=SIGNAL_NAME, daemon=True)
             self._thread.start()
             there.wait(_START_SECONDS)
             if not ready or ready[0] is not None:
                 self._thread = None
                 raise ready[0] if ready and ready[0] is not None else OSError("the signal did not start")
+            _kernel32.SetConsoleCtrlHandler(self._console, True)  # without a console there is nothing to hear
 
     def close(self) -> None:
         """Listen no longer. While the end is being told, it only leaves the thread alone: that waits for the caller."""
@@ -144,21 +153,36 @@ class EndSignal:
             thread, self._thread = self._thread, None
         if thread is None:
             return
+        if not self._told:  # while a console event is told, Windows would let this call wait for the end of it
+            _kernel32.SetConsoleCtrlHandler(self._console, False)
         _user32.PostMessageW(self._window, _WM_CLOSE, 0, 0)
         if not self._told and thread is not threading.current_thread():
             thread.join(1.0)
 
-    def _listen(self, ends: Callable[[], None], ready: list[OSError | None], there: threading.Event) -> None:
+    def _console_event(self, event: int) -> bool:
+        """Called by Windows on a new thread. It ends the program as soon as this returns; Ctrl+C is not for here."""
+        if event != _CONSOLE_CLOSED:
+            return False
+        self._tell()
+        return True
+
+    def _tell(self) -> None:
+        with self._once:
+            if self._told:
+                return
+            self._told = True
+        try:
+            self._ends()
+        except Exception as error:  # noqa: BLE001 - Windows goes on in any case
+            _LOGGER.error("The end could not be told (%s).", type(error).__name__)
+
+    def _listen(self, ready: list[OSError | None], there: threading.Event) -> None:
         instance, name = _kernel32.GetModuleHandleW(None), f"KYRON end signal {next(self._numbers)}"
 
         def answer(window: int, message: int, first: int, second: int) -> int:
             if message == _WM_ENDSESSION:
-                if first and not self._told:
-                    self._told = True
-                    try:
-                        ends()
-                    except Exception as error:  # noqa: BLE001 - Windows goes on in any case
-                        _LOGGER.error("The end of Windows could not be told (%s).", type(error).__name__)
+                if first:
+                    self._tell()
                 return 0
             if message == _WM_CLOSE:
                 _user32.DestroyWindow(window)
