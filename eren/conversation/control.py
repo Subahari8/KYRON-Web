@@ -47,11 +47,12 @@ HELP = ("I understand fixed commands. For example:\n"
         "Windows: \"show my windows\", \"minimise brave\", \"switch to notepad\", \"close this window\"\n"
         "Sound: \"increase volume\", \"set volume to 40\", \"mute\"\n"
         "Files: \"find budget\", \"show recent files\", \"open 2\", \"open my C workspace\"\n"
+        "Downloads: \"show my downloads\", \"organise my downloads\", \"undo that\"\n"
         "Notepad: \"type hello in Notepad\", \"scroll down in Notepad\"\n"
         "PC: \"shut down my PC\", \"put the PC to sleep\"\n"
         "Notifications: \"show notifications\", \"quiet mode\", \"normal notifications\"\n"
         "Several steps: \"open notepad and type hello\". And \"stop\" ends what I am doing.\n"
-        "Applications must be ON in System, under Applications. I cannot delete, rename, copy or save files, press keys, or "
+        "Applications must be ON in System, under Applications. I cannot delete, rename, copy or save files, press keys, start downloads, or "
         "send anything. Everything else you write is conversation.")
 _CANNOT = ((_FILES, "I cannot delete, rename, copy or move files. I can show the folder, for example: open the folder of 2."),
            (_SAVE, "I cannot save files. Please save it yourself."),

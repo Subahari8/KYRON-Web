@@ -32,7 +32,8 @@ AGAIN = timedelta(minutes=10)  # the same text of the same source is not repeate
 MOST_TOLD = 10
 
 _WORK = {"chat": "The AI model's answer", "app": "Opening an application", "file": "Work with files", "window": "Work with a window",
-         "sound": "Changing the sound", "typing": "Work in Notepad", "power": "Shutdown or sleep", "steps": "Several steps"}
+         "sound": "Changing the sound", "typing": "Work in Notepad", "power": "Shutdown or sleep", "steps": "Several steps",
+         "downloads": "Work with downloads"}
 _SERIOUS = ("damaged", "restored", "missing", "switched off", "lost")  # words of the recovery report
 
 NOT_SAVED = "Notifications cannot be saved now. They are kept only until KYRON ends."
@@ -187,6 +188,16 @@ class Notifications:
         elif status.state in FAILURES and status.state is not self._model_problem:
             self._model_problem = status.state
             self.add(WARNING, "AI model", status.text or "The AI model is not available.")
+
+    def download_ready(self, waiting: int) -> None:
+        """A download is finished; ``waiting``: how many finished ones are in the folder now. No name is kept."""
+        many = f" {waiting} finished files are in E:\\Downloads now." if waiting > 1 else ""
+        self.add(INFORMATION, "Downloads", f"A download is ready.{many}")
+
+    def download_unclear(self) -> None:
+        """Defender did not clearly find a download clean."""
+        self.add(CRITICAL, "Downloads", "Windows Defender did not clearly find a download clean. It stays in E:\\Downloads. Please do not open it "
+                 "before you have checked it in Windows Security.")
 
     def settings_unusable(self, why: str) -> None:
         """The application settings cannot be used."""

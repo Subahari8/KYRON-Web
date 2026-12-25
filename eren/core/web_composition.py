@@ -9,9 +9,9 @@ Composed: the Brain, missions, user memory, file search, the briefing date and, 
 EREN's one Ollama manager (``eren.ai.web``). Since Web M5-A also the executor that opens the approved applications,
 and the listed web sites and searches in Brave, and since M5-B1 the one that manages open windows. Since M5-B4 also
 the one for the system volume, and since M5-B3 the one that opens files of the two workspaces, and since M5-B2 the one
-that types into Notepad. Since M5-B5 also the one for shutdown and sleep. Left out, so that this EREN cannot reach
-them: the executors that control Blender, Godot, Premiere and OBS. A command for them becomes a mission that is
-refused; what is no command is answered by the local model.
+that types into Notepad. Since M5-B5 also the one for shutdown and sleep, and since M5-E1 the one that sorts
+downloads. Left out, so that this EREN cannot reach them: the executors that control Blender, Godot, Premiere and OBS.
+A command for them becomes a mission that is refused; what is no command is answered by the local model.
 
 EREN writes to named loggers only (ADR-011 D16). The application attaches the log files and reads the
 application settings, with ``paths.logs`` and ``paths.settings``.
@@ -21,6 +21,7 @@ The desktop composition in ``eren.core.facade`` is separate and unchanged.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from eren.ai.web import WebAIService, WebRuntime, create_web_ai
@@ -30,6 +31,7 @@ from eren.core.facade import _LazyBrain
 from eren.core.web_apps import AppControl
 from eren.core.web_backups import ManagedBackups
 from eren.core.web_data import protected_files
+from eren.core.web_downloads import DownloadControl
 from eren.core.web_facade import WebFacade
 from eren.core.web_files import FileControl
 from eren.core.web_notifications import Notifications
@@ -39,6 +41,7 @@ from eren.core.web_steps import StepControl
 from eren.core.web_typing import TypingControl
 from eren.core.web_windows import WindowControl
 from eren.engines.apps import Applications
+from eren.engines.downloads import Downloads
 from eren.engines.files import SystemFiles
 from eren.engines.power import SystemPower
 from eren.engines.sound import SystemSound
@@ -91,6 +94,11 @@ def create_power() -> SystemPower:
     return SystemPower()
 
 
+def create_downloads(notify: Callable[[int], None]) -> Downloads:
+    """Return the downloads. A test replaces this function, so that none reads or moves a real file."""
+    return Downloads(notify=notify)
+
+
 def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     """Return EREN for KYRON Web, not started yet; reads only what the checks need and writes nothing.
 
@@ -133,6 +141,9 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     registry.add(typing.executor)
     power = create_power()
     registry.add(power.executor)
+    centre = Notifications(NotificationStore(notifications))
+    downloads = create_downloads(centre.download_ready)
+    registry.add(downloads.executor)
     manager = MissionManager(registry, MissionStore(missions, protected=protected["missions"]))
     return WebFacade(
         RequestHandler(_LazyBrain()),
@@ -144,7 +155,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         typing=TypingControl(typing, manager),
         power=PowerControl(power, windows, manager),
         steps=StepControl(),
-        notifications=Notifications(NotificationStore(notifications)),
+        notifications=centre,
+        downloads=DownloadControl(downloads, manager, unclear=centre.download_unclear),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),

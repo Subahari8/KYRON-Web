@@ -9,6 +9,7 @@
 * a request to open an application, and the answer to a question about it, is handled before everything else; the
   answer is what was really seen, not only that a mission exists (``eren.core.web_apps``)
 * then a request to shut the computer down or put it to sleep (``eren.core.web_power``)
+* then a request about downloads (``eren.core.web_downloads``)
 * then a request to type into Notepad or to scroll it (``eren.core.web_typing``)
 * then a request to find or open files (``eren.core.web_files``), then one about the system volume
   (``eren.core.web_sound``), then one about open windows (``eren.core.web_windows``)
@@ -35,6 +36,7 @@ from eren.conversation.handler import NOT_UNDERSTOOD_MESSAGE, Outcome, OutcomeKi
 from eren.core.contracts import ErenRequest, ErenResult, FacadeState, ResultStatus
 from eren.core.facade import ERROR_MESSAGE, ErenFacade
 from eren.core.web_apps import AppAnswer, AppControl
+from eren.core.web_downloads import DownloadControl
 from eren.core.web_files import FileControl
 from eren.core.web_notifications import News, Notifications
 from eren.core.web_power import PowerControl
@@ -54,6 +56,7 @@ FILE_RESULT_KIND = "file"  # and about files and folders
 TYPING_RESULT_KIND = "typing"  # and about typing and scrolling in Notepad
 POWER_RESULT_KIND = "power"  # and about shutdown and sleep
 STEPS_RESULT_KIND = "steps"  # and about several steps
+DOWNLOADS_RESULT_KIND = "downloads"  # and about downloads
 NOTES_RESULT_KIND = "notifications"  # and about notifications and Quiet Mode
 CONTROL_RESULT_KIND = "control"  # and about stop, what EREN can do, and what it cannot
 STOP_SECONDS = 2.0  # for work that has only just begun and cannot be stopped in its first moment
@@ -87,11 +90,11 @@ class WebFacade(ErenFacade):
                  windows: WindowControl | None = None, sound: SoundControl | None = None,
                  workspace_files: FileControl | None = None, typing: TypingControl | None = None,
                  power: PowerControl | None = None, steps: StepControl | None = None,
-                 notifications: Notifications | None = None, **parts: Any) -> None:
+                 notifications: Notifications | None = None, downloads: DownloadControl | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
-        in one message, ``notifications`` keeps what the user could miss."""
+        in one message, ``notifications`` keeps what the user could miss, ``downloads`` sorts downloads."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -102,6 +105,7 @@ class WebFacade(ErenFacade):
         self._power = power
         self._steps = steps
         self._notes = notifications
+        self._downloads = downloads
         self._cancelled = 0  # the request that the user has stopped last
         self._last_id = 0
         self._stopped_before = 0  # earlier messages that have not begun are not started any more
@@ -193,6 +197,8 @@ class WebFacade(ErenFacade):
                 self._notes.settings_unusable(view.note or "The application settings cannot be used.")
         if self._windows is not None:
             self._windows.begin()
+        if self._downloads is not None:
+            self._downloads.begin()
         super().start()
 
     def cancel_answer(self, request_id: int) -> bool:
@@ -209,7 +215,7 @@ class WebFacade(ErenFacade):
             now = self._current == request_id
         steps = now and self._steps is not None and self._steps.cancel()  # and the part that does the present step
         if now and any(part is not None and part.cancel() for part in (
-                self._apps, self._power, self._typing, self._workspace_files, self._sound, self._windows)):
+                self._apps, self._power, self._downloads, self._typing, self._workspace_files, self._sound, self._windows)):
             return True
         return steps or (now and self._answers is not None and self._answers.cancel())
 
@@ -223,6 +229,8 @@ class WebFacade(ErenFacade):
             self._apps.close()
         if self._power is not None:
             self._power.close()
+        if self._downloads is not None:
+            self._downloads.close()
         if self._typing is not None:
             self._typing.close()
         if self._windows is not None:
@@ -283,8 +291,8 @@ class WebFacade(ErenFacade):
         return AppAnswer(ResultStatus.COMPLETED, STOPPED + rest, "stop")
 
     def _by_parts(self, text: str) -> AppAnswer | None:
-        """Give ``text`` to the part that understands it: applications, power, notifications, typing, files, sound,
-        windows."""
+        """Give ``text`` to the part that understands it: applications, power, notifications, downloads, typing,
+        files, sound, windows."""
         self._kind, self._name = APP_RESULT_KIND, "application"
         answer: AppAnswer | None = self._apps.answer(text) if self._apps is not None else None
         if self._power is not None:
@@ -296,6 +304,12 @@ class WebFacade(ErenFacade):
         if answer is None and self._notes is not None:
             self._kind, self._name = NOTES_RESULT_KIND, "notifications"
             answer = self._notes.answer(text)
+        if self._downloads is not None:
+            if answer is not None:
+                self._downloads.drop_question()
+            else:
+                self._kind, self._name = DOWNLOADS_RESULT_KIND, "downloads"
+                answer = self._downloads.answer(text)
         if answer is None and self._typing is not None:
             self._kind, self._name = TYPING_RESULT_KIND, "typing"
             answer = self._typing.answer(text)

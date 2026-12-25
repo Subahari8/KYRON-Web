@@ -18,6 +18,7 @@ from eren.engines.typing import SystemTyping
 from eren.engines.windows import OpenWindows
 from tests.eren.ai.fake_ollama_server import stop_all
 from tests.eren.core.test_web_composition import ask, guarded, paths  # noqa: F401 - fixtures
+from tests.eren.fake_downloads import arrivals
 from tests.eren.fake_files import workspaces
 from tests.eren.fake_notepad import notepad
 from tests.eren.fake_power import system_power
@@ -29,6 +30,7 @@ class Everything:
     """KYRON Web as it is composed, and what every stand-in was really asked."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch, held, folder: Path) -> None:  # noqa: F811
+        self.folder = folder
         self.pad, self.notes = notepad(folder / "pad")
         self.desk = self.pad._desk._windows
         self.sound, self.speakers = system_sound()
@@ -38,9 +40,14 @@ class Everything:
         self.typing = SystemTyping(lambda: self.apps.is_on("notepad"), self.pad)
         for name, made in (("create_applications", lambda _: self.apps), ("create_windows", lambda: OpenWindows(self.pad._desk)),
                            ("create_sound", lambda: self.sound), ("create_files", lambda: self.space.files),
-                           ("create_typing", lambda _: self.typing), ("create_power", lambda: self.power)):
+                           ("create_typing", lambda _: self.typing), ("create_power", lambda: self.power),
+                           ("create_downloads", self.make_downloads)):
             monkeypatch.setattr(web_composition, name, made)
         self.eren = web_composition.create_web_facade(held)
+
+    def make_downloads(self, notify):
+        self.arrivals = arrivals(self.folder / "downloads", notify)
+        return self.arrivals.downloads
 
     def say(self, text: str) -> ErenResult:
         return ask(self.eren, text)

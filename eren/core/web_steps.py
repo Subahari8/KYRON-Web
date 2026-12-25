@@ -14,7 +14,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from eren.conversation import apps, files, notifications, power, sound, typing, windows
+from eren.conversation import apps, downloads, files, notifications, power, sound, typing, windows
 from eren.conversation.control import HELP, divide, help_wanted, hint, impossible, opens
 from eren.core.contracts import ResultStatus
 from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer
@@ -57,6 +57,8 @@ def judge(text: str) -> str:
         return "last" if what in ("shut down", "sleep") else "no"
     if notifications.understand(text) is not None:
         return "yes"
+    if (download := downloads.understand(text)) is not None:
+        return "no" if download == "start" else "yes"
     web = parse(text)
     if web is not None and (web.action is WebAction.SEARCH or (
             web.action is WebAction.OPEN and web.text.strip(" .!?").casefold() in {site.casefold() for site in DEFAULT_SITES})):
