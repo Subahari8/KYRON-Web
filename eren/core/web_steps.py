@@ -57,8 +57,8 @@ def judge(text: str) -> str:
         return "last" if what in ("shut down", "sleep") else "no"
     if notifications.understand(text) is not None:
         return "yes"
-    if (mode := modes.understand(text)) is not None:
-        return "no" if mode == "game" else "yes"
+    if modes.understand(text) is not None:
+        return "yes"
     if (download := downloads.understand(text)) is not None:
         return "no" if download == "start" else "yes"
     web = parse(text)

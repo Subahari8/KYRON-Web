@@ -5,7 +5,10 @@
 * **Creation**: EREN asks whether to record or to edit, and opens OpenShot. The AI model stays available.
 * **Normal**: as usual. After every start of KYRON the mode is Normal; it is not saved.
 
-KYRON never ends, slows down or changes a game or another program. Values and texts are never logged.
+When a game begins, Gaming Mode turns on by itself, and when it has ended, the earlier mode returns (Web M5-F2, MO-6 to
+MO-9). What the user has said about the mode since then wins.
+
+KYRON never ends, slows down or changes a game or another program. Values, texts and names of games are never logged.
 """
 
 from __future__ import annotations
@@ -16,11 +19,14 @@ import threading
 import time
 from collections.abc import Callable
 from enum import Enum
+from pathlib import Path, PureWindowsPath
 
 from eren.ai.web import Freed, WebRuntime
-from eren.conversation.modes import CREATION, GAMING, NORMAL, understand
+from eren.conversation.modes import CREATION, GAMING, NORMAL, number_of, understand
 from eren.core.contracts import ResultStatus
 from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer
+from eren.core.web_notifications import Notifications
+from eren.engines.games import Added, Events, GameWatch, Short
 from eren.engines.system import SystemState, SystemValues
 
 _LOGGER = logging.getLogger(__name__)
@@ -34,7 +40,16 @@ RECORD_OR_EDIT = "Would you like to record or to edit?"
 ASK_AI = "Gaming Mode is on, and an answer of the AI model could slow down your game. Answer anyway? Please answer yes or no."
 NO_AI = "All right, I do not ask the AI model."
 DECLINED = "All right."
-NO_GAMES = "I cannot detect games yet. Please say \"gaming mode\" when you start one."
+NO_GAME = "No game that I know is running. If one is, say \"this is a game\" right after you have used it."
+NO_PROGRAM = "I have not seen a program that could be a game yet. Please use the game for a moment, come back and say it again."
+IS_IT_A_GAME = "The last other program was \"{name}\". Shall I treat it as a game? Please answer yes or no."
+KNOWN_BY_THEMSELVES = "Games from Epic, Steam, F:\\Games and E:\\Game are recognised by themselves."
+NO_OWN_GAMES = f"Your own list is empty. {KNOWN_BY_THEMSELVES}"
+NO_SUCH_GAME = "That number is not in your list of games."
+_CHANGED = {Added.DONE: "\"{name}\" is on your list of games now.", Added.ALREADY: "I know \"{name}\" as a game already.",
+            Added.FULL: "Your list of games is full.", Added.NOT_SAVED: "I could not save your list of games. Nothing was changed."}
+_REMOVED = {Added.DONE: "\"{name}\" is not on your list of games any more. The program itself was not touched.",
+            Added.ALREADY: NO_SUCH_GAME, Added.NOT_SAVED: _CHANGED[Added.NOT_SAVED]}
 NOT_AVAILABLE = "Not available"
 NO_HEAT = "The processor's temperature cannot be read on this PC."
 _FREED = {
@@ -53,15 +68,23 @@ class _Ask(Enum):
     RECORDING = "recording"
     RECORD_OR_EDIT = "record or edit"
     AI = "ai"
+    GAME = "game"
 
 
 class ModeControl:
     """The present mode and its questions. ``answer`` is called on EREN's request worker only."""
 
     def __init__(self, system: SystemState, open_app: Callable[[str], AppAnswer | None], runtime: WebRuntime | None = None,
-                 *, clock: Callable[[], float] = time.monotonic) -> None:
-        """``open_app`` hands one request to the applications; ``runtime`` is EREN's one Ollama manager."""
+                 *, games: GameWatch | None = None, notes: Notifications | None = None,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        """``open_app`` hands one request to the applications; ``runtime`` is EREN's one Ollama manager; ``games``
+        notices games, and ``notes`` keeps what the user could miss meanwhile."""
         self._system, self._open_app, self._runtime, self._clock = system, open_app, runtime, clock
+        self._games, self._notes = games, notes
+        self._program: Path | None = None  # that the question about a game means
+        self._changing = threading.RLock()  # the mode is changed by the user and by the watcher of games
+        self._before: str | None = None  # the mode before a game, as long as the user says nothing about it
+        self._changed: Callable[[], None] = lambda: None
         self._mode = NORMAL
         self._question: tuple[_Ask, float, str] | None = None  # what was asked, when, and the message for the AI model
         self._agreed = False  # the user has just said yes to one answer of the AI model
@@ -72,6 +95,13 @@ class ModeControl:
     def mode(self) -> str:
         """Return ``normal``, ``gaming`` or ``creation``; from any thread."""
         return self._mode
+
+    def begin(self, changed: Callable[[], None]) -> None:
+        """KYRON starts: notice games from now on; ``changed`` is called when one has changed the mode."""
+        self._changed = changed
+        if self._games is not None and not self._games.begin(Events(self._game_began, self._game_ended, self._short)) and (
+                self._notes is not None):
+            self._notes.game_list_unusable()
 
     def values(self) -> SystemValues:
         """Return how busy the computer is; from any thread."""
@@ -88,6 +118,8 @@ class ModeControl:
         """KYRON stops: wait for nothing any more."""
         self._closed = True
         self._stopped.set()
+        if self._games is not None:
+            self._games.close()
 
     def drop_question(self) -> None:
         """Another part has answered, so an open question is over."""
@@ -103,6 +135,9 @@ class ModeControl:
         wish = understand(text)
         if wish is None:
             return None
+        if wish in (GAMING, CREATION, NORMAL, "end"):
+            with self._changing:
+                self._before = None  # from now on the user's own choice counts, also after the game
         if wish == GAMING:
             return self._gaming()
         if wish == CREATION:
@@ -113,8 +148,8 @@ class ModeControl:
             return _done("Normal Mode is on already." if was == NORMAL else "Normal Mode is on. Everything works as usual.", wish)
         if wish == "which":
             return _done(f"{_NAMES[self._mode]} is on.", wish)
-        if wish == "game":
-            return AppAnswer(ResultStatus.UNSUPPORTED, NO_GAMES, wish)
+        if wish in ("game", "games", "add game", "remove game"):
+            return self._about_games(wish, number_of(text))
         return _done(told(wish, self._system.values()), wish)
 
     # -- the AI model in Gaming Mode -------------------------------------------------------------------------------
@@ -164,11 +199,61 @@ class ModeControl:
             self._waiting = False
 
     def _change(self, mode: str) -> None:
-        if mode != GAMING and self._runtime is not None:
-            self._runtime.use_memory()
-        if mode != self._mode:
-            self._mode = mode
-            _LOGGER.info("Mode: %s.", mode)
+        with self._changing:
+            if mode != GAMING and self._runtime is not None:
+                self._runtime.use_memory()
+            if mode != self._mode:
+                self._mode = mode
+                _LOGGER.info("Mode: %s.", mode)
+
+    # -- games, on the thread of their watcher ----------------------------------------------------------------------
+
+    def _game_began(self) -> None:
+        with self._changing:
+            if self._mode == GAMING:
+                return  # the user has chosen it, so it also stays afterwards
+            self._before = self._mode
+            self._change(GAMING)
+            if self._runtime is not None:
+                self._runtime.spare_memory()  # nobody waits for the result
+        self._changed()
+        if self._notes is not None:
+            self._notes.game_began()
+
+    def _game_ended(self) -> None:
+        with self._changing:
+            before, self._before = self._before, None
+            if before is None:
+                return
+            self._change(before)
+        self._changed()
+        if self._notes is not None:
+            self._notes.game_ended()
+
+    def _short(self, what: Short) -> None:
+        if self._notes is not None:
+            self._notes.short_of(what)
+
+    def _about_games(self, wish: str, number: int) -> AppAnswer:
+        """Answer about games. Names are for the answer only."""
+        games = self._games
+        if games is None:
+            return AppAnswer(ResultStatus.UNSUPPORTED, NO_GAME, wish)
+        if wish == "game":
+            return _done(f"Yes, a game is running: {name}." if (name := games.running()) else NO_GAME, wish)
+        own = games.own()
+        if wish == "games":
+            lines = [f"{at}. {PureWindowsPath(one).name}" for at, one in enumerate(own, 1)]
+            return _done("\n".join(("Your own list:", *lines, KNOWN_BY_THEMSELVES)) if own else NO_OWN_GAMES, wish)
+        if wish == "remove game":
+            if not 1 <= number <= len(own):
+                return AppAnswer(ResultStatus.UNSUPPORTED, NO_SUCH_GAME, wish)
+            return _changed(games.remove(own[number - 1]), _REMOVED, own[number - 1], wish)
+        program = games.last_other()
+        if program is None:
+            return AppAnswer(ResultStatus.UNSUPPORTED, NO_PROGRAM, wish)
+        self._program = program
+        return self._ask(_Ask.GAME, IS_IT_A_GAME.format(name=program.name))
 
     def _ask(self, kind: _Ask, message: str) -> AppAnswer:
         self._question = (kind, self._clock(), "")
@@ -178,6 +263,8 @@ class ModeControl:
         """Return what follows from ``text`` as the answer to a question, or ``None`` if it is something else."""
         if NO.fullmatch(text):
             return AppAnswer(ResultStatus.COMPLETED, NO_AI if kind is _Ask.AI else DECLINED, "declined")
+        if kind is _Ask.GAME and YES.fullmatch(text) and self._games is not None and self._program is not None:
+            return _changed(self._games.add(self._program), _CHANGED, str(self._program), "add game")
         if kind is _Ask.RECORD_OR_EDIT:
             if YES.fullmatch(text):
                 return self._ask(kind, RECORD_OR_EDIT)
@@ -210,6 +297,11 @@ def _percent(number: int | None) -> str:
 
 def _size(used: float | None, total: float | None) -> str:
     return NOT_AVAILABLE if used is None or total is None else f"{used} of {total} GB used, {max(total - used, 0):.1f} GB free"
+
+
+def _changed(how: Added, texts: dict[Added, str], program: str, reason: str) -> AppAnswer:
+    status = ResultStatus.COMPLETED if how in (Added.DONE, Added.ALREADY) else ResultStatus.UNSUPPORTED
+    return AppAnswer(status, texts[how].format(name=PureWindowsPath(program).name), reason)
 
 
 def _done(message: str, reason: str) -> AppAnswer:

@@ -10,7 +10,8 @@ EREN's one Ollama manager (``eren.ai.web``). Since Web M5-A also the executor th
 and the listed web sites and searches in Brave, and since M5-B1 the one that manages open windows. Since M5-B4 also
 the one for the system volume, and since M5-B3 the one that opens files of the two workspaces, and since M5-B2 the one
 that types into Notepad. Since M5-B5 also the one for shutdown and sleep, and since M5-E1 the one that sorts
-downloads. Since M5-F1 EREN also reads how busy the computer is, which needs no executor. Left out, so that this EREN cannot reach them: the executors that control Blender, Godot, Premiere and OBS.
+downloads. Since M5-F1 EREN also reads how busy the computer is, which needs no executor,
+and since M5-F2 it notices games. Left out, so that this EREN cannot reach them: the executors that control Blender, Godot, Premiere and OBS.
 A command for them becomes a mission that is refused; what is no command is answered by the local model.
 
 EREN writes to named loggers only (ADR-011 D16). The application attaches the log files and reads the
@@ -44,6 +45,7 @@ from eren.core.web_windows import WindowControl
 from eren.engines.apps import Applications
 from eren.engines.downloads import Downloads
 from eren.engines.files import SystemFiles
+from eren.engines.games import GameWatch
 from eren.engines.power import SystemPower
 from eren.engines.sound import SystemSound
 from eren.engines.system import SystemState
@@ -58,6 +60,7 @@ from eren.memory.user_memory import UserMemory
 from shared.configuration.experimental_paths import ExperimentalPaths
 from shared.configuration.original_guard import PathIsolationError, guard_is_active
 from shared.storage.file_index import FileIndex
+from shared.storage.games import GameListStore
 from shared.storage.notifications import NotificationStore
 
 
@@ -106,6 +109,11 @@ def create_system() -> SystemState:
     return SystemState()
 
 
+def create_games(own_list: Path, system: SystemState) -> GameWatch:
+    """Return what notices games. A test replaces this function, so that none looks at the user's programs."""
+    return GameWatch(GameListStore(own_list), system.values)
+
+
 def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     """Return EREN for KYRON Web, not started yet; reads only what the checks need and writes nothing.
 
@@ -133,6 +141,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     _required(paths, planned, "backup_config")
     applications = create_applications(_required(paths, planned, "apps_config"))
     sites = _required(paths, planned, "web_config")
+    own_games = _required(paths, planned, "games_config")
     protected = protected_files(paths)  # so that no crash and no recovery brings deleted data back
     paths.verify()
     runtime, chat = create_ai()
@@ -153,6 +162,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     registry.add(downloads.executor)
     manager = MissionManager(registry, MissionStore(missions, protected=protected["missions"]))
     apps = AppControl(applications, manager, sites)
+    system = create_system()
     return WebFacade(
         RequestHandler(_LazyBrain()),
         missions=manager,
@@ -165,7 +175,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         steps=StepControl(),
         notifications=centre,
         downloads=DownloadControl(downloads, manager, unclear=centre.download_unclear),
-        modes=ModeControl(create_system(), apps.answer, runtime),
+        modes=ModeControl(system, apps.answer, runtime, games=create_games(own_games, system), notes=centre),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),

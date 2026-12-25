@@ -11,7 +11,7 @@ import pytest
 from eren.ai.runtime import RuntimeState
 from eren.ai.web import CHAT_MODEL, CODE_MODEL, create_web_ai, web_config
 from eren.core import web_composition, web_modes
-from eren.core.contracts import ErenRequest, ResultStatus
+from eren.core.contracts import ErenRequest
 from eren.core.web_modes import ASK_AI, NO_AI, RECORD_OR_EDIT, RECORDING, told
 from eren.engines.system import SystemValues
 from tests.eren.ai.fake_ollama_server import FakeOllama, FakeServerFactory, stop_all, wait_for
@@ -231,8 +231,7 @@ def test_measurements_are_told(make):
                     "Video memory: 5.0 of 6.0 GB used, 1.0 GB free.\nBusiest disk: 3% busy.\nGraphics card: 61 °C.")
     assert kyron.say("how much memory is used").message == "Memory: 8.0 of 16.0 GB used, 8.0 GB free."
     assert web_modes.NO_HEAT in kyron.say("what is the cpu temperature").message
-    game = kyron.say("is a game running")
-    assert (game.status, game.message) == (ResultStatus.UNSUPPORTED, web_modes.NO_GAMES)
+    assert kyron.say("is a game running").message == web_modes.NO_GAME
     assert chats(kyron.ollama) == []
 
 

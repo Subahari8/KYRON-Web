@@ -40,6 +40,10 @@ _RULES = {
     "disk": _whole(rf"(?:(?:what{_IS}|how high is|show(?: me)?) )?{_THE}disks? (?:usage|activity|load){_NOW}|how busy (?:is|are) {_THE}disks?{_NOW}"),
     "values": _whole(rf"how{_IS} {_PC}(?: (?:doing|running|performing))?{_NOW}|how busy is {_PC}{_NOW}|"
                      rf"(?:(?:show|tell|give)(?: me)? )?{_THE}(?:system|pc|computer) (?:status|values|load|usage|performance){_NOW}"),
+    "add game": _whole(r"(?:this|that|it) (?:is|was) a game|(?:add|remember|count) (?:this|that|it) (?:to my games|as a game)|add this game"),
+    "games": _whole(r"(?:(?:show|list|see)(?: me)? )?(?:the |my )(?:list of )?games|(?:show|list)(?: me)? (?:the |my )?games|which games do you know"),
+    "remove game": _whole(r"(?:remove|delete|take|forget) (?P<number>\d{1,3}) (?:from|off|out of) (?:the |my )?(?:list of )?games|"
+                          r"(?:remove|forget) game (?P<other>\d{1,3})"),
     "game": _whole(rf"(?:is|are) (?:a |any |the |my )?games? (?:running|open|on){_NOW}|what game{_IS} (?:running|open){_NOW}|"
                    rf"am i (?:gaming|playing)(?: a game)?{_NOW}"),
 }
@@ -49,7 +53,14 @@ def understand(text: str) -> str | None:
     """Return the wish, or ``None`` if ``text`` is something else.
 
     ``gaming``, ``creation``, ``normal`` and ``end`` change the mode; ``which`` asks for it; ``values``, ``processor``,
-    ``memory``, ``graphics``, ``disk`` and ``temperature`` ask for measurements; ``game`` is not possible yet.
+    ``memory``, ``graphics``, ``disk`` and ``temperature`` ask for measurements; ``game`` asks whether one is running;
+    ``games``, ``add game`` and ``remove game`` are about the user's own list.
     """
     sentence = " ".join(text.split()).strip(" .!?")
     return next((what for what, pattern in _RULES.items() if pattern.fullmatch(sentence)), None)
+
+
+def number_of(text: str) -> int:
+    """Return the number in a request to remove a game, or 0."""
+    match = _RULES["remove game"].fullmatch(" ".join(text.split()).strip(" .!?"))
+    return int(match["number"] or match["other"]) if match else 0

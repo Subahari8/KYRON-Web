@@ -20,6 +20,7 @@ from eren.ai.runtime import FAILURES, RuntimeState, RuntimeStatus
 from eren.conversation.notifications import understand
 from eren.core.contracts import ErenResult, ResultStatus
 from eren.core.web_apps import AppAnswer
+from eren.engines.games import Short
 from shared.storage.notifications import MOST_TEXT, History, Note, NotificationStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -31,6 +32,11 @@ LONG_SECONDS = 15.0  # work that takes longer may end while the user looks elsew
 AGAIN = timedelta(minutes=10)  # the same text of the same source is not repeated within it
 MOST_TOLD = 10
 
+_SHORT = {
+    Short.MEMORY: "During your game the memory was almost full. Closing other programs, for example the browser, can help.",
+    Short.VIDEO: "During your game the video memory was almost full. Lower texture settings in the game can help.",
+    Short.HEAT: "During your game the graphics card was very hot. Please check that air can flow, or lower the settings in the game.",
+}
 _WORK = {"chat": "The AI model's answer", "app": "Opening an application", "file": "Work with files", "window": "Work with a window",
          "sound": "Changing the sound", "typing": "Work in Notepad", "power": "Shutdown or sleep", "steps": "Several steps",
          "downloads": "Work with downloads", "mode": "Changing the mode"}
@@ -198,6 +204,23 @@ class Notifications:
         """Defender did not clearly find a download clean."""
         self.add(CRITICAL, "Downloads", "Windows Defender did not clearly find a download clean. It stays in E:\\Downloads. Please do not open it "
                  "before you have checked it in Windows Security.")
+
+    def game_began(self) -> None:
+        """A game was recognised. Its name is not kept."""
+        self.add(INFORMATION, "Gaming Mode", "A game was recognised, so Gaming Mode was turned on.")
+
+    def game_ended(self) -> None:
+        """The game is over, and the earlier mode is back."""
+        self.add(INFORMATION, "Gaming Mode", "The game has ended, so the earlier mode is back.")
+
+    def short_of(self, what: Short) -> None:
+        """The computer was short of something for a while during a game."""
+        self.add(WARNING, "Gaming Mode", _SHORT[what])
+
+    def game_list_unusable(self) -> None:
+        """The user's own list of games could not be used."""
+        self.add(WARNING, "Gaming Mode", "Your own list of games could not be used. An unreadable file was kept, not deleted. Games from Epic and Steam "
+                 "are recognised all the same.")
 
     def settings_unusable(self, why: str) -> None:
         """The application settings cannot be used."""

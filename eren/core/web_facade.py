@@ -215,6 +215,8 @@ class WebFacade(ErenFacade):
             self._windows.begin()
         if self._downloads is not None:
             self._downloads.begin()
+        if self._modes is not None:
+            self._modes.begin(self._notify_status)
         super().start()
 
     def cancel_answer(self, request_id: int) -> bool:
