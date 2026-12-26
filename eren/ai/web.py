@@ -220,6 +220,11 @@ class WebRuntime(AIRuntime):
         """A model may stay loaded again. The next answer loads it."""
         self._sparing = False
 
+    @property
+    def is_answering(self) -> bool:
+        """Whether a model is answering now."""
+        return self._answering
+
     def answering(self, now: bool) -> None:
         """An answer is being made: a model may be loading, so the watch must not judge it."""
         self._answering = now
@@ -263,12 +268,12 @@ class WebRuntime(AIRuntime):
             return Freed.NO_SERVICE
         end = time.monotonic() + FREE_SECONDS
         models = [model for model in (CHAT_MODEL, CODE_MODEL) if self._api.loaded(model, FREE_LIMIT)]
-        for model in models:
-            try:
-                self._api.unload(model, FREE_LIMIT)
-            except TimeoutError:
-                pass  # it may be unloading all the same; only the next looks tell
+        answering = self._answering
+        self._unload(models)
         while models:
+            if answering and not self._answering:  # the end of an answer can make its model stay again
+                answering = False
+                self._unload(models)
             try:
                 models = [model for model in models if self._api.loaded(model, FREE_LIMIT)]
             except TimeoutError:
@@ -279,6 +284,13 @@ class WebRuntime(AIRuntime):
             if time.monotonic() >= end or self._ended.wait(FREE_PAUSE):
                 return Freed.FAILED
         return Freed.NOTHING
+
+    def _unload(self, models: list[str]) -> None:
+        for model in models:
+            try:
+                self._api.unload(model, FREE_LIMIT)
+            except TimeoutError:
+                pass  # it may be unloading all the same; only the next looks tell
 
     def _job_installed(self) -> None:
         try:
@@ -365,7 +377,7 @@ class WebRuntime(AIRuntime):
 
 
 class WebAIService(AIService):
-    """Answers with the conversation or the coding model; one answer at a time, on EREN's request worker."""
+    """Answers with the conversation or the coding model; one answer at a time, on the thread of ``eren.core.web_answers``."""
 
     def __init__(self, config: AIConfig, runtime: WebRuntime,
                  provider: Callable[[str, SocketSlot], OllamaProvider] = WebProvider) -> None:

@@ -36,6 +36,7 @@ from eren.core.web_data import protected_files
 from eren.core.web_downloads import DownloadControl
 from eren.core.web_facade import WebFacade
 from eren.core.web_files import FileControl
+from eren.core.web_interrupted import Interrupted
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import Notifications
 from eren.core.web_power import PowerControl
@@ -181,6 +182,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         downloads=DownloadControl(downloads, manager, notes=centre, setting=DownloadSettingStore(sorting),
                                   gaming=lambda: modes.mode == GAMING),
         modes=modes,
+        interrupted=Interrupted(manager),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),

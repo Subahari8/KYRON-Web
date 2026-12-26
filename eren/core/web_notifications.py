@@ -175,6 +175,10 @@ class Notifications:
         for line in lines:
             self.add(CRITICAL if any(word in line for word in _SERIOUS) else WARNING, "Recovery", line)
 
+    def interrupted(self) -> None:
+        """This start has found work that was interrupted."""
+        self.add(WARNING, "Recovery", "Work was interrupted when KYRON ended. Ask \"what was interrupted?\", and I tell you what to look at.")
+
     def finished(self, result: ErenResult, seconds: float) -> None:
         """Work has ended that the user did not stop. Only long work is worth a notification."""
         if seconds < LONG_SECONDS or result.kind not in _WORK:

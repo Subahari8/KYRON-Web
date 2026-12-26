@@ -26,6 +26,8 @@ _STOP = _whole(r"(?:stop|cancel|abort|halt)(?: (?:it|that|this|everything|all|wo
 _HELP = _whole(r"what (?:can|could) (?:you|eren) do(?: for me)?|what are you able to do|how can you help(?: me)?|help(?: me)?|"
                r"(?:show|list|tell)(?: me)?(?: (?:all|the|your|my))* commands|what commands (?:do you (?:know|understand|have)|"
                r"are there|can i (?:use|say))|what can i (?:say|ask(?: you)?)")
+_INTERRUPTED = _whole(r"(?:what|which work) (?:was|has been|got|did you) interrupted|(?:was|has) (?:anything|something) (?:been )?interrupted|"
+                      r"(?:show|list)(?: me)? (?:the )?interrupted work|what happened (?:before|during|in|at) the (?:crash|restart)")
 _HINTS = (
     (_whole(r"(?:turn|crank) it up|(?:it is|it'?s) too quiet|i can(?:'?t|not) hear (?:it|anything)"), "increase volume"),
     (_whole(r"turn it down|(?:it is|it'?s) too loud"), "decrease volume"),
@@ -55,6 +57,7 @@ HELP = ("I understand fixed commands. For example:\n"
         "Games: \"is a game running\", \"this is a game\", \"show my games\", \"remove 1 from my games\"\n"
         "Notifications: \"show notifications\", \"quiet mode\", \"normal notifications\"\n"
         "Several steps: \"open notepad and type hello\". And \"stop\" ends what I am doing.\n"
+        "After a crash: \"what was interrupted\"\n"
         "Applications must be ON in System, under Applications. I cannot delete, rename, copy or save files, press keys, start downloads, or "
         "send anything. Everything else you write is conversation.")
 _CANNOT = ((_FILES, "I cannot delete, rename, copy or move files. I can show the folder, for example: open the folder of 2."),
@@ -72,6 +75,11 @@ def is_stop(text: str) -> bool:
 def help_wanted(text: str) -> bool:
     """Whether ``text`` asks what EREN can do."""
     return _HELP.fullmatch(_plain(text)) is not None
+
+
+def interrupted_wanted(text: str) -> bool:
+    """Whether ``text`` asks what was interrupted when KYRON ended."""
+    return _INTERRUPTED.fullmatch(_plain(text)) is not None
 
 
 def hint(text: str) -> str | None:

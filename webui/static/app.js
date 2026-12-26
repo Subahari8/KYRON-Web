@@ -113,6 +113,8 @@ async function begin() {
   if (key !== run) { // another run of KYRON: its conversation begins again, and so do its numbers
     part("talk").replaceChildren();
     waiting.clear();
+    texts.clear();
+    last_line = 0;
     part("pops").replaceChildren();
     shown = 0;
     told = 0;
@@ -165,6 +167,8 @@ async function follow(mine) {
 }
 
 const waiting = new Set(); // messages that have no answer yet
+const texts = new Map(); // their texts, for an answer that does not stand directly below its message
+let last_line = 0; // the request of the last message, or 0 after an answer
 
 function busy(working, step) { // the first one is the one EREN works on
   part("busy").querySelector("span").textContent = step ? "EREN is working: " + step.toLowerCase() + "." : "EREN is working on an answer.";
@@ -198,15 +202,28 @@ function show(updates, known) { // known: the conversation so far, which is no n
   for (const event of updates.events) {
     if (event.number <= shown) continue;
     shown = event.number;
-    if (event.kind === "message") waiting.add(event.request);
-    else waiting.delete(event.request);
+    const question = event.kind === "answer" && last_line !== event.request ? texts.get(event.request) : undefined;
+    if (event.kind === "message") {
+      waiting.add(event.request);
+      texts.set(event.request, event.text);
+    } else {
+      waiting.delete(event.request);
+      texts.delete(event.request);
+    }
+    last_line = event.kind === "message" ? event.request : 0;
     const line = document.createElement("li");
     const who = document.createElement("b");
     const words = document.createElement("span");
     line.className = event.kind === "message" ? "message" : "answer";
     who.textContent = event.kind === "message" ? "You" : "EREN";
     words.textContent = event.text;
-    line.append(who, words);
+    line.append(who);
+    if (question !== undefined) {
+      const to = document.createElement("q");
+      to.textContent = question;
+      line.append(to);
+    }
+    line.append(words);
     page.append(line);
     if (line.className === "answer" && !known) announce();
   }

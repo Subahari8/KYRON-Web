@@ -4,6 +4,7 @@
   no unfinished command. A coding question is conversation too, unless it is a real command for an application
 * a running answer can be stopped, by the user or because KYRON Web stops. A message that only says "stop" does it at
   once: it is noticed when it comes, not after what is running (M5-C)
+* the AI model answers beside everything else, so that commands need not wait for it (``eren.core.web_answers``, M5-H)
 * a message with several steps is done step by step (``eren.core.web_steps``)
 * what the user could miss becomes a notification (``eren.core.web_notifications``)
 * a request to open an application, and the answer to a question about it, is handled before everything else; the
@@ -35,11 +36,13 @@ from eren.ai.web import WebAIService
 from eren.conversation.coding import is_coding_request
 from eren.conversation.control import is_stop
 from eren.conversation.handler import NOT_UNDERSTOOD_MESSAGE, Outcome, OutcomeKind
-from eren.core.contracts import ErenRequest, ErenResult, FacadeState, ResultStatus
+from eren.core.contracts import ErenRequest, ErenResult, FacadeState, FacadeStatus, ResultStatus
 from eren.core.facade import ERROR_MESSAGE, ErenFacade
+from eren.core.web_answers import Answers, Question
 from eren.core.web_apps import AppAnswer, AppControl
 from eren.core.web_downloads import DownloadControl
 from eren.core.web_files import FileControl
+from eren.core.web_interrupted import Interrupted
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import News, Notifications
 from eren.core.web_power import PowerControl
@@ -68,6 +71,8 @@ STOP_SECONDS = 2.0  # for work that has only just begun and cannot be stopped in
 STOPPED = "I stopped what I was doing."
 NOTHING_RUNNING = "Nothing was running."
 NOT_BEGUN = "I did not start this, because you said stop."
+GAMING_NOW = "Gaming Mode has begun meanwhile, so I did not ask the AI model. Please send this message again if you still want an answer."
+_LATER = "later"  # ``ErenResult.kind`` inside this file: the AI model answers later, and nobody gets this result
 
 
 class _Conversation:
@@ -96,12 +101,13 @@ class WebFacade(ErenFacade):
                  workspace_files: FileControl | None = None, typing: TypingControl | None = None,
                  power: PowerControl | None = None, steps: StepControl | None = None,
                  notifications: Notifications | None = None, downloads: DownloadControl | None = None,
-                 modes: ModeControl | None = None, **parts: Any) -> None:
+                 modes: ModeControl | None = None, interrupted: Interrupted | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
         in one message, ``notifications`` keeps what the user could miss, ``downloads`` sorts downloads,
-        ``modes`` holds the present mode and measures how busy the computer is."""
+        ``modes`` holds the present mode and measures how busy the computer is, ``interrupted`` tells what a crash has
+        interrupted."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -114,7 +120,10 @@ class WebFacade(ErenFacade):
         self._notes = notifications
         self._downloads = downloads
         self._modes = modes
-        self._cancelled = 0  # the request that the user has stopped last
+        self._interrupted = interrupted
+        self._beside = Answers(self._answer_beside, self._answered_beside) if chat is not None else None
+        self._forgotten = 0  # how often the user has made EREN forget something
+        self._cancelled: set[int] = set()  # requests that the user has stopped and that have not ended yet
         self._last_id = 0
         self._stopped_before = 0  # earlier messages that have not begun are not started any more
         self._stops: deque[tuple[bool, int]] = deque()  # for every stop: was something running, how many were waiting
@@ -126,10 +135,10 @@ class WebFacade(ErenFacade):
         stop = isinstance(request, ErenRequest) and is_stop(request.text)
         aside = stop and self._downloads is not None and self._downloads.stop_automatic()  # it belongs to no message
         with self._lock:
-            now = self._current
             if stop:
-                self._stopped_before = self._last_id + 1
-                self._stops.append((now is not None or aside, self._pending))
+                beside, self._stopped_before = self._beside, self._last_id + 1  # first, so that the answer worker sees it or is seen
+                now = [one for one in (self._current, beside.current if beside is not None else None) if one is not None]
+                self._stops.append((bool(now) or aside, self._pending + (beside.waiting if beside is not None else 0)))
         try:
             number = super().submit(request)
         except Exception:
@@ -137,14 +146,28 @@ class WebFacade(ErenFacade):
                 self._stops.pop()
             raise
         self._last_id = number
-        if stop and now is not None and not self.cancel_answer(now):
-            threading.Thread(target=self._stop_soon, args=(now,), name="eren-stop", daemon=True).start()
+        for one in now if stop else ():
+            if not self.cancel_answer(one):
+                threading.Thread(target=self._stop_soon, args=(one,), name="eren-stop", daemon=True).start()
         return number
+
+    def status(self) -> FacadeStatus:
+        """Return the present status; also while only the AI model works, EREN is working."""
+        status, beside = super().status(), self._beside
+        if beside is None or status.state not in (FacadeState.IDLE, FacadeState.PROCESSING):
+            return status
+        current, waiting = beside.current, beside.waiting
+        if current is None and not waiting:
+            return status
+        return FacadeStatus(FacadeState.PROCESSING, status.pending + waiting, status.current_request if status.current_request is not None else current)
+
+    def _is_done_now(self, request_id: int) -> bool:
+        return self._current == request_id or (self._beside is not None and self._beside.current == request_id)
 
     def _stop_soon(self, request_id: int) -> None:
         """Work that has only just begun may not be ready to be stopped in its first moment."""
         end = time.monotonic() + STOP_SECONDS
-        while time.monotonic() < end and self._current == request_id and not self.cancel_answer(request_id):
+        while time.monotonic() < end and self._is_done_now(request_id) and not self.cancel_answer(request_id):
             time.sleep(0.05)
 
     def notifications(self) -> Notifications | None:
@@ -218,15 +241,34 @@ class WebFacade(ErenFacade):
             self._downloads.begin()
         if self._modes is not None:
             self._modes.begin(self._notify_status)
+        if self._beside is not None:
+            self._beside.start()
         super().start()
+        if self._interrupted is not None and self._notes is not None and self._interrupted.found():
+            self._notes.interrupted()
 
     def cancel_answer(self, request_id: int) -> bool:
         """Stop the work on ``request_id`` if it is being done now: a countdown, a search for files, waiting for an
         application, Notepad, a file, a window or the sound, or the model's answer. Never waits. It ends no application.
+
+        The page names its oldest message. If that is one for the AI model, a command that runs beside it is stopped too:
+        whoever presses Stop during the countdown to a shutdown means the countdown.
         """
+        if self._beside is not None and self._beside.current == request_id and self._answers is not None:
+            self._cancelled.add(request_id)
+            stopped, command = self._answers.cancel(), self._current
+            if not stopped:
+                self._cancelled.discard(request_id)
+            return (command is not None and self._cancel_command(command)) or stopped
+        return self._cancel_command(request_id)
+
+    def _cancel_command(self, request_id: int) -> bool:
+        if self._current != request_id:
+            return False
+        self._cancelled.add(request_id)
         stopped = self._cancel_work(request_id)
-        if stopped:
-            self._cancelled = request_id
+        if not stopped:
+            self._cancelled.discard(request_id)
         return stopped
 
     def _cancel_work(self, request_id: int) -> bool:
@@ -236,14 +278,18 @@ class WebFacade(ErenFacade):
         if now and any(part is not None and part.cancel() for part in (
                 self._apps, self._power, self._modes, self._downloads, self._typing, self._workspace_files, self._sound, self._windows)):
             return True
-        return steps or (now and self._answers is not None and self._answers.cancel())
+        return steps
 
     def stop(self) -> None:
         """Stop a running answer first: nobody will read it, and it must not hold up the stop."""
         if self._steps is not None:
             self._steps.close()
+        if self._beside is not None:
+            self._beside.close()
         if self._answers is not None:
             self._answers.close()
+        if self._beside is not None:
+            self._beside.join()
         if self._apps is not None:
             self._apps.close()
         if self._power is not None:
@@ -266,9 +312,19 @@ class WebFacade(ErenFacade):
         """Answer, and keep a notification if it took long and nobody stopped it."""
         began = time.monotonic()
         result = self._answer_now(request_id, request)
-        if self._notes is not None and self._cancelled != request_id and self._state is not FacadeState.STOPPED:
-            self._notes.finished(result, time.monotonic() - began)
+        if result.kind != _LATER:
+            self._keep_note(request_id, result, began)
         return result
+
+    def _keep_note(self, request_id: int, result: ErenResult, began: float) -> None:
+        stopped = request_id in self._cancelled
+        self._cancelled.discard(request_id)
+        if self._notes is not None and not stopped and self._state is not FacadeState.STOPPED:
+            self._notes.finished(result, time.monotonic() - began)
+
+    def _notify_result(self, result: ErenResult) -> None:
+        if result.kind != _LATER:
+            super()._notify_result(result)
 
     def _answer_now(self, request_id: int, request: ErenRequest) -> ErenResult:
         """Look for a stop, several steps and then a request for one of the parts; never logs a text."""
@@ -293,6 +349,8 @@ class WebFacade(ErenFacade):
                 if answer is None and self._steps is not None:
                     self._kind, self._name = CONTROL_RESULT_KIND, "control"
                     answer = self._steps.last(request.text)
+                if answer is None and self._interrupted is not None:
+                    answer = self._interrupted.answer(request.text)
         except Exception as error:  # noqa: BLE001 - every failure becomes an error result
             _LOGGER.error("EREN request %d %s failed: %s.", request_id, self._name, type(error).__name__)
             return ErenResult(request_id=request_id, status=ResultStatus.ERROR, kind=self._kind,
@@ -366,7 +424,11 @@ class WebFacade(ErenFacade):
         return answer
 
     def _answer_chat(self, request_id: int, text: str, outcome: Outcome) -> ErenResult:
+        gaming = self.mode() == "gaming"  # and no question then means that the user has said yes
         question = self._modes.ask_before_ai(text) if self._modes is not None else None
+        if question is None and self._beside is not None:
+            self._beside.add(request_id, text, outcome, agreed=gaming, forgotten=self._forgotten)
+            return ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=_LATER, message="", reason=_LATER)
         if question is None:
             return super()._answer_chat(request_id, text, outcome)
         _LOGGER.info("EREN request %d completed (mode: question before the AI model).", request_id)
@@ -376,5 +438,37 @@ class WebFacade(ErenFacade):
     def _answer_memory(self, request_id: int, command: MemoryCommand, outcome: Outcome) -> ErenResult:
         result = super()._answer_memory(request_id, command, outcome)
         if command.kind is CommandKind.FORGET and self._session is not None:
+            self._forgotten += 1  # before the conversation is cleared, so that an answer that ends now is noticed
             self._session.clear()
         return result
+
+    # -- on the thread of the AI model's answers ----------------------------------------------------------------------
+
+    def _answer_beside(self, question: Question) -> ErenResult:
+        """Let the AI model answer, unless the user has said stop or Gaming Mode has begun meanwhile."""
+        try:
+            self._notify_status()
+            return self._answer_question(question)
+        except Exception as error:  # noqa: BLE001 - the next message must still get an answer
+            _LOGGER.error("EREN request %d chat failed: %s.", question.request, type(error).__name__)
+            return ErenResult(request_id=question.request, status=ResultStatus.ERROR, kind="chat", message=ERROR_MESSAGE,
+                              reason=type(error).__name__, error=type(error).__name__)
+
+    def _answer_question(self, question: Question) -> ErenResult:
+        if question.request < self._stopped_before:
+            return ErenResult(request_id=question.request, status=ResultStatus.UNSUPPORTED, kind=CONTROL_RESULT_KIND, message=NOT_BEGUN,
+                              reason="not begun")
+        if self._modes is not None and not self._modes.may_answer(question.agreed):
+            return ErenResult(request_id=question.request, status=ResultStatus.UNSUPPORTED, kind=MODE_RESULT_KIND, message=GAMING_NOW,
+                              reason="gaming mode")
+        result = super()._answer_chat(question.request, question.text, question.outcome)
+        if question.forgotten != self._forgotten and self._session is not None:
+            self._session.clear()  # what the user wanted to be forgotten may be in this message or answer
+        if self._modes is not None and not question.agreed:
+            self._modes.ai_ended()
+        return result
+
+    def _answered_beside(self, question: Question, result: ErenResult) -> None:
+        self._keep_note(question.request, result, question.began)
+        self._notify_result(result)
+        self._notify_status()

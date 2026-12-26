@@ -227,6 +227,19 @@ def test_while_eren_works_the_page_says_so_and_the_answer_can_be_stopped(tab, si
     tab.until("document.getElementById('busy').hidden")
 
 
+def test_an_answer_that_comes_later_shows_its_question(tab, site):
+    """Since M5-H a command can be answered before an earlier message to the AI model."""
+    tab.write("tell me a <b>story</b>")
+    tab.until("document.querySelectorAll('#talk .message').length === 1")
+    tab.write("mute")
+    tab.until("document.querySelectorAll('#talk .message').length === 2")
+    site.messages.on_result(result(2, "The sound is off."))
+    site.messages.on_result(result(1, "Once upon a time"))
+    tab.shows("Once upon a time")
+    assert tab.run("[...document.querySelectorAll('#talk .answer')].map(e => (e.querySelector('q') || {}).textContent || '')") == [
+        "", "tell me a <b>story</b>"]
+
+
 @pytest.mark.parametrize("state, external, words", [
     (RuntimeState.CHECKING, False, "Preparing"), (RuntimeState.LOADING, False, "Preparing"),
     (RuntimeState.AVAILABLE, True, "Available"), (RuntimeState.READY, False, "Ready"),

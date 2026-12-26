@@ -243,7 +243,8 @@ def test_stop_ends_the_models_answer(with_model, fake):  # noqa: F811
     assert wait_for(lambda: len(chats(fake)) == 1)
     with_model.submit(ErenRequest("stop"))
     assert wait_for(lambda: len(results.results) == 2, 5)
-    assert [one.message for one in results.results] == ["I stopped this answer.", web_facade.STOPPED] and len(chats(fake)) == 1
+    # the model answers on its own thread since M5-H, so either may come first
+    assert {one.message for one in results.results} == {"I stopped this answer.", web_facade.STOPPED} and len(chats(fake)) == 1
 
 
 def test_work_that_cannot_be_stopped_in_its_first_moment_is_stopped_soon(made, monkeypatch):

@@ -174,6 +174,15 @@ class ModeControl:
         """That one answer has been given; the next one needs a new yes."""
         self._agreed = False
 
+    def may_answer(self, agreed: bool) -> bool:
+        """Whether the AI model may answer a message that has waited; Gaming Mode may have begun meanwhile."""
+        return agreed or self._mode != GAMING
+
+    def ai_ended(self) -> None:
+        """The AI model has answered. If Gaming Mode began meanwhile, it still has to leave the video memory."""
+        if self._mode == GAMING and self._runtime is not None:
+            self._runtime.spare_memory()
+
     # -- the parts -------------------------------------------------------------------------------------------------
 
     def _gaming(self) -> AppAnswer:
@@ -188,6 +197,9 @@ class ModeControl:
         """Free the video memory and say what came of it; wait a few seconds at most."""
         if self._runtime is None:
             return ""
+        if self._runtime.is_answering:
+            self._runtime.spare_memory()
+            return _FREED[Freed.LATER]
         self._stopped.clear()
         self._waiting = True
         try:

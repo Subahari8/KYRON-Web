@@ -122,6 +122,7 @@ main { grid-area: main; position: relative; min-width: 0; min-height: 0; display
 #talk:empty { display: none; }
 #talk li { max-width: 82%; padding-left: 14px; border-left: 2px solid var(--violet); color: var(--text); }
 #talk li b { display: block; font-weight: 600; font-size: 13px; color: var(--soft); }
+#talk li q { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--soft); }
 #talk li span { white-space: pre-wrap; overflow-wrap: anywhere; }
 #talk li.message { align-self: flex-end; padding: 8px 14px; border: 0; border-radius: 12px 12px 3px 12px; background: #1A1440; }
 #nothing { display: none; margin: auto; color: var(--soft); }
