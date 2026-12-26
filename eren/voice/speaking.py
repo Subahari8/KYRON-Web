@@ -45,6 +45,7 @@ class Speaking:
         self._at_work, self._guard = threading.Lock(), threading.Lock()
         self._idle = Idle(self.rest, lambda: IDLE_SECONDS, "eren-speaker-rest")
         self._answers: OrderedDict[int, tuple[str, ...]] = OrderedDict()
+        self._before: dict[int, tuple[str, ...]] = {}
         self.also: Callable[[], bool] = lambda: False  # whether the voice is needed for something else, too
         self._open = self._wanted = False  # KYRON's start is complete; the voice was wanted before that
         self._on = self._changed = self._closed = self._unreadable = False
@@ -92,6 +93,7 @@ class Speaking:
         with self._guard:
             self._on = on
             self._answers.clear()
+            self._before.clear()
         if on:
             self.prepare()
         else:
@@ -109,9 +111,15 @@ class Speaking:
         """Remember what to say for an answer."""
         if self._may_speak():
             with self._guard:
-                self._answers[result.request_id] = aloud(result)
+                self._answers[result.request_id] = (*self._before.pop(result.request_id, ()), *aloud(result))
                 while len(self._answers) > KEPT:
                     self._answers.popitem(last=False)
+
+    def keep_before(self, result: ErenResult) -> None:
+        """Remember what to say before the answer to the same message: a card from EREN's experience."""
+        if self._may_speak():
+            with self._guard:
+                self._before = {result.request_id: aloud(result)}
 
     def sound(self, request: int, piece: int) -> bytes:
         """Return the sound of sentence number ``piece``, counted from 0, of one answer; empty if there is none."""
@@ -155,6 +163,7 @@ class Speaking:
         self._speaker.close()
         with self._guard:
             self._answers.clear()
+            self._before.clear()
 
     # -- the parts -----------------------------------------------------------------------------------------------------------
 

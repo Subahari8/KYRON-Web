@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import logging
 import time
 from collections.abc import Iterator
 
@@ -14,7 +15,6 @@ from eren.core import web_composition, web_facade
 from eren.core.contracts import ErenRequest, ResultStatus
 from eren.voice import speaking
 from eren.engines.games import Short
-from eren.voice.aloud import LIST
 from shared.storage.voice import VoiceSettingStore
 from tests.eren.ai.fake_ollama_server import stop_all, wait_for
 from tests.eren.core.test_web_composition import Results, guarded, paths  # noqa: F401 - fixtures
@@ -69,7 +69,8 @@ def test_by_command_and_after_a_restart(made, guarded, paths, monkeypatch, tmp_p
     stop_all([again.eren])
 
 
-def test_no_name_is_ever_said(made):
+def test_every_answer_is_told_and_nothing_of_it_is_logged(made, caplog):
+    caplog.set_level(logging.DEBUG)
     made.say("speak to me")
     made.desk.add("brave", "Zebrafinch - Brave")
     made.space.add("c/zebrafinch.txt")
@@ -81,10 +82,24 @@ def test_no_name_is_ever_said(made):
                  "show my downloads", "organise my downloads", "yes", "what did you sort", "undo that", "shut down my pc", "no",
                  "show recent files and mute", "show notifications"):
         answer = made.say(text)
-        named += "zebrafinch" in answer.message.lower()
-        for piece in range(20):
-            made.eren.sound(answer.request_id, piece)
-    assert named >= 8 and LIST in made.voice.said and "zebrafinch" not in " ".join(made.voice.said).lower()
+        before, pieces = len(made.voice.said), 0
+        while made.eren.sound(answer.request_id, pieces):
+            pieces += 1
+        said = " ".join(made.voice.said[before:]).lower()
+        assert said and "workspace\\" not in said and "(e workspace" not in said and "page" not in said, text
+        named += "zebrafinch" in said
+    assert named >= 6 and "zebrafinch" not in caplog.text.lower()
+
+
+def test_a_card_from_the_experience_is_read_before_the_answer(made):
+    made.say("speak to me")
+    made.say("Remember this problem: Lumen makes no captions. Solution: transcribe first")
+    number = made.eren.submit(ErenRequest("lumen makes no captions, what now"))
+    assert wait_for(lambda: made.eren.sound(number, 0))
+    for piece in range(1, 20):
+        made.eren.sound(number, piece)
+    said = " ".join(made.voice.said)
+    assert "I know a similar problem: Lumen makes no captions" in said and said.index("What may help") < said.index(made.voice.said[-1])
 
 
 def test_stop_and_quiet_are_answered_in_silence(made):

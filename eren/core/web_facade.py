@@ -559,6 +559,8 @@ class WebFacade(ErenFacade):
         line, self._note = known
         _LOGGER.info("EREN request %d: a card fits (experience).", request_id)
         card = ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=CARD_RESULT_KIND, message=line, reason="experience: card")
+        if self._speaking is not None:
+            self._speaking.keep_before(card)
         super()._notify_result(card)
 
     def _command(self, text: str) -> AppAnswer | None:
