@@ -11,7 +11,7 @@ and the listed web sites and searches in Brave, and since M5-B1 the one that man
 the one for the system volume, and since M5-B3 the one that opens files of the two workspaces, and since M5-B2 the one
 that types into Notepad. Since M5-B5 also the one for shutdown and sleep, and since M5-E1 the one that sorts
 downloads. Since M5-F1 EREN also reads how busy the computer is, which needs no executor,
-and since M5-F2 it notices games. Left out, so that this EREN cannot reach them: the executors that control Blender, Godot, Premiere and OBS.
+and since M5-F2 it notices games. Since VO1 a recording can become text, which needs no executor either. Left out, so that this EREN cannot reach them: the executors that control Blender, Godot, Premiere and OBS.
 A command for them becomes a mission that is refused; what is no command is answered by the local model.
 
 EREN writes to named loggers only (ADR-011 D16). The application attaches the log files and reads the
@@ -59,6 +59,7 @@ from eren.execution.registry import ExecutorRegistry
 from eren.files.folders import FolderStore
 from eren.files.service import FileDiscovery
 from eren.memory.user_memory import UserMemory
+from eren.voice.listening import Listening
 from shared.configuration.experimental_paths import ExperimentalPaths
 from shared.configuration.original_guard import PathIsolationError, guard_is_active
 from shared.storage.downloads import DownloadSettingStore
@@ -115,6 +116,11 @@ def create_system() -> SystemState:
 def create_games(own_list: Path, system: SystemState) -> GameWatch:
     """Return what notices games. A test replaces this function, so that none looks at the user's programs."""
     return GameWatch(GameListStore(own_list), system.values)
+
+
+def create_voice(folder: Path, gaming: Callable[[], bool]) -> Listening:
+    """Return what understands recordings. A test replaces this function, so that none starts the real program."""
+    return Listening(folder, gaming=gaming)
 
 
 def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
@@ -183,6 +189,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
                                   gaming=lambda: modes.mode == GAMING),
         modes=modes,
         interrupted=Interrupted(manager),
+        voice=create_voice(paths.speech, lambda: modes.mode == GAMING),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),

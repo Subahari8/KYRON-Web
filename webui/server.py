@@ -279,6 +279,8 @@ class LocalServer:
     def _result(self, client: _Connection, route: Route, body: bytes) -> _Content:
         if route in self._files:
             return self._files[route]
+        if route is Route.VOICE:
+            return _json(self._messages.hear(self._gate.sound(body)))
         value = self._gate.value(route, body)
         if route is Route.CANCEL:
             return _json({"stopped": self._messages.cancel(value)})

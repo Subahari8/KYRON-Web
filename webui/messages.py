@@ -74,6 +74,7 @@ class Updates:
     step: str = ""  # which of several steps EREN is doing, without what it is
     news: News = News()  # about the notifications
     mode: str = "normal"  # normal, gaming or creation
+    voice: str = ""  # why voice cannot be used, or empty
 
 
 class Messages:
@@ -135,6 +136,10 @@ class Messages:
         """Return how busy the computer is now (``SystemValues``); what cannot be read is ``None``."""
         return asdict(self._eren.system_values())
 
+    def hear(self, sound: bytes) -> dict[str, object]:
+        """Return the ``text`` of a recording, or the ``problem``. It is not sent to EREN and kept nowhere."""
+        return asdict(self._eren.hear(sound))
+
     def _centre(self) -> Notifications | None:
         return self._eren.notifications() if hasattr(self._eren, "notifications") else None  # Desktop's has none
 
@@ -165,7 +170,8 @@ class Messages:
                 after = 0
             self._changed.wait_for(lambda: self._latest > after or self._closing, timeout)
             return Updates(tuple(event for event in self._events if event.number > after), self._latest,
-                           self._state.value, self._model, after < self._dropped, self._closing, self._step, self._news, self._mode)
+                           self._state.value, self._model, after < self._dropped, self._closing, self._step, self._news, self._mode,
+                           getattr(self._eren, "voice_problem", lambda: "Voice is not available.")())
 
     def close(self) -> None:
         """Free all waiting pages at once and take no more messages; may be called again."""

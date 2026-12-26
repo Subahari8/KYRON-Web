@@ -12,6 +12,7 @@
 * then a request to shut the computer down or put it to sleep (``eren.core.web_power``)
 * then a request about the three modes or about how busy the computer is (``eren.core.web_modes``); in Gaming Mode EREN
   asks before the AI model answers
+* a recording becomes text for the user to read; it is no message to EREN (``eren.voice.listening``, VO1)
 * then a request about downloads (``eren.core.web_downloads``)
 * then a request to type into Notepad or to scroll it (``eren.core.web_typing``)
 * then a request to find or open files (``eren.core.web_files``), then one about the system volume
@@ -54,6 +55,7 @@ from eren.engines.apps import AppsView, SettingsProblem  # noqa: F401 - the page
 from eren.engines.system import SystemValues
 from eren.memory.commands import CommandKind, MemoryCommand
 from eren.planning.plan import is_mission_request
+from eren.voice.listening import Heard, Listening
 
 _LOGGER = logging.getLogger(__name__)
 APP_RESULT_KIND = "app"  # ``ErenResult.kind`` of an answer about an application
@@ -70,6 +72,7 @@ CONTROL_RESULT_KIND = "control"  # and about stop, what EREN can do, and what it
 STOP_SECONDS = 2.0  # for work that has only just begun and cannot be stopped in its first moment
 STOPPED = "I stopped what I was doing."
 NOTHING_RUNNING = "Nothing was running."
+NO_VOICE = "Voice is not available."
 NOT_BEGUN = "I did not start this, because you said stop."
 GAMING_NOW = "Gaming Mode has begun meanwhile, so I did not ask the AI model. Please send this message again if you still want an answer."
 _LATER = "later"  # ``ErenResult.kind`` inside this file: the AI model answers later, and nobody gets this result
@@ -101,13 +104,14 @@ class WebFacade(ErenFacade):
                  workspace_files: FileControl | None = None, typing: TypingControl | None = None,
                  power: PowerControl | None = None, steps: StepControl | None = None,
                  notifications: Notifications | None = None, downloads: DownloadControl | None = None,
-                 modes: ModeControl | None = None, interrupted: Interrupted | None = None, **parts: Any) -> None:
+                 modes: ModeControl | None = None, interrupted: Interrupted | None = None,
+                 voice: Listening | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
         in one message, ``notifications`` keeps what the user could miss, ``downloads`` sorts downloads,
         ``modes`` holds the present mode and measures how busy the computer is, ``interrupted`` tells what a crash has
-        interrupted."""
+        interrupted, ``voice`` turns a recording into text."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -120,7 +124,8 @@ class WebFacade(ErenFacade):
         self._notes = notifications
         self._downloads = downloads
         self._modes = modes
-        self._interrupted = interrupted
+        self._interrupted, self._voice = interrupted, voice
+        self._was_gaming = False
         self._beside = Answers(self._answer_beside, self._answered_beside) if chat is not None else None
         self._forgotten = 0  # how often the user has made EREN forget something
         self._cancelled: set[int] = set()  # requests that the user has stopped and that have not ended yet
@@ -190,6 +195,21 @@ class WebFacade(ErenFacade):
     def system_values(self) -> SystemValues:
         """Return how busy the computer is now. It may take a few seconds; what cannot be read is ``None``."""
         return self._modes.values() if self._modes is not None else SystemValues()
+
+    def voice_problem(self) -> str:
+        """Return why voice cannot be used, or an empty text."""
+        return self._voice.problem() if self._voice is not None else NO_VOICE
+
+    def hear(self, sound: bytes) -> Heard:
+        """Return what was said in a recording. It may take a few seconds. EREN does nothing with it."""
+        return self._voice.hear(sound) if self._voice is not None else Heard(problem=NO_VOICE)
+
+    def _notify_status(self) -> None:
+        gaming = self.mode() == "gaming"
+        if gaming and not self._was_gaming and self._voice is not None:
+            self._voice.rest()  # the memory is for the game
+        self._was_gaming = gaming
+        super()._notify_status()
 
     def progress(self) -> str:
         """Return which of several steps is being done ("Step 2 of 3"), or an empty text."""
@@ -282,6 +302,8 @@ class WebFacade(ErenFacade):
 
     def stop(self) -> None:
         """Stop a running answer first: nobody will read it, and it must not hold up the stop."""
+        if self._voice is not None:
+            self._voice.close()
         if self._steps is not None:
             self._steps.close()
         if self._beside is not None:

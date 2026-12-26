@@ -30,6 +30,7 @@ ORIGIN = f"http://{HOST}"
 KEY_HEADER = "X-KYRON-Key"
 CODE_SECONDS = 60.0
 MAX_BODY = 16 * 1024  # bytes; EREN's longest message needs about half
+MAX_VOICE = 336 * 1024  # bytes of a recording of 10.5 seconds; only for ``Route.VOICE``
 MAX_NUMBER = 2**53  # the largest whole number that a page can count to safely
 
 _LENGTH = re.compile("[0-9]+")
@@ -57,6 +58,7 @@ class Route(Enum):
     NOTES_CLEAR_CRITICAL = "notes-clear-critical"
     QUIET = "quiet"
     SYSTEM = "system"
+    VOICE = "voice"
 
 
 _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path on the disk
@@ -78,6 +80,7 @@ _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path 
     "/api/notes-clear-critical": ("POST", Route.NOTES_CLEAR_CRITICAL),
     "/api/quiet": ("POST", Route.QUIET),
     "/api/system": ("POST", Route.SYSTEM),
+    "/api/voice": ("POST", Route.VOICE),
 }
 _FIELDS: dict[Route, tuple[str, type]] = {
     Route.SIGN_IN: ("code", str), Route.MESSAGE: ("text", str), Route.UPDATES: ("after", int),
@@ -164,7 +167,7 @@ class Gate:
             raise Refused(405, "This cannot be done here.")
         if "transfer-encoding" in found:
             raise Refused(400, "The content must have a plain length.")
-        if route not in _FIELDS:
+        if route not in _FIELDS and route is not Route.VOICE:
             if found.get("content-length", "0") != "0":
                 raise Refused(400, "No content is expected here.")
             return Admitted(route, 0)
@@ -172,9 +175,25 @@ class Gate:
             raise Refused(403, "Only KYRON Web's own page may ask.")
         if route is not Route.SIGN_IN and not self._sign_in.knows(found.get(KEY_HEADER.lower(), "")):
             raise Refused(401, "The page is not signed in.", slow=True)
+        if route is Route.VOICE:
+            if found.get("content-type") != "application/octet-stream":
+                raise Refused(415, "The content must be a recording.")
+            return Admitted(route, _length(found.get("content-length"), MAX_VOICE))
         if found.get("content-type") != "application/json":
             raise Refused(415, "The content must be JSON.")
         return Admitted(route, _length(found.get("content-length")))
+
+    def sound(self, body: bytes) -> bytes:
+        """Return a recording: whole samples of 16 bits, not too many.
+
+        Raises:
+            Refused: If the content is not exactly that.
+        """
+        if len(body) > MAX_VOICE:
+            raise _too_long()
+        if not body or len(body) % 2:
+            raise Refused(400, "The content is not as expected.")
+        return body
 
     def value(self, route: Route, body: bytes) -> str | int:
         """Return the one value that the content for ``route`` must hold, and nothing else.
@@ -219,12 +238,12 @@ def _relevant(headers: Iterable[tuple[str, str]]) -> dict[str, str]:
     return found
 
 
-def _length(text: str | None) -> int:
+def _length(text: str | None, most: int = MAX_BODY) -> int:
     if text is None:
         raise Refused(411, "The length of the content is missing.")
     if not _LENGTH.fullmatch(text):
         raise Refused(400, "The length of the content is not a number.")
-    if len(text) > 9 or int(text) > MAX_BODY:
+    if len(text) > 9 or int(text) > most:
         raise _too_long()
     return int(text)
 

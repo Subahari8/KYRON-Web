@@ -55,6 +55,8 @@ ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender
                                "eren/engines/system.py": {"integrations.windows.system"},
                                # Web M5-F2: which program is in front and whether it is a game (Owner decision MO-9).
                                "eren/engines/games.py": {"integrations.windows.games"},
+                               # Web VO1: KYRON's own speech program, on this computer only (Owner decisions VO-3 to VO-5).
+                               "eren/voice/listening.py": {"integrations.speech.whisper"},
                                # M9 (AI-010; ADR-011 D3 places the Ollama provider in eren/ai; AA-3): the local
                                # Ollama provider is the only EREN module that may use HTTP and sockets, and the AI
                                # configuration may parse its base URL. Nothing else in eren gains network access.
@@ -68,7 +70,7 @@ ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender
                                # address parsing. No network library.
                                "eren/engines/web.py": {"urllib.parse", "webbrowser"}}
 # M4 added eren/planning and eren/execution; M5 added eren/files.
-EMPTY_PACKAGES = ("voice", "vision")  # M6 adds eren/engines/blender.py; M9 (AI-010) fills eren/ai and eren/memory
+EMPTY_PACKAGES = ("vision",)  # Web VO1 fills eren/voice; M6 adds eren/engines/blender.py; M9 (AI-010) fills eren/ai and eren/memory
 
 
 def _relative(path: Path) -> str:
@@ -137,6 +139,13 @@ def test_only_nine_engines_use_the_windows_layer() -> None:
     assert [user for user in users if not user.startswith("integrations/windows/")] == [
         "eren/engines/apps.py", "eren/engines/downloads.py", "eren/engines/files.py", "eren/engines/games.py", "eren/engines/power.py", "eren/engines/sound.py",
         "eren/engines/system.py", "eren/engines/typing.py", "eren/engines/windows.py"]
+
+
+def test_only_listening_uses_the_speech_program() -> None:
+    users = [_relative(path) for folder in ("eren", "webui", "desktop", "shared", "integrations")
+             for path in (REPO_ROOT / folder).rglob("*.py")
+             if any(name.startswith("integrations.speech") for name in _imports(ast.parse(path.read_text(encoding="utf-8"))))]
+    assert users == ["eren/voice/listening.py"]
 
 
 def test_later_eren_packages_are_still_empty() -> None:

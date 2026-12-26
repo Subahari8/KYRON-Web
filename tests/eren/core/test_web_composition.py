@@ -129,7 +129,8 @@ def test_every_store_has_its_own_explicit_runtime_path(guarded, paths):
         paths.memory, paths.missions, paths.briefing, paths.forgotten, paths.backup_config, paths.notifications,
         paths.apps_config, paths.web_config, paths.games_config, paths.downloads_config,  # Web M5-A, M5-F2, M5-E3
         paths.backups / "forgotten.json", paths.backups / "forgotten.unfinished",
-        paths.runtime.parent / "protection" / "backup-key.sealed",  # the one path beside the runtime folder (M3)
+        paths.runtime.parent / "protection" / "backup-key.sealed",  # beside the runtime folder (M3)
+        paths.runtime.parent / "speech",  # the speech program, which is only read and started (Web VO1)
         paths.files_root / "index.sqlite3", paths.files_root / "folders.json",
         paths.backups / "user_memory.json", paths.backups / "missions.json", paths.backups / "folders.json",
         paths.backups / "user_memory.unfinished", paths.backups / "missions.unfinished", paths.backups / "folders.unfinished",

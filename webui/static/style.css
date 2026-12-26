@@ -145,7 +145,11 @@ main { grid-area: main; position: relative; min-width: 0; min-height: 0; display
 #send:disabled, #text:placeholder-shown ~ #send { background: #1C1A3C; color: var(--soft); cursor: default; }
 #send .icon { width: 20px; height: 20px; }
 /* Home has the same field in normal mode as well, as its large input under EREN, after the Owner's picture */
-:is(#mic, #tools, #unified) { display: none; }
+:is(#tools, #unified) { display: none; }
+#mic { flex: none; width: 42px; height: 42px; display: grid; place-items: center; margin-left: -14px; border: 1.5px solid #4A35B8; border-radius: 50%; background: radial-gradient(#1C1450, var(--inset)); color: #B9A8FF; touch-action: none; }
+#mic:hover { border-color: var(--violet); color: var(--text); }
+#mic[aria-pressed=true] { border-color: var(--cyan); color: #FFF; box-shadow: 0 0 22px rgba(0, 205, 255, .7); }
+#mic:disabled { color: var(--soft); cursor: default; }
 [data-place=home]:not(.open) #conversation { display: block; grid-area: 2 / 1; padding: 0 24px 16px; }
 [data-place=home]:not(.open) #lines { display: none; }
 [data-place=home]:not(.open) #form {
@@ -153,8 +157,9 @@ main { grid-area: main; position: relative; min-width: 0; min-height: 0; display
   background: radial-gradient(circle at 0 50%, #17104D, transparent 190px) padding-box, linear-gradient(var(--inset), var(--inset)) padding-box, linear-gradient(100deg, #A77BFF, #4A35B8 45%, #4A35B8 60%, #A77BFF) border-box;
   box-shadow: 0 0 44px rgba(123, 92, 255, .38);
 }
-[data-place=home]:not(.open) #mic { grid-area: 1 / 1 / 3 / 2; display: grid; place-items: center; width: 74px; height: 74px; border: 1.5px solid #4A35B8; border-radius: 50%; background: radial-gradient(#1C1450, var(--inset)); color: var(--soft); cursor: default; }
-#mic .icon { width: 32px; height: 32px; }
+[data-place=home]:not(.open) #mic { grid-area: 1 / 1 / 3 / 2; width: 74px; height: 74px; margin: 0; }
+#mic .icon { width: 20px; height: 20px; }
+[data-place=home]:not(.open) #mic .icon { width: 32px; height: 32px; }
 [data-place=home]:not(.open) #text { width: 100%; max-height: 16vh; padding: 8px 0; font-size: 17px; }
 [data-place=home]:not(.open) #tools { display: flex; justify-content: space-between; max-width: 440px; }
 #tools button { display: grid; justify-items: center; gap: 3px; min-width: 44px; padding: 4px; border: 0; border-radius: 8px; background: none; font-size: 13px; color: var(--text); }

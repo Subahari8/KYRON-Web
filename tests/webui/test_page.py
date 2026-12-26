@@ -1028,6 +1028,7 @@ def test_home_has_the_input_under_eren(tab, width, height):
     tools = "[...document.querySelectorAll('#tools button')].map(e => [e.innerText.trim(), e.disabled])"
     assert tab.run(tools) == [["Type", False], ["File", True], ["Image", True], ["PDF", True], ["Code", True]]
     assert tab.run("document.getElementById('mic').disabled") and seen(tab, "#mic") and seen(tab, "#send")
+    assert tab.run("document.getElementById('mic').title") == "Voice is not available."  # this stand-in for EREN has none
     said = tab.run("document.getElementById('conversation').innerText")
     assert "coming soon" in said.lower() and "listening" not in tab.run("document.body.innerText").lower()
     core, field, main = boxes(tab, "#name", "#form", "main")
@@ -1374,7 +1375,8 @@ def test_develop_has_nothing_to_type_into_and_asks_the_server_for_nothing_new(de
         "/", "/app.js", "/style.css", "/logo.webp", "/api/sign-in", "/api/message", "/api/updates",
         "/api/cancel", "/api/apps", "/api/app-on", "/api/app-off", "/api/apps-reset",  # Web M5-A: only permissions, nothing that opens
         "/api/notes", "/api/notes-read", "/api/notes-clear", "/api/notes-clear-critical", "/api/quiet",  # Web M5-D
-        "/api/system"}  # Web M5-F1: only reads how busy the computer is
+        "/api/system",  # Web M5-F1: only reads how busy the computer is
+        "/api/voice"}  # Web VO1: only turns a recording into text
     assert site.eren.requests == []
 
 

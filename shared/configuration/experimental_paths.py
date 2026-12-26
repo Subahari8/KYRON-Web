@@ -77,6 +77,7 @@ class ExperimentalPaths:
         self.files_root = data / "files"  # folders.json and index.sqlite3
         self.logs = self.runtime / "logs"
         self.protection = self.runtime.parent / "protection"  # sealed records, apart from the data (M3)
+        self.speech = self.runtime.parent / "speech"  # the speech program, apart from the data; only read (Web VO1)
         self.cache = self.runtime / "cache"
         self.backups = self.runtime / "backups"
         self.locks = self.runtime / "locks"

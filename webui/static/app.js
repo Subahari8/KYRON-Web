@@ -71,10 +71,13 @@ function core(name) {
 function allow(yes) {
   part("text").disabled = !yes;
   part("send").disabled = !yes || sending;
+  if (!yes) drop("");
+  mic_is();
 }
 
 function end(text, name = "Unknown") {
   session += 1;
+  drop("");
   key = null;
   sessionStorage.removeItem(KEY);
   core(name);
@@ -193,6 +196,8 @@ part("halt").addEventListener("click", async () => {
 function show(updates, known) { // known: the conversation so far, which is no news
   core(CORE[updates.state] || "Unknown");
   mode_is(updates.mode);
+  no_voice = updates.voice;
+  mic_is();
   const model = updates.model;
   part("model").querySelector("b").textContent = part("system-model").textContent =
     (MODEL[model.state] || MODEL.unavailable) + (model.problem ? " (" + model.problem + ")" : "");
@@ -271,6 +276,148 @@ part("text").addEventListener("keydown", event => {
   event.preventDefault();
   send();
 });
+
+// -- voice: hold the button, speak, let go. The text goes into the field, and only the user sends it -----------------
+
+const RATE = 16000; // samples a second, as KYRON's speech program needs them
+const LONGEST = 10; // seconds
+const LISTENING = "Listening ... release to finish. Escape discards it.";
+const HEARING = "Understanding ...";
+const NO_MIC = {
+  NotAllowedError: "Brave does not let this page use the microphone. Allow it with the symbol at the left of the address.",
+  NotFoundError: "No microphone was found.",
+  NotReadableError: "The microphone cannot be used now. Another program may have it.",
+};
+let no_voice = "Voice is not available."; // why, as KYRON says it, or empty
+let recording = null; // from pressing the button until it is released
+let hearing = false; // KYRON works on the last recording
+
+function mic_is() {
+  const mic = part("mic");
+  mic.disabled = part("text").disabled || hearing || no_voice !== "";
+  mic.title = no_voice || "Hold to talk";
+  mic.setAttribute("aria-label", no_voice || "Hold to talk");
+  mic.setAttribute("aria-pressed", recording !== null);
+}
+
+function drop(text) { // discard the recording
+  const mine = recording;
+  recording = null;
+  if (mine === null) return;
+  clearTimeout(mine.timer);
+  mine.dropped = true;
+  if (mine.recorder && mine.recorder.state !== "inactive") mine.recorder.stop();
+  if (mine.stream) for (const track of mine.stream.getTracks()) track.stop();
+  mic_is();
+  say(text);
+}
+
+async function record() {
+  if (recording !== null || hearing || part("mic").disabled) return;
+  const mine = recording = {dropped: false, parts: [], recorder: null, stream: null, timer: 0};
+  mic_is();
+  say("");
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false}});
+  } catch (error) {
+    if (recording === mine) drop(NO_MIC[error.name] || "The microphone cannot be used.");
+    return;
+  }
+  if (mine.dropped) { // released before it was open, for example because Brave has asked
+    for (const track of stream.getTracks()) track.stop();
+    return;
+  }
+  mine.stream = stream;
+  mine.recorder = new MediaRecorder(stream);
+  mine.recorder.addEventListener("dataavailable", event => mine.parts.push(event.data));
+  mine.recorder.start();
+  mine.timer = setTimeout(finish, LONGEST * 1000);
+  say(LISTENING);
+}
+
+async function finish() {
+  const mine = recording;
+  if (mine === null) return;
+  if (mine.recorder === null) {
+    drop("Now hold the button while you speak.");
+    return;
+  }
+  clearTimeout(mine.timer);
+  const ended = new Promise(done => mine.recorder.addEventListener("stop", done));
+  recording = null;
+  hearing = true;
+  mic_is();
+  say(HEARING);
+  mine.recorder.stop();
+  await ended;
+  for (const track of mine.stream.getTracks()) track.stop();
+  const now = session;
+  let result = null;
+  try {
+    result = await understood(await samples(new Blob(mine.parts)));
+  } catch {
+    // told below
+  }
+  mine.parts.length = 0;
+  hearing = false;
+  mic_is();
+  if (now !== session) return;
+  unsay(HEARING);
+  if (result === null) say("KYRON could not work on the recording. Please say it again.");
+  else if (result.status === 401) end(SESSION_ENDED);
+  else if (result.status !== 200) say(result.data.error);
+  else if (result.data.problem) say(result.data.problem);
+  else write_down(result.data.text);
+}
+
+async function samples(blob) { // the browser itself turns it into the rate that is needed
+  const context = new AudioContext({sampleRate: RATE});
+  try {
+    const sound = (await context.decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
+    const whole = new Int16Array(Math.min(sound.length, LONGEST * RATE));
+    for (let at = 0; at < whole.length; at += 1) whole[at] = Math.max(-1, Math.min(1, sound[at])) * 32767;
+    return whole;
+  } finally {
+    context.close();
+  }
+}
+
+async function understood(sound) {
+  const reply = await fetch("/api/voice", {
+    method: "POST", headers: {"Content-Type": "application/octet-stream", "X-KYRON-Key": key}, body: sound.buffer, cache: "no-store",
+    credentials: "omit", redirect: "error",
+  });
+  return {status: reply.status, data: await reply.json()};
+}
+
+function write_down(text) { // behind what is there already; it is never sent by itself
+  const field = part("text");
+  const before = field.value.trimEnd();
+  field.value = [...(before ? before + " " + text : text)].slice(0, LIMIT).join("");
+  field.focus();
+  field.setSelectionRange(field.value.length, field.value.length);
+}
+
+part("mic").addEventListener("pointerdown", event => {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  event.target.closest("button").setPointerCapture(event.pointerId); // releasing it anywhere counts
+  record();
+});
+part("mic").addEventListener("pointerup", finish);
+part("mic").addEventListener("pointercancel", () => drop(""));
+part("mic").addEventListener("keydown", event => {
+  if (event.key !== " " && event.key !== "Enter") return;
+  event.preventDefault();
+  if (!event.repeat) record();
+});
+part("mic").addEventListener("keyup", event => {
+  if (event.key === " " || event.key === "Enter") finish();
+});
+part("mic").addEventListener("blur", () => { if (recording && recording.recorder) drop("The recording was discarded."); });
+window.addEventListener("blur", () => { if (recording && recording.recorder) drop("The recording was discarded."); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) drop("The recording was discarded."); });
 
 // -- workspaces: their address begins with "#/", which a sign-in code never contains --------------------------
 
@@ -897,6 +1044,10 @@ addEventListener("keydown", event => {
     event.preventDefault();
     talk(!document.body.classList.contains("open"));
   } else if (event.key === "Escape") {
+    if (recording) {
+      drop("");
+      return;
+    }
     if (place === "learn" && !document.body.classList.contains("open") && !part("galaxy").hidden) close_folder();
     talk(false);
     open_missions(false);
