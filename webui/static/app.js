@@ -73,11 +73,13 @@ function allow(yes) {
   part("send").disabled = !yes || sending;
   if (!yes) drop("");
   mic_is();
+  aloud_is();
 }
 
 function end(text, name = "Unknown") {
   session += 1;
   drop("");
+  hush();
   key = null;
   sessionStorage.removeItem(KEY);
   core(name);
@@ -180,6 +182,7 @@ function busy(working, step) { // the first one is the one EREN works on
 }
 
 part("halt").addEventListener("click", async () => {
+  hush();
   const mine = session;
   const [request] = waiting;
   if (request === undefined) return;
@@ -197,6 +200,9 @@ function show(updates, known) { // known: the conversation so far, which is no n
   core(CORE[updates.state] || "Unknown");
   mode_is(updates.mode);
   no_voice = updates.voice;
+  no_speech = updates.speaking;
+  speaks = updates.speaks;
+  aloud_is();
   mic_is();
   const model = updates.model;
   part("model").querySelector("b").textContent = part("system-model").textContent =
@@ -230,7 +236,11 @@ function show(updates, known) { // known: the conversation so far, which is no n
     }
     line.append(words);
     page.append(line);
-    if (line.className === "answer" && !known) announce();
+    if (line.className === "answer" && !known) {
+      announce();
+      answered.add(event.request);
+      say_aloud(event.request);
+    }
   }
   busy(updates.state === "processing", updates.step);
   news_of(updates.news, known);
@@ -250,6 +260,8 @@ async function send() {
   sending = true;
   part("send").disabled = true;
   say("");
+  hush();
+  if (speaks) open_speech(); // only something the user does may allow sound
   let reply = null;
   try {
     reply = await ask("message", {text});
@@ -262,6 +274,8 @@ async function send() {
   if (reply === null) say("It is unknown whether EREN received your message. It was not sent again.");
   else if (reply.status === 200) {
     if (field.value === text) field.value = "";
+    own.add(reply.data.request);
+    say_aloud(reply.data.request); // if the answer was faster
     if (at_home && place === "home") talk(true); // for the answer; not if another workspace was chosen meanwhile
   } else if (reply.status === 401) end(SESSION_ENDED);
   else say(reply.status === 500 ? "KYRON could not handle this." : reply.data.error);
@@ -314,6 +328,7 @@ function drop(text) { // discard the recording
 
 async function record() {
   if (recording !== null || hearing || part("mic").disabled) return;
+  hush(); // EREN must not hear itself
   const mine = recording = {dropped: false, parts: [], recorder: null, stream: null, timer: 0};
   mic_is();
   say("");
@@ -418,6 +433,117 @@ part("mic").addEventListener("keyup", event => {
 part("mic").addEventListener("blur", () => { if (recording && recording.recorder) drop("The recording was discarded."); });
 window.addEventListener("blur", () => { if (recording && recording.recorder) drop("The recording was discarded."); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) drop("The recording was discarded."); });
+
+// -- EREN's voice: KYRON makes the sound of one sentence after another; only answers to messages of this page are spoken --
+
+const PITCH = 24000; // samples a second of EREN's voice
+const own = new Set(); // the messages of this page
+const answered = new Set(); // what has been answered since this page is open
+let speaks = false; // as KYRON says it
+let no_speech = "Voice is not available."; // why, as KYRON says it, or empty
+let speech = null; // the browser's sound
+let source = null; // the sentence that is heard now
+let turn = 0; // grows with every silence, so that whatever belongs to an earlier one ends
+let line_up = []; // the answers that wait to be spoken
+let speaking = false;
+
+function aloud_is() {
+  const button = part("aloud");
+  button.disabled = no_speech !== "" || part("text").disabled;
+  button.title = no_speech;
+  button.setAttribute("aria-label", no_speech || (speaks ? "EREN's voice is on" : "EREN's voice is off"));
+  button.setAttribute("aria-pressed", speaks);
+  button.querySelector("span").textContent = speaks ? "Voice on" : "Voice off";
+  if (!speaks || no_speech || mode === "gaming") hush();
+}
+
+function hush() { // silence now; returns whether something was to be heard
+  const was = speaking;
+  turn += 1;
+  line_up = [];
+  speaking = false;
+  if (source !== null) source.stop();
+  source = null;
+  return was;
+}
+
+function open_speech() {
+  if (speech === null) speech = new AudioContext({sampleRate: PITCH});
+  speech.resume();
+}
+
+function say_aloud(request) {
+  if (!own.has(request) || !answered.has(request)) return;
+  own.delete(request); // each one once
+  if (!speaks || mode === "gaming" || recording !== null || hearing) return;
+  line_up.push(request);
+  if (!speaking) speak(turn);
+}
+
+async function speak(mine) {
+  speaking = true;
+  try {
+    while (mine === turn && line_up.length) {
+      const request = line_up.shift();
+      let next = sound_of(request, 0);
+      for (let piece = 1; mine === turn; piece += 1) {
+        const sound = await next;
+        if (mine !== turn || !sound.length) break;
+        next = sound_of(request, piece); // while this one is heard
+        await play(sound);
+      }
+    }
+  } catch {
+    // the text is on the page
+  }
+  if (mine === turn) speaking = false;
+}
+
+async function sound_of(request, piece) {
+  try {
+    const reply = await fetch("/api/speak", {
+      method: "POST", headers: {"Content-Type": "application/json", "X-KYRON-Key": key}, body: JSON.stringify({piece: request + "/" + piece}),
+      cache: "no-store", credentials: "omit", redirect: "error",
+    });
+    return new Int16Array(reply.status === 200 ? await reply.arrayBuffer() : 0);
+  } catch {
+    return new Int16Array(0);
+  }
+}
+
+function play(sound) {
+  open_speech();
+  const buffer = speech.createBuffer(1, sound.length, PITCH);
+  const samples = buffer.getChannelData(0);
+  for (let at = 0; at < sound.length; at += 1) samples[at] = sound[at] / 32768;
+  const one = source = speech.createBufferSource();
+  one.buffer = buffer;
+  one.connect(speech.destination);
+  return new Promise(done => {
+    one.addEventListener("ended", done);
+    one.start();
+  });
+}
+
+part("aloud").addEventListener("click", async () => {
+  const mine = session;
+  const on = !speaks;
+  if (on) open_speech();
+  else hush();
+  try {
+    const reply = await ask("speaks", {mode: on ? "on" : "off"});
+    if (mine !== session) return;
+    if (reply.status === 401) end(SESSION_ENDED);
+    else if (reply.status !== 200) say(reply.data.error);
+    else {
+      speaks = reply.data.speaks;
+      aloud_is();
+      say(reply.data.problem);
+    }
+  } catch {
+    // the updates tell about a lost connection
+  }
+});
 
 // -- workspaces: their address begins with "#/", which a sign-in code never contains --------------------------
 
@@ -1048,6 +1174,7 @@ addEventListener("keydown", event => {
       drop("");
       return;
     }
+    if (hush()) return;
     if (place === "learn" && !document.body.classList.contains("open") && !part("galaxy").hidden) close_folder();
     talk(false);
     open_missions(false);

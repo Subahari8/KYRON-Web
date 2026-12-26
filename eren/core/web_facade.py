@@ -12,6 +12,7 @@
 * then a request to shut the computer down or put it to sleep (``eren.core.web_power``)
 * then a request about the three modes or about how busy the computer is (``eren.core.web_modes``); in Gaming Mode EREN
   asks before the AI model answers
+* EREN speaks its answers if the user wants it (``eren.voice.speaking``, VO2)
 * a recording becomes text for the user to read; it is no message to EREN (``eren.voice.listening``, VO1)
 * then a request about downloads (``eren.core.web_downloads``)
 * then a request to type into Notepad or to scroll it (``eren.core.web_typing``)
@@ -31,11 +32,11 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from eren.ai.web import WebAIService
 from eren.conversation.coding import is_coding_request
-from eren.conversation.control import is_stop
+from eren.conversation.control import is_stop, voice_wish
 from eren.conversation.handler import NOT_UNDERSTOOD_MESSAGE, Outcome, OutcomeKind
 from eren.core.contracts import ErenRequest, ErenResult, FacadeState, FacadeStatus, ResultStatus
 from eren.core.facade import ERROR_MESSAGE, ErenFacade
@@ -57,6 +58,9 @@ from eren.memory.commands import CommandKind, MemoryCommand
 from eren.planning.plan import is_mission_request
 from eren.voice.listening import Heard, Listening
 
+if TYPE_CHECKING:  # it reads the texts of this file, so it is made in the composition
+    from eren.voice.speaking import Speaking
+
 _LOGGER = logging.getLogger(__name__)
 APP_RESULT_KIND = "app"  # ``ErenResult.kind`` of an answer about an application
 WINDOW_RESULT_KIND = "window"  # and about open windows
@@ -73,6 +77,7 @@ STOP_SECONDS = 2.0  # for work that has only just begun and cannot be stopped in
 STOPPED = "I stopped what I was doing."
 NOTHING_RUNNING = "Nothing was running."
 NO_VOICE = "Voice is not available."
+HUSH = "All right. If my voice is on, it stays on for the next answers. Say \"stop speaking to me\" to turn it off."
 NOT_BEGUN = "I did not start this, because you said stop."
 GAMING_NOW = "Gaming Mode has begun meanwhile, so I did not ask the AI model. Please send this message again if you still want an answer."
 _LATER = "later"  # ``ErenResult.kind`` inside this file: the AI model answers later, and nobody gets this result
@@ -105,13 +110,13 @@ class WebFacade(ErenFacade):
                  power: PowerControl | None = None, steps: StepControl | None = None,
                  notifications: Notifications | None = None, downloads: DownloadControl | None = None,
                  modes: ModeControl | None = None, interrupted: Interrupted | None = None,
-                 voice: Listening | None = None, **parts: Any) -> None:
+                 voice: Listening | None = None, speaking: Speaking | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
         in one message, ``notifications`` keeps what the user could miss, ``downloads`` sorts downloads,
         ``modes`` holds the present mode and measures how busy the computer is, ``interrupted`` tells what a crash has
-        interrupted, ``voice`` turns a recording into text."""
+        interrupted, ``voice`` turns a recording into text, ``speaking`` speaks the answers."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -124,7 +129,7 @@ class WebFacade(ErenFacade):
         self._notes = notifications
         self._downloads = downloads
         self._modes = modes
-        self._interrupted, self._voice = interrupted, voice
+        self._interrupted, self._voice, self._speaking = interrupted, voice, speaking
         self._was_gaming = False
         self._beside = Answers(self._answer_beside, self._answered_beside) if chat is not None else None
         self._forgotten = 0  # how often the user has made EREN forget something
@@ -151,6 +156,8 @@ class WebFacade(ErenFacade):
                 self._stops.pop()
             raise
         self._last_id = number
+        if self._speaking is not None and not stop:
+            self._speaking.prepare()
         for one in now if stop else ():
             if not self.cancel_answer(one):
                 threading.Thread(target=self._stop_soon, args=(one,), name="eren-stop", daemon=True).start()
@@ -204,10 +211,28 @@ class WebFacade(ErenFacade):
         """Return what was said in a recording. It may take a few seconds. EREN does nothing with it."""
         return self._voice.hear(sound) if self._voice is not None else Heard(problem=NO_VOICE)
 
+    def speaks(self) -> bool:
+        """Whether EREN speaks its answers."""
+        return self._speaking is not None and self._speaking.on
+
+    def speaking_problem(self) -> str:
+        """Return why EREN cannot speak, or an empty text."""
+        return self._speaking.problem() if self._speaking is not None else NO_VOICE
+
+    def set_speaks(self, on: bool) -> tuple[bool, str]:
+        """Turn EREN's voice on or off; return whether that worked, and what to tell the user."""
+        return self._speaking.turn(on) if self._speaking is not None else (False, NO_VOICE)
+
+    def sound(self, request: int, piece: int) -> bytes:
+        """Return the sound of one sentence of one answer, or nothing. It may take a second."""
+        return self._speaking.sound(request, piece) if self._speaking is not None else b""
+
     def _notify_status(self) -> None:
         gaming = self.mode() == "gaming"
         if gaming and not self._was_gaming and self._voice is not None:
             self._voice.rest()  # the memory is for the game
+        if gaming and not self._was_gaming and self._speaking is not None:
+            self._speaking.rest()
         self._was_gaming = gaming
         super()._notify_status()
 
@@ -261,9 +286,13 @@ class WebFacade(ErenFacade):
             self._downloads.begin()
         if self._modes is not None:
             self._modes.begin(self._notify_status)
+        if self._speaking is not None and not self._speaking.begin() and self._notes is not None:
+            self._notes.voice_setting_unusable()
         if self._beside is not None:
             self._beside.start()
         super().start()
+        if self._speaking is not None:
+            self._speaking.prepare()  # if the voice is on, so that the first answer need not wait for it
         if self._interrupted is not None and self._notes is not None and self._interrupted.found():
             self._notes.interrupted()
 
@@ -304,6 +333,8 @@ class WebFacade(ErenFacade):
         """Stop a running answer first: nobody will read it, and it must not hold up the stop."""
         if self._voice is not None:
             self._voice.close()
+        if self._speaking is not None:
+            self._speaking.close()
         if self._steps is not None:
             self._steps.close()
         if self._beside is not None:
@@ -346,6 +377,8 @@ class WebFacade(ErenFacade):
 
     def _notify_result(self, result: ErenResult) -> None:
         if result.kind != _LATER:
+            if self._speaking is not None:
+                self._speaking.keep(result)  # first, because a page may ask for it at once
             super()._notify_result(result)
 
     def _answer_now(self, request_id: int, request: ErenRequest) -> ErenResult:
@@ -371,6 +404,8 @@ class WebFacade(ErenFacade):
                 if answer is None and self._steps is not None:
                     self._kind, self._name = CONTROL_RESULT_KIND, "control"
                     answer = self._steps.last(request.text)
+                if answer is None:
+                    answer = self._about_the_voice(request.text)
                 if answer is None and self._interrupted is not None:
                     answer = self._interrupted.answer(request.text)
         except Exception as error:  # noqa: BLE001 - every failure becomes an error result
@@ -384,6 +419,15 @@ class WebFacade(ErenFacade):
         _LOGGER.info("EREN request %d %s (%s: %s).", request_id, answer.status.value, self._name, answer.reason)
         return ErenResult(request_id=request_id, status=answer.status, kind=self._kind, message=answer.message,
                           reason=answer.reason)
+
+    def _about_the_voice(self, text: str) -> AppAnswer | None:
+        wish = voice_wish(text) if self._speaking is not None else None
+        if wish is None:
+            return None
+        if wish == "hush":  # the page is silent since this message was sent
+            return AppAnswer(ResultStatus.COMPLETED, HUSH, "hush")
+        worked, told = self.set_speaks(wish == "on")
+        return AppAnswer(ResultStatus.COMPLETED if worked else ResultStatus.UNSUPPORTED, told, f"voice {wish}")
 
     def _after_stop(self, text: str) -> AppAnswer:
         """Say what "stop" has done; it was done when the message came. It is also a no to every question."""

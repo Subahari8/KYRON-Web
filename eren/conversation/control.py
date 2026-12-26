@@ -28,6 +28,11 @@ _HELP = _whole(r"what (?:can|could) (?:you|eren) do(?: for me)?|what are you abl
                r"are there|can i (?:use|say))|what can i (?:say|ask(?: you)?)")
 _INTERRUPTED = _whole(r"(?:what|which work) (?:was|has been|got|did you) interrupted|(?:was|has) (?:anything|something) (?:been )?interrupted|"
                       r"(?:show|list)(?: me)? (?:the )?interrupted work|what happened (?:before|during|in|at) the (?:crash|restart)")
+_VOICE_ON = _whole(r"speak to me|(?:speak|say|read) your answers(?: (?:aloud|out loud))?|(?:turn|switch) (?:on your voice|your voice on)|"
+                   r"(?:your )?voice on")
+_VOICE_OFF = _whole(r"(?:stop speaking|do not speak|don'?t speak) to me(?: any ?more)?|(?:stop speaking|stop reading) your answers|"
+                    r"(?:turn|switch) (?:off your voice|your voice off)|(?:your )?voice off")
+_HUSH = _whole(r"(?:be|stay) (?:quiet|silent)|stop (?:speaking|talking)|shut up|hush|silence")
 _HINTS = (
     (_whole(r"(?:turn|crank) it up|(?:it is|it'?s) too quiet|i can(?:'?t|not) hear (?:it|anything)"), "increase volume"),
     (_whole(r"turn it down|(?:it is|it'?s) too loud"), "decrease volume"),
@@ -57,6 +62,7 @@ HELP = ("I understand fixed commands. For example:\n"
         "Games: \"is a game running\", \"this is a game\", \"show my games\", \"remove 1 from my games\"\n"
         "Notifications: \"show notifications\", \"quiet mode\", \"normal notifications\"\n"
         "Several steps: \"open notepad and type hello\". And \"stop\" ends what I am doing.\n"
+        "My voice: \"speak to me\", \"stop speaking to me\"\n"
         "After a crash: \"what was interrupted\"\n"
         "Applications must be ON in System, under Applications. I cannot delete, rename, copy or save files, press keys, start downloads, or "
         "send anything. Everything else you write is conversation.")
@@ -75,6 +81,12 @@ def is_stop(text: str) -> bool:
 def help_wanted(text: str) -> bool:
     """Whether ``text`` asks what EREN can do."""
     return _HELP.fullmatch(_plain(text)) is not None
+
+
+def voice_wish(text: str) -> str | None:
+    """Return ``on``, ``off`` or ``hush`` (only for now) for a request about EREN's voice, or ``None``."""
+    sentence = _plain(text)
+    return next((what for what, pattern in (("on", _VOICE_ON), ("off", _VOICE_OFF), ("hush", _HUSH)) if pattern.fullmatch(sentence)), None)
 
 
 def interrupted_wanted(text: str) -> bool:

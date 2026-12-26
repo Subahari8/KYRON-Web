@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from eren.voice.idle import Idle
 from eren.voice.words import with_digits
 from integrations.speech.whisper import RATE, SpeechError, WhisperServer
 
@@ -51,8 +52,8 @@ class Listening:
         """Nothing is started yet. ``gaming`` tells whether Gaming Mode is on."""
         self._server = server if server is not None else WhisperServer(folder)
         self._gaming = gaming
-        self._at_work, self._guard = threading.Lock(), threading.Lock()
-        self._timer: threading.Timer | None = None
+        self._at_work = threading.Lock()
+        self._idle = Idle(self.rest, lambda: IDLE_IN_A_GAME if self._gaming() else IDLE_SECONDS, "eren-voice-rest")
         self._changed = self._closed = False
 
     def problem(self) -> str:
@@ -71,14 +72,15 @@ class Listening:
             return Heard(problem=BUSY)
         try:
             began = time.monotonic()
-            self._stop_timer()
+            self._idle.cancel()
             heard = self._understand(sound)
             _LOGGER.info("Voice: %s after %.1f s (loudness %d).", "understood" if heard.text else "not understood",
                          time.monotonic() - began, loudness)
             return heard
         finally:
             self._at_work.release()
-            self._start_timer()
+            if not self._idle.begin():
+                self._server.close()  # it may have been started during the stop
 
     def rest(self) -> None:
         """End the program unless it is needed right now, for example because a game begins."""
@@ -91,7 +93,7 @@ class Listening:
     def close(self) -> None:
         """KYRON stops: end the program at once, also during a recording."""
         self._closed = True
-        self._stop_timer()
+        self._idle.close()
         self._server.close()
 
     # -- the parts -----------------------------------------------------------------------------------------------------------
@@ -113,21 +115,6 @@ class Listening:
                     self._changed = str(error) == "changed"
                     return Heard(problem=self.problem() or AGAIN)
         return Heard(problem=AGAIN)
-
-    def _start_timer(self) -> None:
-        with self._guard:
-            if self._closed:
-                self._server.close()  # it may have been started during the stop
-                return
-            self._timer = threading.Timer(IDLE_IN_A_GAME if self._gaming() else IDLE_SECONDS, self.rest)
-            self._timer.daemon, self._timer.name = True, "eren-voice-rest"
-            self._timer.start()
-
-    def _stop_timer(self) -> None:
-        with self._guard:
-            timer, self._timer = self._timer, None
-        if timer is not None:
-            timer.cancel()
 
 
 def _loudness(sound: bytes) -> int:

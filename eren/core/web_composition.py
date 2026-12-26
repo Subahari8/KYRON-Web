@@ -11,7 +11,7 @@ and the listed web sites and searches in Brave, and since M5-B1 the one that man
 the one for the system volume, and since M5-B3 the one that opens files of the two workspaces, and since M5-B2 the one
 that types into Notepad. Since M5-B5 also the one for shutdown and sleep, and since M5-E1 the one that sorts
 downloads. Since M5-F1 EREN also reads how busy the computer is, which needs no executor,
-and since M5-F2 it notices games. Since VO1 a recording can become text, which needs no executor either. Left out, so that this EREN cannot reach them: the executors that control Blender, Godot, Premiere and OBS.
+and since M5-F2 it notices games. Since VO1 a recording can become text, and since VO2 EREN can speak, which needs no executor either. Left out, so that this EREN cannot reach them: the executors that control Blender, Godot, Premiere and OBS.
 A command for them becomes a mission that is refused; what is no command is answered by the local model.
 
 EREN writes to named loggers only (ADR-011 D16). The application attaches the log files and reads the
@@ -60,12 +60,14 @@ from eren.files.folders import FolderStore
 from eren.files.service import FileDiscovery
 from eren.memory.user_memory import UserMemory
 from eren.voice.listening import Listening
+from eren.voice.speaking import Speaking
 from shared.configuration.experimental_paths import ExperimentalPaths
 from shared.configuration.original_guard import PathIsolationError, guard_is_active
 from shared.storage.downloads import DownloadSettingStore
 from shared.storage.file_index import FileIndex
 from shared.storage.games import GameListStore
 from shared.storage.notifications import NotificationStore
+from shared.storage.voice import VoiceSettingStore
 
 
 def create_ai() -> tuple[WebRuntime | None, WebAIService | None]:
@@ -123,6 +125,11 @@ def create_voice(folder: Path, gaming: Callable[[], bool]) -> Listening:
     return Listening(folder, gaming=gaming)
 
 
+def create_speaking(folder: Path, setting: Path, gaming: Callable[[], bool]) -> Speaking:
+    """Return EREN's voice. A test replaces this function, so that none starts the real program."""
+    return Speaking(folder, VoiceSettingStore(setting), gaming=gaming)
+
+
 def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     """Return EREN for KYRON Web, not started yet; reads only what the checks need and writes nothing.
 
@@ -152,6 +159,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     sites = _required(paths, planned, "web_config")
     own_games = _required(paths, planned, "games_config")
     sorting = _required(paths, planned, "downloads_config")
+    voice_setting = _required(paths, planned, "voice_config")
     protected = protected_files(paths)  # so that no crash and no recovery brings deleted data back
     paths.verify()
     runtime, chat = create_ai()
@@ -190,6 +198,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         modes=modes,
         interrupted=Interrupted(manager),
         voice=create_voice(paths.speech, lambda: modes.mode == GAMING),
+        speaking=create_speaking(paths.speaker, voice_setting, lambda: modes.mode == GAMING),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),

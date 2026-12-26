@@ -39,6 +39,7 @@ FINISH_SECONDS = 2.0  # at the stop, for requests in progress
 CLOSE_SECONDS = 3.0  # then for their threads, which give up their connections
 PIECE_SECONDS = 0.25  # nobody waits longer than this without looking whether it still may
 
+_PIECE = re.compile(r"([0-9]{1,9})/([0-9]{1,2})", re.ASCII)
 _FIRST_LINE = re.compile(rb"([A-Z]{1,16}) ([\x21-\x7e]{1,2048}) HTTP/1\.1")
 _HEADER_LINE = re.compile(rb"([!#$%&'*+\-.^_`|~0-9A-Za-z]+):[ \t]*+([\t\x20-\x7e\x80-\xff]*)")  # *+ never goes back
 _WORDS = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found",
@@ -296,6 +297,14 @@ class LocalServer:
             if value != "all":
                 raise Refused(400, "The content is not as expected.")
             return _json(self._messages.system())
+        if route is Route.SPEAKS:
+            if value not in ("on", "off"):
+                raise Refused(400, "The content is not as expected.")
+            return _json(self._messages.set_speaks(value == "on"))
+        if route is Route.SPEAK:  # "12/0": the first sentence of the answer to message 12
+            if not (piece := _PIECE.fullmatch(value)):
+                raise Refused(400, "The content is not as expected.")
+            return _Content("application/octet-stream", self._messages.sound(int(piece[1]), int(piece[2])))
         if isinstance(value, int):
             return _json(asdict(self._updates(client, value)))
         if route is Route.SIGN_IN:
@@ -396,7 +405,7 @@ def _json(content: dict[str, object]) -> _Content:
 
 
 def _response(status: int, content: _Content) -> bytes:
-    kind = content.kind if content.kind.startswith("image/") else f"{content.kind}; charset=utf-8"
+    kind = content.kind if content.kind.startswith(("image/", "application/octet")) else f"{content.kind}; charset=utf-8"
     lines = (f"HTTP/1.1 {status} {_WORDS[status]}", f"Content-Type: {kind}", *_HEADERS,
              f"Content-Length: {len(content.body)}")
     return "\r\n".join(lines).encode("ascii") + b"\r\n\r\n" + content.body

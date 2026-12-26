@@ -59,6 +59,8 @@ class Route(Enum):
     QUIET = "quiet"
     SYSTEM = "system"
     VOICE = "voice"
+    SPEAKS = "speaks"
+    SPEAK = "speak"
 
 
 _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path on the disk
@@ -81,13 +83,15 @@ _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path 
     "/api/quiet": ("POST", Route.QUIET),
     "/api/system": ("POST", Route.SYSTEM),
     "/api/voice": ("POST", Route.VOICE),
+    "/api/speaks": ("POST", Route.SPEAKS),
+    "/api/speak": ("POST", Route.SPEAK),
 }
 _FIELDS: dict[Route, tuple[str, type]] = {
     Route.SIGN_IN: ("code", str), Route.MESSAGE: ("text", str), Route.UPDATES: ("after", int),
     Route.CANCEL: ("request", int), Route.APPS: ("show", str), Route.APP_ON: ("app", str), Route.APP_OFF: ("app", str),
     Route.APPS_RESET: ("everything", str), Route.NOTES: ("show", str), Route.NOTES_READ: ("up_to", int),
     Route.NOTES_CLEAR: ("up_to", int), Route.NOTES_CLEAR_CRITICAL: ("up_to", int), Route.QUIET: ("mode", str),
-    Route.SYSTEM: ("show", str)}
+    Route.SYSTEM: ("show", str), Route.SPEAKS: ("mode", str), Route.SPEAK: ("piece", str)}
 
 
 class Refused(Exception):

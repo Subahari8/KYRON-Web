@@ -75,6 +75,8 @@ class Updates:
     news: News = News()  # about the notifications
     mode: str = "normal"  # normal, gaming or creation
     voice: str = ""  # why voice cannot be used, or empty
+    speaks: bool = False  # whether EREN speaks its answers
+    speaking: str = ""  # why it cannot, or empty
 
 
 class Messages:
@@ -140,6 +142,18 @@ class Messages:
         """Return the ``text`` of a recording, or the ``problem``. It is not sent to EREN and kept nowhere."""
         return asdict(self._eren.hear(sound))
 
+    def set_speaks(self, on: bool) -> dict[str, object]:
+        """Turn EREN's voice on or off; return how it is now, and a ``problem``."""
+        worked, told = self._eren.set_speaks(on)
+        with self._changed:
+            self._latest += 1  # the other pages show it too
+            self._changed.notify_all()
+        return {"speaks": self._eren.speaks(), "problem": "" if worked else told}
+
+    def sound(self, request: int, piece: int) -> bytes:
+        """Return the sound of one sentence of EREN's answer to ``request``, or nothing."""
+        return self._eren.sound(request, piece)
+
     def _centre(self) -> Notifications | None:
         return self._eren.notifications() if hasattr(self._eren, "notifications") else None  # Desktop's has none
 
@@ -171,7 +185,9 @@ class Messages:
             self._changed.wait_for(lambda: self._latest > after or self._closing, timeout)
             return Updates(tuple(event for event in self._events if event.number > after), self._latest,
                            self._state.value, self._model, after < self._dropped, self._closing, self._step, self._news, self._mode,
-                           getattr(self._eren, "voice_problem", lambda: "Voice is not available.")())
+                           getattr(self._eren, "voice_problem", lambda: "Voice is not available.")(),
+                           getattr(self._eren, "speaks", lambda: False)(),
+                           getattr(self._eren, "speaking_problem", lambda: "Voice is not available.")())
 
     def close(self) -> None:
         """Free all waiting pages at once and take no more messages; may be called again."""

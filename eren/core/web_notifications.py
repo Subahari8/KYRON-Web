@@ -217,6 +217,10 @@ class Notifications:
         self.add(WARNING, "Downloads", "The setting for automatic sorting could not be used, so downloads are not sorted automatically. An unreadable "
                  "file was kept, not deleted.")
 
+    def voice_setting_unusable(self) -> None:
+        """Whether EREN speaks could not be read."""
+        self.add(WARNING, "Voice", "The setting for EREN's voice could not be used, so EREN does not speak. An unreadable file was kept, not deleted.")
+
     def download_unclear(self) -> None:
         """Defender did not clearly find a download clean."""
         self.add(CRITICAL, "Downloads", "Windows Defender did not clearly find a download clean. It stays in E:\\Downloads. Please do not open it "

@@ -117,6 +117,8 @@ main { grid-area: main; position: relative; min-width: 0; min-height: 0; display
 #conversation > * { width: 100%; max-width: 720px; margin: 0 auto; }
 #lines { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #talk-head { display: flex; align-items: center; gap: 16px; }
+#aloud[aria-pressed=true] { border-color: var(--violet); color: var(--text); }
+#aloud:disabled { color: #7D88A0; cursor: default; }
 #talk-head h2 { font: 400 19px/1.2 var(--display); color: var(--text); }
 #talk { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding: 18px 4px 6px; }
 #talk:empty { display: none; }
@@ -634,7 +636,7 @@ footer .dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px;
   .hub .words { flex-wrap: wrap; gap: 0 12px; }
   .facts { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   #place-record .fact:last-child, #place-projects .fact:last-child { grid-column: 1 / -1; }
-  #talk-head h2 { display: none; }
+  #talk-head h2, #aloud span { display: none; }
   #hub { display: block; padding: 6px 12px 8px; }
   #emblem { display: none; }
   #hub-text { flex-wrap: wrap; gap: 0 12px; }
