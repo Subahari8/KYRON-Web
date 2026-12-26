@@ -103,6 +103,11 @@ class Notifications:
             notes = self._history.notes
             return News(self._history.last, sum(not note.read for note in notes), self._history.quiet_since is not None)
 
+    def since(self, number: int) -> tuple[Note, ...]:
+        """Return the notifications after ``number``, the oldest first."""
+        with self._lock:
+            return tuple(note for note in self._history.notes if note.number > number)
+
     def view(self) -> dict[str, object]:
         """Return everything for the page, the newest first."""
         with self._lock:
@@ -220,6 +225,10 @@ class Notifications:
     def voice_setting_unusable(self) -> None:
         """Whether EREN speaks could not be read."""
         self.add(WARNING, "Voice", "The setting for EREN's voice could not be used, so EREN does not speak. An unreadable file was kept, not deleted.")
+
+    def alert_setting_unusable(self) -> None:
+        """Whether alerts are spoken could not be read."""
+        self.add(WARNING, "Voice", "The setting for spoken alerts could not be used, so alerts are not spoken. An unreadable file was kept, not deleted.")
 
     def download_unclear(self) -> None:
         """Defender did not clearly find a download clean."""

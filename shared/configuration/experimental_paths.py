@@ -69,6 +69,7 @@ class ExperimentalPaths:
         self.games_config = config / "games.json"  # the user's own list of games (Web M5-F2)
         self.downloads_config = config / "downloads.json"  # whether downloads are sorted automatically (Web M5-E3)
         self.voice_config = config / "voice.json"  # whether EREN speaks its answers (Web VO2)
+        self.alerts_config = config / "alerts.json"  # whether EREN says alerts aloud (Web VO3)
         self.backup_config = config / "backup.json"  # where backups go (M3)
         self.memory = data / "user_memory.json"
         self.forgotten = data / "forgotten.json"  # checksums of forgotten names, for the backups (M3)
@@ -97,7 +98,7 @@ class ExperimentalPaths:
     def all(self) -> tuple[Path, ...]:
         """Every folder and file path handed out by this object."""
         return (*self._folders, self.settings, self.ai_config, self.obs_config, self.web_config,
-                self.apps_config, self.games_config, self.downloads_config, self.voice_config, self.backup_config, self.memory, self.forgotten, self.missions, self.briefing,
+                self.apps_config, self.games_config, self.downloads_config, self.voice_config, self.alerts_config, self.backup_config, self.memory, self.forgotten, self.missions, self.briefing,
                 self.notifications, self.locks / LOCK_NAME)
 
     def require_inside(self, path: Path | str) -> Path:

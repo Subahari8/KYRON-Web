@@ -13,6 +13,7 @@ from eren.conversation.control import voice_wish
 from eren.core import web_composition, web_facade
 from eren.core.contracts import ErenRequest, ResultStatus
 from eren.voice import speaking
+from eren.engines.games import Short
 from eren.voice.aloud import LIST
 from shared.storage.voice import VoiceSettingStore
 from tests.eren.ai.fake_ollama_server import stop_all, wait_for
@@ -34,6 +35,11 @@ class Aloud(Everything):
             folder, VoiceSettingStore(setting), gaming=gaming, speaker=self.voice))  # type: ignore[arg-type]
         super().__init__(monkeypatch, held, folder)
 
+    def begin(self) -> None:
+        """Start as KYRON's command does."""
+        self.eren.start()
+        self.eren.start_is_complete()
+
     def spoken(self, text: str) -> list[str]:
         """Say ``text`` and return what is to be heard."""
         number, pieces = self.say(text).request_id, []
@@ -45,7 +51,7 @@ class Aloud(Everything):
 @pytest.fixture
 def made(guarded, paths, monkeypatch, tmp_path) -> Iterator[Aloud]:  # noqa: F811
     one = Aloud(monkeypatch, paths, tmp_path / "stand-ins")
-    one.eren.start()
+    one.begin()
     yield one
     stop_all([one.eren])
 
@@ -57,7 +63,7 @@ def test_by_command_and_after_a_restart(made, guarded, paths, monkeypatch, tmp_p
     stop_all([made.eren])
     assert not made.voice.running
     again = Aloud(monkeypatch, paths, tmp_path / "again")
-    again.eren.start()
+    again.begin()
     assert wait_for(lambda: again.voice.running)  # before the first message
     assert again.eren.speaks() and again.spoken("stop speaking to me") == [] and not again.eren.speaks()
     stop_all([again.eren])
@@ -110,7 +116,7 @@ def test_without_the_files_eren_writes_as_always(guarded, paths, monkeypatch, tm
 def test_an_unusable_setting_is_told(guarded, paths, monkeypatch, tmp_path):  # noqa: F811
     paths.voice_config.write_text("{damaged", encoding="utf-8")
     one = Aloud(monkeypatch, paths, tmp_path / "stand-ins")
-    one.eren.start()
+    one.begin()
     assert not one.eren.speaks() and any("EREN's voice" in note["text"] for note in one.eren.notifications().view()["notes"])
     stop_all([one.eren])
 
@@ -147,6 +153,10 @@ def test_through_the_server(made, monkeypatch):
         assert send("speak", {"piece": f"{number}/50"})[::2] == send("speak", {"piece": "999/0"})[::2] == (200, b"")
         for wrong in ("hello", "1", "1/", "-1/0", "1/0 ", "1/0/0", "9999999999/0", "\u0661/0", "1/\u0660"):
             assert send("speak", {"piece": wrong})[0] == 400, wrong
+        assert send("speak", {"piece": "a1/0"})[::2] == (200, b"") and send("speak", {"piece": "b1/0"})[0] == 400
+        assert json.loads(send("speaks-alerts", {"mode": "on"})[2]) == {"speaks": True, "problem": ""} and send("speaks-alerts", {"mode": "x"})[0] == 400
+        made.eren.notifications().download_ready(1)
+        assert send("speak", {"piece": "a1/0"})[2].decode("utf-16-le") == "A download is ready." and send("speak", {"piece": "a1/0"})[2] == b""
         assert send("speak", {"piece": f"{number}/0"}, "invented")[0] == 401 and send("speaks", {"mode": "loud"})[0] == 400
         assert json.loads(send("speaks", {"mode": "off"})[2])["speaks"] is False and send("speak", {"piece": f"{number}/0"})[2] == b""
     finally:
@@ -158,4 +168,77 @@ def test_through_the_server(made, monkeypatch):
     ("don't speak to me any more", "off"), ("turn off your voice", "off"), ("be quiet", "hush"), ("Stop talking.", "hush"),
     ("speak to me about rivers", None), ("what is a voice", None), ("stop", None), ("quiet mode", None)])
 def test_the_commands(text, wish):
+    assert voice_wish(text) == wish
+
+
+# -- alerts (Web VO3) ----------------------------------------------------------------------------------------------------
+
+
+def alert(made: Aloud, number: int | None = None) -> str:
+    pieces, number = [], number or made.eren.alert()
+    while sound := made.eren.alert_sound(number, len(pieces)):
+        pieces.append(sound.decode("utf-16-le"))
+    return " ".join(pieces)
+
+
+def test_alerts_by_command_beside_the_voice_for_answers(made, guarded, paths, monkeypatch, tmp_path):  # noqa: F811
+    assert made.spoken("speak alerts") == [] and made.eren.speaks_alerts() and not made.eren.speaks()
+    made.eren.notifications().download_ready(1)
+    assert made.eren.alert() == 1 and alert(made) == "A download is ready."
+    made.say("speak to me")
+    made.say("stop speaking to me")
+    assert made.eren.speaks_alerts()
+    stop_all([made.eren])
+    made.eren.notifications().download_unclear()
+    assert made.eren.alert() == 1  # nothing new after the end
+    again = Aloud(monkeypatch, paths, tmp_path / "again")
+    again.begin()
+    assert again.eren.speaks_alerts() and not again.eren.speaks() and again.say("stop speaking alerts").message and not again.eren.speaks_alerts()
+    stop_all([again.eren])
+
+
+def test_a_sorted_download_is_said_without_its_name(made):
+    made.say("speak alerts")
+    made.say("sort downloads automatically")
+    made.arrivals.downloads.notice()
+    made.arrivals.add("zebrafinch.png")
+    for _ in range(3):
+        made.arrivals.downloads.notice()
+        made.arrivals.now += 11
+    assert wait_for(lambda: made.eren.alert() == 1) and alert(made) == "1 download was sorted into your E workspace."
+    assert "zebrafinch" not in " ".join(made.voice.said)
+
+
+def test_a_game_silences_alerts_and_its_end_sums_them_up(made):
+    made.say("speak alerts")
+    made.say("gaming mode")
+    made.eren.notifications().short_of(Short.MEMORY)
+    assert made.eren.alert() == 0
+    made.say("normal mode")
+    assert alert(made).startswith("During your game, one important notification came.")
+
+
+def test_an_unusable_setting_for_alerts_is_told(guarded, paths, monkeypatch, tmp_path):  # noqa: F811
+    paths.alerts_config.write_text("[]", encoding="utf-8")
+    one = Aloud(monkeypatch, paths, tmp_path / "stand-ins")
+    one.begin()
+    assert not one.eren.speaks_alerts() and any("spoken alerts" in note["text"] for note in one.eren.notifications().view()["notes"])
+    stop_all([one.eren])
+
+
+def test_pages_hear_of_an_alert_at_once(made):
+    messages = Messages(made.eren)
+    assert messages.set_alerts(True) == {"speaks": True, "problem": ""}
+    before = messages.updates(0, 0)
+    made.eren.notifications().download_ready(1)
+    after = messages.updates(before.latest, 2)
+    assert before.speaks_alerts and (before.alert, after.alert) == (0, 1)
+    assert messages.alert_sound(1, 0) and messages.alert_sound(1, 0) == b"" and messages.set_alerts(False)["speaks"] is False
+    messages.close()
+
+
+@pytest.mark.parametrize("text, wish", [
+    ("Speak alerts", "alerts on"), ("say my notifications aloud", "alerts on"), ("turn on spoken alerts", "alerts on"), ("stop speaking alerts", "alerts off"),
+    ("don't speak my alerts any more", "alerts off"), ("spoken alerts off", "alerts off"), ("show alerts", None), ("read notifications", None)])
+def test_the_commands_for_alerts(text, wish):
     assert voice_wish(text) == wish

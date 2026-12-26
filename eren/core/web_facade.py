@@ -12,7 +12,7 @@
 * then a request to shut the computer down or put it to sleep (``eren.core.web_power``)
 * then a request about the three modes or about how busy the computer is (``eren.core.web_modes``); in Gaming Mode EREN
   asks before the AI model answers
-* EREN speaks its answers if the user wants it (``eren.voice.speaking``, VO2)
+* EREN speaks its answers if the user wants it (``eren.voice.speaking``, VO2), and important alerts (``eren.voice.alerts``, VO3)
 * a recording becomes text for the user to read; it is no message to EREN (``eren.voice.listening``, VO1)
 * then a request about downloads (``eren.core.web_downloads``)
 * then a request to type into Notepad or to scroll it (``eren.core.web_typing``)
@@ -58,7 +58,8 @@ from eren.memory.commands import CommandKind, MemoryCommand
 from eren.planning.plan import is_mission_request
 from eren.voice.listening import Heard, Listening
 
-if TYPE_CHECKING:  # it reads the texts of this file, so it is made in the composition
+if TYPE_CHECKING:  # they read the texts of this file, so they are made in the composition
+    from eren.voice.alerts import Alerts
     from eren.voice.speaking import Speaking
 
 _LOGGER = logging.getLogger(__name__)
@@ -110,13 +111,15 @@ class WebFacade(ErenFacade):
                  power: PowerControl | None = None, steps: StepControl | None = None,
                  notifications: Notifications | None = None, downloads: DownloadControl | None = None,
                  modes: ModeControl | None = None, interrupted: Interrupted | None = None,
-                 voice: Listening | None = None, speaking: Speaking | None = None, **parts: Any) -> None:
+                 voice: Listening | None = None, speaking: Speaking | None = None,
+                 alerts: Alerts | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
         in one message, ``notifications`` keeps what the user could miss, ``downloads`` sorts downloads,
         ``modes`` holds the present mode and measures how busy the computer is, ``interrupted`` tells what a crash has
-        interrupted, ``voice`` turns a recording into text, ``speaking`` speaks the answers."""
+        interrupted, ``voice`` turns a recording into text, ``speaking`` speaks the answers,
+        ``alerts`` says important alerts."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -130,6 +133,9 @@ class WebFacade(ErenFacade):
         self._downloads = downloads
         self._modes = modes
         self._interrupted, self._voice, self._speaking = interrupted, voice, speaking
+        self._alerts = alerts
+        if alerts is not None:
+            alerts.changed = self._notify_status
         self._was_gaming = False
         self._beside = Answers(self._answer_beside, self._answered_beside) if chat is not None else None
         self._forgotten = 0  # how often the user has made EREN forget something
@@ -190,6 +196,11 @@ class WebFacade(ErenFacade):
         """Return how many notifications are unread, the newest one, and whether Quiet Mode is on."""
         return self._notes.news() if self._notes is not None else News()
 
+    def start_is_complete(self) -> None:
+        """KYRON's start is complete, so EREN's voice may be loaded if it is on: the first answer need not wait for it."""
+        if self._speaking is not None:
+            self._speaking.open()
+
     def report_recovery(self, lines: tuple[str, ...]) -> None:
         """Keep the recovery report of this start as notifications."""
         if self._notes is not None:
@@ -223,6 +234,22 @@ class WebFacade(ErenFacade):
         """Turn EREN's voice on or off; return whether that worked, and what to tell the user."""
         return self._speaking.turn(on) if self._speaking is not None else (False, NO_VOICE)
 
+    def speaks_alerts(self) -> bool:
+        """Whether EREN says alerts aloud."""
+        return self._alerts is not None and self._alerts.on
+
+    def set_alerts(self, on: bool) -> tuple[bool, str]:
+        """Turn spoken alerts on or off; return whether that worked, and what to tell the user."""
+        return self._alerts.turn(on) if self._alerts is not None else (False, NO_VOICE)
+
+    def alert(self) -> int:
+        """Return the number of the newest alert that one page may speak, or 0."""
+        return self._alerts.newest if self._alerts is not None else 0
+
+    def alert_sound(self, number: int, piece: int) -> bytes:
+        """Return the sound of one sentence of one alert, for the first page that asks, or nothing."""
+        return self._alerts.sound(number, piece) if self._alerts is not None else b""
+
     def sound(self, request: int, piece: int) -> bytes:
         """Return the sound of one sentence of one answer, or nothing. It may take a second."""
         return self._speaking.sound(request, piece) if self._speaking is not None else b""
@@ -233,8 +260,10 @@ class WebFacade(ErenFacade):
             self._voice.rest()  # the memory is for the game
         if gaming and not self._was_gaming and self._speaking is not None:
             self._speaking.rest()
-        self._was_gaming = gaming
+        over, self._was_gaming = self._was_gaming and not gaming, gaming
         super()._notify_status()
+        if over and self._alerts is not None:
+            self._alerts.game_is_over()
 
     def progress(self) -> str:
         """Return which of several steps is being done ("Step 2 of 3"), or an empty text."""
@@ -288,11 +317,11 @@ class WebFacade(ErenFacade):
             self._modes.begin(self._notify_status)
         if self._speaking is not None and not self._speaking.begin() and self._notes is not None:
             self._notes.voice_setting_unusable()
+        if self._alerts is not None and not self._alerts.begin() and self._notes is not None:
+            self._notes.alert_setting_unusable()
         if self._beside is not None:
             self._beside.start()
         super().start()
-        if self._speaking is not None:
-            self._speaking.prepare()  # if the voice is on, so that the first answer need not wait for it
         if self._interrupted is not None and self._notes is not None and self._interrupted.found():
             self._notes.interrupted()
 
@@ -333,6 +362,8 @@ class WebFacade(ErenFacade):
         """Stop a running answer first: nobody will read it, and it must not hold up the stop."""
         if self._voice is not None:
             self._voice.close()
+        if self._alerts is not None:
+            self._alerts.close()
         if self._speaking is not None:
             self._speaking.close()
         if self._steps is not None:
@@ -426,7 +457,7 @@ class WebFacade(ErenFacade):
             return None
         if wish == "hush":  # the page is silent since this message was sent
             return AppAnswer(ResultStatus.COMPLETED, HUSH, "hush")
-        worked, told = self.set_speaks(wish == "on")
+        worked, told = self.set_alerts(wish == "alerts on") if wish.startswith("alerts") else self.set_speaks(wish == "on")
         return AppAnswer(ResultStatus.COMPLETED if worked else ResultStatus.UNSUPPORTED, told, f"voice {wish}")
 
     def _after_stop(self, text: str) -> AppAnswer:

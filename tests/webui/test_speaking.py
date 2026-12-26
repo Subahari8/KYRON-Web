@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import array
 import threading
+import time
 
 import pytest
 
@@ -16,7 +17,7 @@ from tests.webui.test_voice import hold, key, mouse
 
 ON = "document.getElementById('aloud').getAttribute('aria-pressed') === 'true'"
 HEARD = "JSON.stringify(window.heard)"
-WATCH = """window.heard = []; window.silenced = 0; window.until = 0; window.overlaps = 0; {
+WATCH = """if (!window.heard) { window.heard = []; window.silenced = 0; window.until = 0; window.overlaps = 0;
   const start = AudioBufferSourceNode.prototype.start, stop = AudioBufferSourceNode.prototype.stop;
   AudioBufferSourceNode.prototype.start = function () { window.heard.push(this.buffer.length);
     const now = this.context.currentTime; window.overlaps += now < window.until - 0.03; window.until = now + this.buffer.duration;
@@ -189,3 +190,105 @@ def test_the_button_fits(tab, width, height):  # noqa: F811
     assert aside[1] == 0 or box[1] <= aside[0], "it lies under Mission Center"
     assert seen(tab, "#aloud") and box[0] >= 0 and box[1] <= box[3] and box[2] >= 0
     assert tab.run("document.documentElement.scrollWidth <= innerWidth")
+
+
+# -- alerts (Web VO3) ----------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def bell(monkeypatch) -> list[tuple[int, int]]:
+    """EREN has alerts; the list gets what the pages asked for."""
+    asked: list[tuple[int, int]] = []
+
+    def alert_sound(self, number: int, piece: int) -> bytes:
+        first = (number, piece) not in asked
+        asked.append((number, piece))
+        lengths = getattr(self, "alert_lengths", (4802,))
+        return array.array("h", [0] * lengths[piece]).tobytes() if first and piece < len(lengths) else b""
+
+    def set_alerts(self, on: bool) -> tuple[bool, str]:
+        self.rings = on
+        return True, ""
+    for name, value in (("alert_sound", alert_sound), ("set_alerts", set_alerts), ("speaks_alerts", lambda self: getattr(self, "rings", False)),
+                        ("alert", lambda self: getattr(self, "calls", 0))):
+        monkeypatch.setattr(FakeEren, name, value, raising=False)
+    return asked
+
+
+def ring(site) -> None:  # noqa: F811
+    site.eren.calls = getattr(site.eren, "calls", 0) + 1
+    site.messages.on_status(FacadeStatus(FacadeState.IDLE))
+
+
+def rings(tab) -> None:  # noqa: F811
+    """Turn spoken alerts on, as a user does."""
+    tab.run(WATCH)
+    tab.run("document.getElementById('bell').click()")
+    tab.until("document.getElementById('spoken-alerts').textContent === 'Spoken alerts: OFF' && !document.getElementById('spoken-alerts').disabled")
+    tab.run("document.getElementById('spoken-alerts').click()")
+    tab.until("document.getElementById('spoken-alerts').textContent === 'Spoken alerts: ON'")
+    tab.run("document.getElementById('close-alerts').click()")
+
+
+def test_an_alert_is_said_while_the_voice_for_answers_is_off(tab, site, mouth, bell):  # noqa: F811
+    ring(site)
+    tab.run("new Promise(done => setTimeout(done, 200))")
+    assert bell == []
+    rings(tab)
+    ring(site)
+    tab.until(f"{HEARD} === '[4802]'")
+    assert bell[0] == (2, 0) and mouth == [] and not tab.run(ON)
+
+
+def test_an_alert_waits_for_the_answer_and_for_the_microphone(tab, site, mouth, bell):  # noqa: F811
+    rings(tab)
+    loud(tab)
+    site.eren.lengths = (24000,)
+    tell(tab, site, 1)
+    tab.until("window.heard.length === 1")
+    ring(site)
+    tab.until(f"{HEARD} === '[24000,4802]'")
+    assert tab.run("[window.silenced, window.overlaps]") == [0, 0]
+    hold(tab, 0.1)
+    ring(site)
+    tab.run("new Promise(done => setTimeout(done, 300))")
+    assert len(bell) == 2 and tab.run("window.heard.length") == 2  # not while the microphone is open
+    mouse(tab, "mouseReleased")
+    tab.until("window.heard.length === 3")
+
+
+def test_an_alert_is_silenced_like_an_answer(tab, site, mouth, bell):  # noqa: F811
+    rings(tab)
+    site.eren.alert_lengths = (240000, 240000)
+    ring(site)
+    tab.until("window.heard.length === 1")
+    site.messages.on_result(result(9, "an update must not silence it"))
+    tab.run("new Promise(done => setTimeout(done, 200))")
+    assert tab.run("window.silenced") == 0
+    key(tab, "rawKeyDown", "Escape", 27)
+    tab.until("window.silenced === 1")
+    tab.run("new Promise(done => setTimeout(done, 200))")
+    assert tab.run("window.heard.length") == 1
+
+
+def test_what_came_before_the_page_or_before_the_first_touch_is_not_said(brave, site, mouth, bell):  # noqa: F811
+    site.eren.rings, site.eren.calls = True, 2
+    ring(site)
+    opened = brave.tab(site.link())
+    assert until(lambda: site.messages.updates(0, 0).speaks_alerts)
+    time.sleep(1.5)  # every script that a test runs counts as a touch, so nothing is asked here
+    ring(site)
+    time.sleep(0.5)
+    assert bell == []  # Brave would allow no sound yet, and another page may speak it
+    opened.until("document.getElementById('core').innerText.includes('Ready')")
+    ring(site)
+    assert until(lambda: bell and bell[0] == (5, 0))
+
+
+@pytest.mark.parametrize("width, height", [(1920, 1000), (764, 500), (390, 800), (360, 560)])
+def test_the_switch_fits_beside_quiet_mode(tab, bell, width, height):  # noqa: F811
+    size(tab, width, height)
+    tab.run("document.getElementById('bell').click()")
+    boxes = tab.run("['quiet-mode', 'spoken-alerts', 'clear-critical'].map(e => document.getElementById(e).getBoundingClientRect()).map(b => [b.left, b.right, b.top, b.bottom])")
+    assert seen(tab, "#spoken-alerts") and seen(tab, "#quiet-mode") and seen(tab, "#clear-critical")
+    assert all(box[0] >= 0 and box[1] <= width and box[3] <= height for box in boxes)

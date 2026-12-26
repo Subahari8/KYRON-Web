@@ -39,7 +39,7 @@ FINISH_SECONDS = 2.0  # at the stop, for requests in progress
 CLOSE_SECONDS = 3.0  # then for their threads, which give up their connections
 PIECE_SECONDS = 0.25  # nobody waits longer than this without looking whether it still may
 
-_PIECE = re.compile(r"([0-9]{1,9})/([0-9]{1,2})", re.ASCII)
+_PIECE = re.compile(r"(a?)([0-9]{1,9})/([0-9]{1,2})", re.ASCII)
 _FIRST_LINE = re.compile(rb"([A-Z]{1,16}) ([\x21-\x7e]{1,2048}) HTTP/1\.1")
 _HEADER_LINE = re.compile(rb"([!#$%&'*+\-.^_`|~0-9A-Za-z]+):[ \t]*+([\t\x20-\x7e\x80-\xff]*)")  # *+ never goes back
 _WORDS = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found",
@@ -297,14 +297,14 @@ class LocalServer:
             if value != "all":
                 raise Refused(400, "The content is not as expected.")
             return _json(self._messages.system())
-        if route is Route.SPEAKS:
+        if route in (Route.SPEAKS, Route.SPEAKS_ALERTS):
             if value not in ("on", "off"):
                 raise Refused(400, "The content is not as expected.")
-            return _json(self._messages.set_speaks(value == "on"))
-        if route is Route.SPEAK:  # "12/0": the first sentence of the answer to message 12
+            return _json((self._messages.set_speaks if route is Route.SPEAKS else self._messages.set_alerts)(value == "on"))
+        if route is Route.SPEAK:  # "12/0": the first sentence of the answer to message 12; "a3/0": of alert 3
             if not (piece := _PIECE.fullmatch(value)):
                 raise Refused(400, "The content is not as expected.")
-            return _Content("application/octet-stream", self._messages.sound(int(piece[1]), int(piece[2])))
+            return _Content("application/octet-stream", (self._messages.alert_sound if piece[1] else self._messages.sound)(int(piece[2]), int(piece[3])))
         if isinstance(value, int):
             return _json(asdict(self._updates(client, value)))
         if route is Route.SIGN_IN:

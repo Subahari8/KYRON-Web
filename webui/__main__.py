@@ -59,6 +59,7 @@ def main() -> int:
         _ModelNews(core)
         core.eren.watch_windows_end(windows_ends)
         core.eren.report_recovery(core.recovery)
+        core.eren.start_is_complete()
 
         def show_link() -> None:
             host, port = server.address

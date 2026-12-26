@@ -1,4 +1,5 @@
-"""EREN's answers aloud, sentence by sentence (Web VO2; Owner decisions VO-10 to VO-16).
+"""EREN's answers aloud, sentence by sentence (Web VO2; Owner decisions VO-10 to VO-16), and the one voice program for alerts too
+(``eren.voice.alerts``, VO3).
 
 A page asks for the sound of one sentence of one answer by its number, so nothing but EREN's own answers can be spoken. Only the
 last few answers are kept, in memory, and only while the voice is on. Nothing here logs or saves a text or a sound.
@@ -44,6 +45,8 @@ class Speaking:
         self._at_work, self._guard = threading.Lock(), threading.Lock()
         self._idle = Idle(self.rest, lambda: IDLE_SECONDS, "eren-speaker-rest")
         self._answers: OrderedDict[int, tuple[str, ...]] = OrderedDict()
+        self.also: Callable[[], bool] = lambda: False  # whether the voice is needed for something else, too
+        self._open = self._wanted = False  # KYRON's start is complete; the voice was wanted before that
         self._on = self._changed = self._closed = self._unreadable = False
 
     def begin(self) -> bool:
@@ -54,6 +57,15 @@ class Speaking:
             _LOGGER.error("The setting for the voice cannot be read (%s).", type(error).__name__)
             self._unreadable = unusable = True  # it is not overwritten
         return not unusable
+
+    def open(self) -> None:
+        """KYRON's start is complete: from now on the program may be started, and if it is wanted already, now.
+
+        Not before: KYRON takes every thread that begins during its start for a lasting part of EREN and stops itself if one ends.
+        """
+        self._open = True
+        if self._on or self._wanted:
+            self.prepare(alert=True)
 
     @property
     def on(self) -> bool:
@@ -86,9 +98,11 @@ class Speaking:
             self.rest()
         return True, ON if on else OFF
 
-    def prepare(self) -> None:
-        """An answer will come soon: start the program now, without waiting."""
-        if self._may_speak() and not self._speaker.alive():
+    def prepare(self, *, alert: bool = False) -> None:
+        """An answer or an alert will be spoken soon: start the program now, without waiting."""
+        if not self._open:
+            self._wanted = True
+        elif (self._needed() if alert else self._may_speak()) and not self._speaker.alive():
             threading.Thread(target=self._start_early, name="eren-speaker-start", daemon=True).start()
 
     def keep(self, result: ErenResult) -> None:
@@ -103,17 +117,24 @@ class Speaking:
         """Return the sound of sentence number ``piece``, counted from 0, of one answer; empty if there is none."""
         with self._guard:
             sentences = self._answers.get(request, ())
-        if not self._may_speak() or piece >= len(sentences) or not self._at_work.acquire(timeout=WAIT_SECONDS):
+        return self._make(sentences[piece], self._may_speak) if piece < len(sentences) else b""
+
+    def say(self, sentence: str) -> bytes:
+        """Return the sound of a sentence of an alert, also while the voice for answers is off."""
+        return self._make(sentence, self._needed)
+
+    def _make(self, sentence: str, may: Callable[[], bool]) -> bytes:
+        if not may() or not self._at_work.acquire(timeout=WAIT_SECONDS):
             return b""
         try:
             self._idle.cancel()
             for _ in range(2):  # if the program has failed, it is started again once
-                if not self._may_speak():
+                if not may():
                     break
                 try:
                     if not self._speaker.alive():
                         self._speaker.start()
-                    return self._speaker.speak(sentences[piece])
+                    return self._speaker.speak(sentence)
                 except SpeechError as error:
                     if self._failed(error):
                         break
@@ -144,7 +165,7 @@ class Speaking:
         if not self._at_work.acquire(blocking=False):
             return
         try:
-            if self._may_speak() and not self._speaker.alive():
+            if self._needed() and not self._speaker.alive():
                 self._speaker.start()
         except SpeechError as error:
             self._failed(error)
@@ -152,8 +173,11 @@ class Speaking:
             self._at_work.release()
             self._begin_idle()
 
+    def _needed(self) -> bool:
+        return self._may_speak() or (self.also() and not self._closed and not self._gaming())
+
     def _begin_idle(self) -> None:
-        if not self._may_speak():
+        if not self._needed():
             self._speaker.close()  # it may have been started meanwhile
         else:
             self._idle.begin()

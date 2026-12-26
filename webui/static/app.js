@@ -202,7 +202,10 @@ function show(updates, known) { // known: the conversation so far, which is no n
   no_voice = updates.voice;
   no_speech = updates.speaking;
   speaks = updates.speaks;
+  speaks_alerts = updates.speaks_alerts;
   aloud_is();
+  if (known) called = updates.alert; // what came before this page is not said
+  else while (called < updates.alert) alert_aloud(called += 1);
   mic_is();
   const model = updates.model;
   part("model").querySelector("b").textContent = part("system-model").textContent =
@@ -324,6 +327,7 @@ function drop(text) { // discard the recording
   if (mine.stream) for (const track of mine.stream.getTracks()) track.stop();
   mic_is();
   say(text);
+  go_on();
 }
 
 async function record() {
@@ -377,6 +381,7 @@ async function finish() {
   mine.parts.length = 0;
   hearing = false;
   mic_is();
+  go_on();
   if (now !== session) return;
   unsay(HEARING);
   if (result === null) say("KYRON could not work on the recording. Please say it again.");
@@ -440,11 +445,13 @@ const PITCH = 24000; // samples a second of EREN's voice
 const own = new Set(); // the messages of this page
 const answered = new Set(); // what has been answered since this page is open
 let speaks = false; // as KYRON says it
+let speaks_alerts = false;
+let called = 0; // the number of the newest alert
 let no_speech = "Voice is not available."; // why, as KYRON says it, or empty
 let speech = null; // the browser's sound
 let source = null; // the sentence that is heard now
 let turn = 0; // grows with every silence, so that whatever belongs to an earlier one ends
-let line_up = []; // the answers that wait to be spoken
+let line_up = []; // the answers and alerts that wait to be spoken
 let speaking = false;
 
 function aloud_is() {
@@ -454,7 +461,11 @@ function aloud_is() {
   button.setAttribute("aria-label", no_speech || (speaks ? "EREN's voice is on" : "EREN's voice is off"));
   button.setAttribute("aria-pressed", speaks);
   button.querySelector("span").textContent = speaks ? "Voice on" : "Voice off";
-  if (!speaks || no_speech || mode === "gaming") hush();
+  part("spoken-alerts").disabled = button.disabled;
+  part("spoken-alerts").title = no_speech;
+  part("spoken-alerts").setAttribute("aria-checked", speaks_alerts);
+  part("spoken-alerts").textContent = "Spoken alerts: " + (speaks_alerts ? "ON" : "OFF");
+  if ((!speaks && !speaks_alerts) || no_speech || mode === "gaming") hush();
 }
 
 function hush() { // silence now; returns whether something was to be heard
@@ -478,6 +489,16 @@ function say_aloud(request) {
   if (!speaks || mode === "gaming" || recording !== null || hearing) return;
   line_up.push(request);
   if (!speaking) speak(turn);
+}
+
+function alert_aloud(number) { // KYRON gives it to the first page that asks
+  if (!speaks_alerts || mode === "gaming" || !navigator.userActivation.hasBeenActive) return; // Brave allows no sound before
+  line_up.push("a" + number);
+  go_on();
+}
+
+function go_on() { // never into a recording or an answer
+  if (!speaking && recording === null && !hearing && line_up.length) speak(turn);
 }
 
 async function speak(mine) {
@@ -1389,6 +1410,21 @@ part("close-alerts").addEventListener("click", () => part("alerts").close());
 for (const button of part("alert-kinds").children) button.addEventListener("click", () => {
   alert_kind = button.dataset.kind;
   show_alerts();
+});
+part("spoken-alerts").addEventListener("click", async () => {
+  const mine = session;
+  open_speech();
+  try {
+    const reply = await ask("speaks-alerts", {mode: speaks_alerts ? "off" : "on"});
+    if (mine !== session) return;
+    if (reply.status === 200) {
+      speaks_alerts = reply.data.speaks;
+      aloud_is();
+    }
+    part("alerts-problem").textContent = reply.status === 200 ? reply.data.problem : reply.data.error;
+  } catch {
+    part("alerts-problem").textContent = "No connection to KYRON.";
+  }
 });
 part("quiet-mode").addEventListener("click", () => ask_alerts("quiet", {mode: alerts.quiet ? "off" : "on"}));
 part("read-alerts").addEventListener("click", () => ask_alerts("notes-read", {up_to: newest()}));

@@ -77,6 +77,8 @@ class Updates:
     voice: str = ""  # why voice cannot be used, or empty
     speaks: bool = False  # whether EREN speaks its answers
     speaking: str = ""  # why it cannot, or empty
+    speaks_alerts: bool = False  # whether EREN says alerts aloud
+    alert: int = 0  # the newest one that one page may speak
 
 
 class Messages:
@@ -92,6 +94,7 @@ class Messages:
         self._step = ""
         self._mode = "normal"
         self._news = News()
+        self._alert = 0
         self._model = ModelStatus()
         self._closing = False
         eren.add_observer(self)
@@ -145,10 +148,22 @@ class Messages:
     def set_speaks(self, on: bool) -> dict[str, object]:
         """Turn EREN's voice on or off; return how it is now, and a ``problem``."""
         worked, told = self._eren.set_speaks(on)
+        return self._switched(self._eren.speaks(), "" if worked else told)
+
+    def set_alerts(self, on: bool) -> dict[str, object]:
+        """Turn spoken alerts on or off; return how it is now, and a ``problem``."""
+        worked, told = self._eren.set_alerts(on)
+        return self._switched(self._eren.speaks_alerts(), "" if worked else told)
+
+    def _switched(self, now: bool, problem: str) -> dict[str, object]:
         with self._changed:
             self._latest += 1  # the other pages show it too
             self._changed.notify_all()
-        return {"speaks": self._eren.speaks(), "problem": "" if worked else told}
+        return {"speaks": now, "problem": problem}
+
+    def alert_sound(self, number: int, piece: int) -> bytes:
+        """Return the sound of one sentence of an alert; only the first page that asks gets it."""
+        return self._eren.alert_sound(number, piece)
 
     def sound(self, request: int, piece: int) -> bytes:
         """Return the sound of one sentence of EREN's answer to ``request``, or nothing."""
@@ -187,7 +202,8 @@ class Messages:
                            self._state.value, self._model, after < self._dropped, self._closing, self._step, self._news, self._mode,
                            getattr(self._eren, "voice_problem", lambda: "Voice is not available.")(),
                            getattr(self._eren, "speaks", lambda: False)(),
-                           getattr(self._eren, "speaking_problem", lambda: "Voice is not available.")())
+                           getattr(self._eren, "speaking_problem", lambda: "Voice is not available.")(),
+                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert)
 
     def close(self) -> None:
         """Free all waiting pages at once and take no more messages; may be called again."""
@@ -203,8 +219,10 @@ class Messages:
         with self._changed:
             step = getattr(self._eren, "progress", str)()  # KYRON Desktop's facade does no steps
             mode = getattr(self._eren, "mode", lambda: "normal")()
-            if (status.state is not self._state or step != self._step or mode != self._mode) and self._state is not FacadeState.STOPPED:
-                self._state, self._step, self._mode = status.state, step, mode
+            alert = getattr(self._eren, "alert", int)()
+            now = (status.state, step, mode, alert)
+            if now != (self._state, self._step, self._mode, self._alert) and self._state is not FacadeState.STOPPED:
+                self._state, self._step, self._mode, self._alert = now
                 self._latest += 1
                 self._changed.notify_all()
 

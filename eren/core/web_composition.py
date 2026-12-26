@@ -59,6 +59,7 @@ from eren.execution.registry import ExecutorRegistry
 from eren.files.folders import FolderStore
 from eren.files.service import FileDiscovery
 from eren.memory.user_memory import UserMemory
+from eren.voice.alerts import Alerts
 from eren.voice.listening import Listening
 from eren.voice.speaking import Speaking
 from shared.configuration.experimental_paths import ExperimentalPaths
@@ -160,6 +161,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     own_games = _required(paths, planned, "games_config")
     sorting = _required(paths, planned, "downloads_config")
     voice_setting = _required(paths, planned, "voice_config")
+    alert_setting = _required(paths, planned, "alerts_config")
     protected = protected_files(paths)  # so that no crash and no recovery brings deleted data back
     paths.verify()
     runtime, chat = create_ai()
@@ -182,6 +184,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     apps = AppControl(applications, manager, sites)
     system = create_system()
     modes = ModeControl(system, apps.answer, runtime, games=create_games(own_games, system), notes=centre)
+    speaking = create_speaking(paths.speaker, voice_setting, lambda: modes.mode == GAMING)
     return WebFacade(
         RequestHandler(_LazyBrain()),
         missions=manager,
@@ -198,7 +201,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         modes=modes,
         interrupted=Interrupted(manager),
         voice=create_voice(paths.speech, lambda: modes.mode == GAMING),
-        speaking=create_speaking(paths.speaker, voice_setting, lambda: modes.mode == GAMING),
+        speaking=speaking,
+        alerts=Alerts(centre, VoiceSettingStore(alert_setting), speaking, gaming=lambda: modes.mode == GAMING),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),

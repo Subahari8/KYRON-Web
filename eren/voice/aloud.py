@@ -42,9 +42,14 @@ def aloud(result: ErenResult) -> tuple[str, ...]:
         return _fixed(result)
     lines = [line for line in result.message.splitlines() if line.strip()]
     if result.kind == "mode":
-        return _short(_plain(" ".join(lines)))
+        return sentences_of(" ".join(lines))
     said = [part for part in _sentences(_plain(lines[0])) if not part.startswith("Device:") and not part.endswith(":")]
     return _short(" ".join(said)) + ((LIST,) if len(lines) > 1 else ())
+
+
+def sentences_of(text: str) -> tuple[str, ...]:
+    """Return the sentences of one of EREN's own texts, without marks, addresses and places of files."""
+    return _short(_plain(text))
 
 
 def _of_the_model(text: str) -> tuple[str, ...]:

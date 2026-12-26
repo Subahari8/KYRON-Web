@@ -24,6 +24,7 @@ def make(folder: Path, **more: object) -> tuple[Speaking, FakeSpeaker]:
     fake = FakeSpeaker()
     one = Speaking(folder, VoiceSettingStore(folder / "voice.json"), speaker=fake, **more)  # type: ignore[arg-type]
     assert one.begin()
+    one.open()
     return one, fake
 
 
@@ -165,6 +166,21 @@ def test_a_start_that_is_still_running_leaves_nothing_after_the_end(tmp_path):
     go.set()
     assert wait_for(lambda: fake.starts == 1) and wait_for(lambda: not fake.running)
     assert wait_for(lambda: not [each for each in threading.enumerate() if each.name.startswith("eren-speaker")], 2)
+
+
+def test_nothing_begins_before_the_start_is_complete(tmp_path):
+    """KYRON stopped itself on 2026-12-26, because the thread that loads the voice had begun during the start."""
+    VoiceSettingStore(tmp_path / "voice.json").save(True)
+    fake = FakeSpeaker()
+    one = Speaking(tmp_path, VoiceSettingStore(tmp_path / "voice.json"), speaker=fake)  # type: ignore[arg-type]
+    before = threading.enumerate()
+    assert one.begin() and one.on
+    one.prepare()
+    one.prepare(alert=True)
+    assert threading.enumerate() == before and fake.starts == 0
+    one.open()
+    assert wait_for(lambda: fake.starts == 1)
+    one.close()
 
 
 def test_nothing_that_is_said_is_logged(on, caplog):

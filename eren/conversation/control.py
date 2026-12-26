@@ -33,6 +33,11 @@ _VOICE_ON = _whole(r"speak to me|(?:speak|say|read) your answers(?: (?:aloud|out
 _VOICE_OFF = _whole(r"(?:stop speaking|do not speak|don'?t speak) to me(?: any ?more)?|(?:stop speaking|stop reading) your answers|"
                     r"(?:turn|switch) (?:off your voice|your voice off)|(?:your )?voice off")
 _HUSH = _whole(r"(?:be|stay) (?:quiet|silent)|stop (?:speaking|talking)|shut up|hush|silence")
+_SAY = r"(?:alerts|notifications|warnings)"
+_ALERTS_ON = _whole(rf"(?:speak|say)(?: my| the)? {_SAY}(?: (?:aloud|out loud|to me))?|(?:turn|switch) (?:on (?:spoken|voice) {_SAY}|(?:spoken|voice) {_SAY} on)|"
+                    rf"(?:spoken|voice) {_SAY}(?: on)?")
+_ALERTS_OFF = _whole(rf"(?:stop speaking|stop saying|do not speak|don'?t speak)(?: my| the)? {_SAY}(?: (?:aloud|to me))?(?: any ?more)?|"
+                     rf"(?:turn|switch) (?:off (?:spoken|voice) {_SAY}|(?:spoken|voice) {_SAY} off)|(?:spoken|voice) {_SAY} off")
 _HINTS = (
     (_whole(r"(?:turn|crank) it up|(?:it is|it'?s) too quiet|i can(?:'?t|not) hear (?:it|anything)"), "increase volume"),
     (_whole(r"turn it down|(?:it is|it'?s) too loud"), "decrease volume"),
@@ -62,7 +67,7 @@ HELP = ("I understand fixed commands. For example:\n"
         "Games: \"is a game running\", \"this is a game\", \"show my games\", \"remove 1 from my games\"\n"
         "Notifications: \"show notifications\", \"quiet mode\", \"normal notifications\"\n"
         "Several steps: \"open notepad and type hello\". And \"stop\" ends what I am doing.\n"
-        "My voice: \"speak to me\", \"stop speaking to me\"\n"
+        "My voice: \"speak to me\", \"stop speaking to me\", \"speak alerts\", \"stop speaking alerts\"\n"
         "After a crash: \"what was interrupted\"\n"
         "Applications must be ON in System, under Applications. I cannot delete, rename, copy or save files, press keys, start downloads, or "
         "send anything. Everything else you write is conversation.")
@@ -84,9 +89,11 @@ def help_wanted(text: str) -> bool:
 
 
 def voice_wish(text: str) -> str | None:
-    """Return ``on``, ``off`` or ``hush`` (only for now) for a request about EREN's voice, or ``None``."""
+    """Return ``on``, ``off`` or ``hush`` (only for now) for a request about EREN's voice, ``alerts on`` or ``alerts off`` for one about
+    spoken alerts, or ``None``."""
     sentence = _plain(text)
-    return next((what for what, pattern in (("on", _VOICE_ON), ("off", _VOICE_OFF), ("hush", _HUSH)) if pattern.fullmatch(sentence)), None)
+    return next((what for what, pattern in (("on", _VOICE_ON), ("off", _VOICE_OFF), ("hush", _HUSH),
+                                             ("alerts on", _ALERTS_ON), ("alerts off", _ALERTS_OFF)) if pattern.fullmatch(sentence)), None)
 
 
 def interrupted_wanted(text: str) -> bool:
