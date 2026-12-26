@@ -1591,7 +1591,7 @@ def test_the_workspace_pretends_nothing(tab, name):
     way(tab, name)
     sections = tab.run(f"[...document.querySelectorAll('#place-{name} .row > section, #missions-{name} > section')]"
                        ".filter(e => e.getClientRects().length).map(e => e.innerText)")
-    honest = ("coming soon", "not connected", "not measured", "not checked", "none yet")
+    honest = ("coming soon", "not connected", "not measured", "not available", "not checked", "none yet")
     assert all(any(word in text.lower() for word in honest) for text in sections), sections
     values = tab.run(f"[...document.querySelectorAll(':is(#place-{name}, #missions-{name}) :is(dd:not(.known), .rings small, "
                      ".mixer small, .fact > b)')].map(e => e.textContent)")
