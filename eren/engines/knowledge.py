@@ -19,7 +19,8 @@ from eren.engines.files import SystemFiles
 from eren.execution.registry import ActionResult, ExecutorMetadata, completed, refused
 from eren.files.finder import Found, Mark, _is_there
 from eren.files.kinds import HEAD, category_of, fits
-from eren.files.knowledge import STARS, Shelf, Shelves, path_of
+from eren.files.knowledge import MOST_COUNTED, STARS, Shelf, Shelves, _is_shown, file_at, folder_at, path_of
+from eren.files.scanner import ScanReport, scan
 from eren.planning.plan import Action
 from integrations.windows.previews import Previews
 
@@ -30,6 +31,7 @@ MAKE_FOLDERS = "MAKE_FOLDERS"
 AT_ONCE = 3
 MOST_KEPT = 300  # small pictures in memory
 WAIT_SECONDS = 5.0
+LARGE = 640  # pixels for the longer side of a picture that the local model looks at
 
 
 @dataclass(frozen=True)
@@ -121,6 +123,11 @@ class SystemKnowledge:
         self._kept: OrderedDict[tuple[str, Mark], bytes] = OrderedDict()
 
     @property
+    def shelves(self) -> Shelves:
+        """The places, for ``eren.engines.keeper``."""
+        return self._shelves
+
+    @property
     def executor(self) -> KnowledgeExecutor:
         """For the registry of the Mission Manager."""
         return self._executor
@@ -179,6 +186,28 @@ class SystemKnowledge:
             while len(self._kept) > MOST_KEPT:
                 self._kept.popitem(last=False)
         return made
+
+    def large_picture(self, path: str) -> bytes:
+        """Return a larger PNG picture of a file that lies in one of the three spaces, for the local model; or nothing."""
+        spaces = [one for one in (*self._shelves.own, self._shelves.shared) if one is not None]
+        if not any(file_at(one, os.path.relpath(path, one.path)) is not None for one in spaces if path[:2].casefold() == one.path[:2].casefold()):
+            return b""
+        try:
+            return self._previews.picture(path, LARGE)
+        except OSError:
+            return b""
+
+    def files_in(self, place: str) -> list[Found]:
+        """Return the files below a fixed place, or in ``Removed``, the newest first."""
+        found = []
+        for space in self._shelves.own if place == "Removed" else filter(None, (self._shelves.root,)):
+            folder = folder_at(space, place.replace("/", os.sep))
+            if folder is None:
+                continue
+            for record in scan(folder.record.path, limit=MOST_COUNTED, report=ScanReport(), should_stop=lambda: False):
+                if not record.is_directory and _is_shown(record.name) and (one := file_at(space, os.path.relpath(record.path, space.path))) is not None:
+                    found.append(one)
+        return sorted(found, key=lambda one: (-one.record.modified_time, one.record.path))
 
     def _told(self, shelf: Shelf) -> Look:
         lines = []

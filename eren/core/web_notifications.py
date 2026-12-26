@@ -222,6 +222,15 @@ class Notifications:
         self.add(WARNING, "Downloads", "The setting for automatic sorting could not be used, so downloads are not sorted automatically. An unreadable "
                  "file was kept, not deleted.")
 
+    def shared_ready(self, count: int) -> None:
+        """New files wait in the Shared Workspace."""
+        files = "A new file is" if count == 1 else f"{count} new files are"
+        self.add(INFORMATION, "Shared Workspace", f"{files} in the Shared Workspace. Say \"take my shared files\" when I shall copy them into my space.")
+
+    def knowledge_unusable(self) -> None:
+        """The descriptions of the references cannot be used."""
+        self.add(WARNING, "Knowledge", "The descriptions of your references could not be used. An unreadable file was kept, nothing was overwritten. Your files are not affected.")
+
     def voice_setting_unusable(self) -> None:
         """Whether EREN speaks could not be read."""
         self.add(WARNING, "Voice", "The setting for EREN's voice could not be used, so EREN does not speak. An unreadable file was kept, not deleted.")

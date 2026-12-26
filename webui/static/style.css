@@ -243,6 +243,10 @@ main { grid-area: main; position: relative; min-width: 0; min-height: 0; display
 #folder-items button > span { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .star[data-count]::after { content: attr(data-count); position: absolute; right: -5px; top: -7px; min-width: 19px; padding: 0 5px; border: 1px solid rgb(var(--light, 190, 160, 255)); border-radius: 10px; background: #0B0830; font-size: 11px; line-height: 17px; text-align: center; color: #FFF; }
 .star.own[data-count]::after { right: -11px; top: -12px; }
+#folder-items li { position: relative; min-width: 0; } #folder-items .about { position: absolute; right: 3px; top: 3px; width: 24px; height: 22px; min-height: 0; display: block; padding: 0; border-radius: 6px; font-size: 13px; line-height: 18px; text-align: center; background: rgba(12, 8, 38, .85); }
+#folder-items.lines .about { top: 50%; right: 8px; margin-top: -11px; display: block; min-height: 0; padding: 0; text-align: center; } #folder-items.lines li:has(.about) button:first-child { padding-right: 40px; }
+#folder-about { flex: none; display: flex; flex-wrap: wrap; gap: 5px 6px; padding: 8px 12px; border-top: 1px solid rgba(190, 90, 255, .3); font-size: 12.5px; } #folder-about p { flex: 1 1 100%; max-height: 54px; overflow-y: auto; overflow-wrap: anywhere; } #about-name { color: #FFF; } #about-seen { color: var(--soft); }
+#folder-about input { flex: 1 1 150px; min-width: 0; padding: 5px 9px; border: 1px solid rgba(160, 110, 255, .6); border-radius: 7px; background: var(--inset); font: inherit; color: var(--text); } #folder-about button { flex: none; padding: 4px 10px; border: 1px solid rgba(160, 110, 255, .6); border-radius: 7px; background: rgba(90, 50, 200, .35); font-size: 12.5px; color: #E9E0FF; }
 #folder-foot .soon { padding: 0 7px; font-size: 11px; }
 #folder-grip { position: absolute; right: 0; bottom: 0; width: 26px; height: 26px; border: 0; border-radius: 8px 0 13px; background: linear-gradient(135deg, transparent 52%, #A07BFF 52% 58%, transparent 58% 68%, #A07BFF 68% 74%, transparent 74%); cursor: nwse-resize; touch-action: none; }
 #galaxy-tools { position: absolute; right: 16px; bottom: 16px; display: flex; border: 1px solid #4A35B8; border-radius: 10px; background: rgba(5, 5, 20, .85); }
@@ -798,3 +802,4 @@ noscript { position: fixed; inset: 0; display: grid; place-items: center; backgr
   #missions #missions-now { gap: 5px; } #missions #missions-now section { gap: 0 12px; padding: 7px 12px; }
   #missions-now .gauge { width: 34px; stroke-width: 7; } #missions-now .bar { display: none; } #missions-now .share { padding-top: 0; } #missions-now .share p { align-self: center; }
 }
+@media (max-width: 720px), (max-height: 620px) { #folder:has(#folder-about:not([hidden])) :is(#folder-items, #folder-foot) { display: none; } #folder-about { flex: 1; align-content: start; min-height: 0; overflow-y: auto; } #folder-about p { flex-basis: 100%; } #about-seen { max-height: 36px; } #about-open { display: none; } #folder-about input { flex-basis: 110px; } }

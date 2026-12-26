@@ -61,6 +61,8 @@ HELP = ("I understand fixed commands. For example:\n"
         "Windows: \"show my windows\", \"minimise brave\", \"switch to notepad\", \"close this window\"\n"
         "Sound: \"increase volume\", \"set volume to 40\", \"mute\"\n"
         "Files: \"find budget\", \"show recent files\", \"open 2\", \"open my C workspace\"\n"
+        "References: \"take my shared files\", \"show my gameplay references\", \"find references about fast cuts\", \"describe 1 as zoom effect\", "
+        "\"move 1 to gameplay\", \"rename 1 to zoom\", \"remove 1\"\n"
         "Downloads: \"show my downloads\", \"organise my downloads\", \"undo that\", \"sort downloads automatically\", "
         "\"stop sorting automatically\", \"what did you sort\"\n"
         "Notepad: \"type hello in Notepad\", \"scroll down in Notepad\"\n"
@@ -72,9 +74,9 @@ HELP = ("I understand fixed commands. For example:\n"
         "My voice: \"speak to me\", \"stop speaking to me\", \"speak alerts\", \"stop speaking alerts\"\n"
         "After a crash: \"what was interrupted\"\n"
         "Health: \"check your health\"\n"
-        "Applications must be ON in System, under Applications. I cannot delete, rename, copy or save files, press keys, start downloads, or "
+        "Applications must be ON in System, under Applications. I change files only in my own two workspaces. I cannot save files, press keys, start downloads, or "
         "send anything. Everything else you write is conversation.")
-_CANNOT = ((_FILES, "I cannot delete, rename, copy or move files. I can show the folder, for example: open the folder of 2."),
+_CANNOT = ((_FILES, "I cannot delete, rename, copy or move files by their name. In my own workspaces I can do it by number: find the file first, then say for example \"rename 1 to ...\" or \"remove 1\"."),
            (_SAVE, "I cannot save files. Please save it yourself."),
            (_REMIND, "I have no reminders, alarms or timers yet."),
            (_SEND, "I cannot send messages or emails."),

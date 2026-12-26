@@ -76,8 +76,8 @@ class DownloadControl:
         self._guard = threading.Lock()
         self._stop: threading.Event | None = None
 
-    def begin(self) -> None:
-        """KYRON starts."""
+    def begin(self, looked: Callable[[], None] = lambda: None) -> None:
+        """KYRON starts. ``looked`` is called after every look at the folder, about every two seconds."""
         try:
             self._automatic, unusable = self._setting.load() if self._setting is not None else (False, False)
         except OSError as error:
@@ -85,7 +85,11 @@ class DownloadControl:
             self._setting, unusable = None, True  # it is not overwritten
         if unusable and self._notes is not None:
             self._notes.download_setting_unusable()
-        self._downloads.begin(self._arrived, self._sort_waiting)
+
+        def after_a_look() -> None:
+            self._sort_waiting()
+            looked()
+        self._downloads.begin(self._arrived, after_a_look)
 
     def cancel(self) -> bool:
         """End the present check or run, from any thread; return whether there was one."""

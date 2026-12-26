@@ -187,7 +187,7 @@ def site(monkeypatch):
 @pytest.fixture
 def tab(brave, site) -> Tab:
     opened = brave.tab(site.link())
-    opened.until("document.getElementById('core').innerText.includes('Ready')")
+    opened.until("document.getElementById('core').innerText.includes('Ready')", 30)  # measured: 0.2 s alone, up to 9 s beside five other browsers
     return opened
 
 
@@ -1378,7 +1378,7 @@ def test_develop_has_nothing_to_type_into_and_asks_the_server_for_nothing_new(de
         "/api/system",  # Web M5-F1: only reads how busy the computer is
         "/api/missions",  # Web MC-1: only reads
         "/api/health",  # Web HC-1: only looks
-        "/api/stars", "/api/knowledge", "/api/picture", "/api/open-item", "/api/make-folders",  # Web K1: the galaxy; no path is taken or given
+        "/api/stars", "/api/knowledge", "/api/picture", "/api/open-item", "/api/make-folders", "/api/describe",  # Web K1 and K2: the galaxy; no path is taken or given
         "/api/voice",  # Web VO1: only turns a recording into text
         "/api/speaks", "/api/speak",  # Web VO2: the voice on or off, and the sound of EREN's own answers
         "/api/speaks-alerts"}  # Web VO3: spoken alerts on or off
@@ -1641,8 +1641,7 @@ def test_projects_has_the_small_voice_box_and_system_has_none(tab):
 
 KNOWLEDGE = ["Notes", "Learning cards", "EREN experience", "Projects", "Flashcards", "Resources", "Videos", "Folders",
              "Images", "References"]
-COLLECTIONS = ["Reels and Shorts", "YouTube videos", "Editing techniques", "Transitions and effects", "Colour grading",
-               "Sound and music", "Visual inspiration"]
+COLLECTIONS = ["Gameplay", "Self content"]
 
 
 @pytest.fixture
@@ -1771,17 +1770,17 @@ def test_folders_are_browsed_inside_the_panel_and_back(learn):
     choose(learn, "References")
     assert learn.run(FOLDERS) == COLLECTIONS and learn.run("document.getElementById('folder-back').disabled")
     learn.run("document.querySelector('#folder-items button').click()")
-    assert learn.text("folder-name") == "Reels and Shorts" and "References" in learn.text("folder-path")
+    assert learn.text("folder-name") == "Gameplay" and "References" in learn.text("folder-path")
     assert learn.run(FOLDERS) == ["Videos", "Pictures", "Documents", "Other files"]
     learn.run("document.querySelectorAll('#folder-items button')[1].click()")
     assert learn.text("folder-name") == "Pictures" and learn.run(FOLDERS) == []
     assert "Nothing is here yet" in learn.text("folder")
     learn.run("document.getElementById('folder-back').click()")
-    assert learn.text("folder-name") == "Reels and Shorts"
+    assert learn.text("folder-name") == "Gameplay"
     learn.run("document.getElementById('folder-back').click()")
     assert learn.text("folder-name") == "References" and learn.run(FOLDERS) == COLLECTIONS
-    choose(learn, "Colour grading")  # a collection opens inside References, so Back leads there
-    assert learn.text("folder-name") == "Colour grading"
+    choose(learn, "Self content")  # a collection opens inside References, so Back leads there
+    assert learn.text("folder-name") == "Self content"
     learn.run("document.getElementById('folder-back').click()")
     assert learn.text("folder-name") == "References"
 
@@ -1795,7 +1794,7 @@ def test_the_panel_invents_no_content(learn):
         assert not re.search(r"[0-9]|items|\.(mp4|png|jpg|pdf|txt)", said) and ("Coming soon" in said) != real, (name, said)
         assert learn.run("[...document.querySelectorAll('#folder-items small')].every(e => e.textContent === 'Empty')")
         assert learn.text("galaxy-about").startswith(name)  # the box below still tells about the star
-    assert learn.run("document.querySelectorAll('#folder :is(input, img, a, iframe)').length") == 0
+    assert learn.run("document.querySelectorAll('#folder :is(img, a, iframe)').length") == 0
 
 
 @pytest.mark.parametrize("width, height", [*SIZES, (1536, 730)])
@@ -1857,7 +1856,7 @@ def test_the_panel_works_with_the_keyboard_alone(learn):
             break
         learn.key("Tab")
     learn.key("Enter")
-    assert learn.text("folder-name") == "Reels and Shorts"
+    assert learn.text("folder-name") == "Gameplay"
     assert learn.run("document.getElementById('folder').contains(document.activeElement)")  # it is not lost
     press(learn, "Escape")
     assert not learn.run(OPEN_PANEL) and learn.run("document.activeElement.textContent.trim()") == "References"

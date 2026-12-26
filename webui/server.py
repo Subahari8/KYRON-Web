@@ -41,6 +41,7 @@ PIECE_SECONDS = 0.25  # nobody waits longer than this without looking whether it
 
 _PIECE = re.compile(r"(a?)([0-9]{1,9})/([0-9]{1,2})", re.ASCII)
 _KEY = re.compile(r"[1-9][0-9]{0,8}")
+_DESCRIPTION = re.compile(r"([1-9][0-9]{0,8}) (.{0,300})", re.DOTALL)
 _ITEM = re.compile(r"([1-9][0-9]{0,8})( yes)?")
 _FIRST_LINE = re.compile(rb"([A-Z]{1,16}) ([\x21-\x7e]{1,2048}) HTTP/1\.1")
 _HEADER_LINE = re.compile(rb"([!#$%&'*+\-.^_`|~0-9A-Za-z]+):[ \t]*+([\t\x20-\x7e\x80-\xff]*)")  # *+ never goes back
@@ -301,7 +302,7 @@ class LocalServer:
             return _json(self._messages.system() if route is Route.SYSTEM else self._messages.missions())
         if route is Route.PICTURE:
             return _Content("image/png", self._messages.picture(value))
-        if route in (Route.STARS, Route.KNOWLEDGE, Route.OPEN_ITEM, Route.MAKE_FOLDERS):
+        if route in (Route.STARS, Route.KNOWLEDGE, Route.OPEN_ITEM, Route.MAKE_FOLDERS, Route.DESCRIBE):
             return self._galaxy(route, value)
         if route is Route.HEALTH:
             if value not in ("show", "check"):
@@ -335,6 +336,8 @@ class LocalServer:
             return _json(self._messages.stars())
         if route is Route.MAKE_FOLDERS and value == "yes":
             return _json(self._messages.make_folders())
+        if route is Route.DESCRIBE and (item := _DESCRIPTION.fullmatch(value)):  # "12 fast cuts"; "12 " removes the words
+            return _json(self._messages.describe(int(item[1]), item[2]))
         if route is Route.OPEN_ITEM and (item := _ITEM.fullmatch(value)):  # "12", or "12 yes" after the question
             return _json(self._messages.open_item(int(item[1]), item[2] is not None))
         raise Refused(400, "The content is not as expected.")

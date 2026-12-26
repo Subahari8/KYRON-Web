@@ -38,6 +38,7 @@ from eren.core.web_facade import WebFacade
 from eren.core.web_files import FileControl
 from eren.core.web_health import Health, Parts
 from eren.core.web_interrupted import Interrupted
+from eren.core.web_keeper import KeeperControl
 from eren.core.web_knowledge import KnowledgeControl
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import Notifications
@@ -49,6 +50,7 @@ from eren.core.web_windows import WindowControl
 from eren.engines.apps import Applications
 from eren.engines.downloads import Downloads
 from eren.engines.files import SystemFiles
+from eren.engines.keeper import Keeper
 from eren.engines.knowledge import SystemKnowledge
 from eren.engines.games import GameWatch
 from eren.engines.power import SystemPower
@@ -68,6 +70,7 @@ from eren.voice.speaking import Speaking
 from shared.configuration.experimental_paths import ExperimentalPaths
 from shared.configuration.original_guard import PathIsolationError, guard_is_active
 from shared.storage.downloads import DownloadSettingStore
+from shared.storage.knowledge import KnowledgeStore
 from shared.storage.file_index import FileIndex
 from shared.storage.games import GameListStore
 from shared.storage.notifications import NotificationStore
@@ -102,6 +105,11 @@ def create_files() -> SystemFiles:
 def create_knowledge(files: SystemFiles) -> SystemKnowledge:
     """Return what lies behind the galaxy. A test replaces this function, so that none reads or changes a real folder."""
     return SystemKnowledge(files)
+
+
+def create_keeper(galaxy: SystemKnowledge, cards: Path) -> Keeper:
+    """Return what changes EREN's own space. A test replaces this function, so that none starts Defender."""
+    return Keeper(galaxy.shelves, KnowledgeStore(cards))
 
 
 def create_typing(applications: Applications) -> SystemTyping:
@@ -160,6 +168,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     missions = _required(paths, planned, "missions")
     briefing = _required(paths, planned, "briefing")
     notifications = _required(paths, planned, "notifications")
+    cards = _required(paths, planned, "knowledge")
     files = _required(paths, planned, "files_root")
     _required(paths, planned, "backups")
     _required(paths, planned, "forgotten")
@@ -183,6 +192,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     registry.add(workspace_files.executor)
     galaxy = create_knowledge(workspace_files)
     registry.add(galaxy.executor)
+    keeper = create_keeper(galaxy, cards)
+    registry.add(keeper.executor)
     typing = create_typing(applications)
     registry.add(typing.executor)
     power = create_power()
@@ -196,14 +207,18 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     modes = ModeControl(system, apps.answer, runtime, games=create_games(own_games, system), notes=centre)
     voice = create_voice(paths.speech, lambda: modes.mode == GAMING)
     speaking = create_speaking(paths.speaker, voice_setting, lambda: modes.mode == GAMING)
+    file_control = FileControl(workspace_files, manager)
+    own_space = KeeperControl(keeper, galaxy, workspace_files, file_control, manager, chat, gaming=lambda: modes.mode == GAMING,
+                              other_change=lambda: downloads.done_at, tell=centre.shared_ready)
     return WebFacade(
         RequestHandler(_LazyBrain()),
         missions=manager,
         apps=apps,
         windows=WindowControl(windows, manager),
         sound=SoundControl(sound, manager),
-        workspace_files=FileControl(workspace_files, manager),
-        knowledge=KnowledgeControl(galaxy, workspace_files, manager),
+        workspace_files=file_control,
+        knowledge=KnowledgeControl(galaxy, workspace_files, manager, words_of=own_space.words_of),
+        keeper=own_space,
         typing=TypingControl(typing, manager),
         power=PowerControl(power, windows, manager),
         steps=StepControl(),

@@ -31,7 +31,7 @@ scroll up in notepad|scroll down in notepad
 shut down my pc|shut down my computer|shutdown my pc|put the pc to sleep|put the computer to sleep
 gaming mode|creation mode|normal mode|start gaming mode|start creation mode|stop gaming mode|stop creation mode
 turn on gaming mode|turn off gaming mode|turn on creation mode|turn off creation mode|which mode is on
-check your health|how is my pc doing|how is my computer doing|is a game running|show my games|this is a game
+take my shared files|show my references|open the galaxy|check your health|how is my pc doing|how is my computer doing|is a game running|show my games|this is a game
 show my notifications|clear notifications|quiet mode|normal notifications|turn on quiet mode|turn off quiet mode
 """
 _NO_MISTAKE = frozenset(("stream", "streams", "loader", "call"))  # real words beside a command that mean something else

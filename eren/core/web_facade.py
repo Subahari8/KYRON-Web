@@ -47,6 +47,7 @@ from eren.core.web_downloads import DownloadControl
 from eren.core.web_files import FileControl
 from eren.core.web_health import Health
 from eren.core.web_interrupted import Interrupted
+from eren.core.web_keeper import KeeperControl
 from eren.core.web_knowledge import NOT_NOW, NOTHING, KnowledgeControl
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import News, Notifications
@@ -118,7 +119,7 @@ class WebFacade(ErenFacade):
                  modes: ModeControl | None = None, interrupted: Interrupted | None = None,
                  voice: Listening | None = None, speaking: Speaking | None = None,
                  alerts: Alerts | None = None, health: Health | None = None,
-                 knowledge: KnowledgeControl | None = None, **parts: Any) -> None:
+                 knowledge: KnowledgeControl | None = None, keeper: KeeperControl | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
@@ -126,7 +127,7 @@ class WebFacade(ErenFacade):
         ``modes`` holds the present mode and measures how busy the computer is, ``interrupted`` tells what a crash has
         interrupted, ``voice`` turns a recording into text, ``speaking`` speaks the answers,
         ``alerts`` says important alerts, ``health`` looks at KYRON itself,
-        ``knowledge`` shows what lies behind the galaxy."""
+        ``knowledge`` shows what lies behind the galaxy, ``keeper`` takes over shared files and keeps EREN's space."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -140,7 +141,7 @@ class WebFacade(ErenFacade):
         self._downloads = downloads
         self._modes = modes
         self._interrupted, self._voice, self._speaking = interrupted, voice, speaking
-        self._alerts, self._health, self._knowledge = alerts, health, knowledge
+        self._alerts, self._health, self._knowledge, self._keeper = alerts, health, knowledge, keeper
         if alerts is not None:
             alerts.changed = self._notify_status
         self._was_gaming = False
@@ -233,6 +234,14 @@ class WebFacade(ErenFacade):
         """Open a file or folder that was shown; ``agreed``: the user has said yes to the program."""
         return self._knowledge.open(key, agreed) if self._knowledge is not None else {"told": NOT_NOW, "ask": ""}
 
+    def describe_item(self, key: int, words: str) -> dict[str, object]:
+        """Keep the user's own words about a file that was shown; an empty text removes them."""
+        return {"told": self._keeper.describe(key, words) if self._keeper is not None else NOT_NOW, "ask": ""}
+
+    def place_to_show(self) -> tuple[int, str]:
+        """Return a number that changes when EREN wants to show something in the galaxy, and the place."""
+        return self._keeper.shown if self._keeper is not None else (0, "")
+
     def make_folders(self) -> dict[str, object]:
         """Make the missing folders of the galaxy; the user has said yes."""
         return self._knowledge.make_folders() if self._knowledge is not None else {"told": NOT_NOW, "ask": ""}
@@ -316,7 +325,8 @@ class WebFacade(ErenFacade):
 
     def progress(self) -> str:
         """Return which of several steps is being done ("Step 2 of 3"), or an empty text."""
-        return self._steps.progress if self._steps is not None else ""
+        steps = self._steps.progress if self._steps is not None else ""
+        return steps or (self._keeper.progress if self._keeper is not None else "")
 
     def watch_windows_end(self, ends: Callable[[], None]) -> bool:
         """Call ``ends`` once, on a thread of its own, when Windows ends (Web M5-B5). Windows waits a few seconds for it.
@@ -360,8 +370,10 @@ class WebFacade(ErenFacade):
                 self._notes.settings_unusable(view.note or "The application settings cannot be used.")
         if self._windows is not None:
             self._windows.begin()
+        if self._keeper is not None and not self._keeper.begin(self._notify_status) and self._notes is not None:
+            self._notes.knowledge_unusable()
         if self._downloads is not None:
-            self._downloads.begin()
+            self._downloads.begin(self._keeper.notice if self._keeper is not None else lambda: None)
         if self._modes is not None:
             self._modes.begin(self._notify_status)
         if self._health is not None:
@@ -406,7 +418,7 @@ class WebFacade(ErenFacade):
         steps = now and self._steps is not None and self._steps.cancel()  # and the part that does the present step
         if now and any(part is not None and part.cancel() for part in (
                 self._apps, self._power, self._modes, self._downloads, self._typing, self._workspace_files, self._sound, self._windows,
-                self._health)):
+                self._health, self._keeper)):
             return True
         return steps
 
@@ -416,6 +428,8 @@ class WebFacade(ErenFacade):
             self._health.close()
         if self._knowledge is not None:
             self._knowledge.close()
+        if self._keeper is not None:
+            self._keeper.close()
         if self._voice is not None:
             self._voice.close()
         if self._alerts is not None:
@@ -548,6 +562,12 @@ class WebFacade(ErenFacade):
             else:
                 self._kind, self._name = MODE_RESULT_KIND, "mode"
                 answer = self._modes.answer(text)
+        if self._keeper is not None:
+            if answer is not None:
+                self._keeper.drop_question()
+            else:
+                self._kind, self._name = FILE_RESULT_KIND, "own space"
+                answer = self._keeper.answer(text)
         if self._downloads is not None:
             if answer is not None:
                 self._downloads.drop_question()

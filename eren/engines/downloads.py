@@ -127,6 +127,7 @@ class Downloads:
         self._done: tuple[_Move, ...] = ()  # of the last run, for "undo"
         self.report: tuple[tuple[str, str], ...] = ()  # name and problem, of the last run
         self.moved = 0  # how many files the last run has moved
+        self.done_at = 0.0  # when that was
         self._arrived: Callable[[frozenset[Identity]], bool] = lambda new: False
         self._looked: Callable[[], None] = lambda: None
         self._ended = threading.Event()
@@ -345,6 +346,7 @@ class Downloads:
                 report.append((_shown(os.path.basename(move.target)), "it was moved, but Windows' mark could not be added"))
         with self._lock:
             self._done, self.report, self.moved = tuple(done), tuple(report), len(done)
+            self.done_at = self._clock()
         return len(done), left
 
     def undo(self, stopped: Callable[[], bool]) -> tuple[int, int]:

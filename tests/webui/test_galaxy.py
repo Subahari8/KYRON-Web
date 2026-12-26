@@ -12,15 +12,15 @@ from tests.webui.test_page import SIZES, brave, choose, press, seen, site, size,
 from tests.webui.test_server import place  # noqa: F401 - the fixture
 
 FOREIGN = '<img src=x onerror="document.title=1">.png'
-TILES = "[...document.querySelectorAll('#folder-items button')].map(e => [e.querySelector('span').textContent, e.querySelector('small').textContent])"
+TILES = "[...document.querySelectorAll('#folder-items li > button:first-child')].map(e => [e.querySelector('span').textContent, e.querySelector('small').textContent])"
 HINT = "document.getElementById('folder-hint').textContent"
 ROUTES = (("stars", {"show": "all"}), ("knowledge", {"open": "References"}), ("knowledge", {"open": "7"}), ("picture", {"key": 7}),
-          ("open-item", {"item": "7"}), ("open-item", {"item": "7 yes"}), ("make-folders", {"agreed": "yes"}))
+          ("open-item", {"item": "7"}), ("open-item", {"item": "7 yes"}), ("make-folders", {"agreed": "yes"}), ("describe", {"item": "7 fast cuts"}))
 
 
 def line(key: int, name: str, kind: str = "Images", *, folder: bool = False, files: int | None = None) -> dict:
     return {"key": key, "name": name, "place": "", "folder": folder, "kind": "" if folder else kind, "ending": name.rpartition(".")[2] if not folder else "",
-            "size": 2_500_000, "changed": 1.0, "files": files}
+            "size": 2_500_000, "changed": 1.0, "files": files, "own": "", "words": ""}
 
 
 def shelf(names: list[str], *lines: dict, key: int = 900, total: int | None = None) -> dict:
@@ -53,11 +53,11 @@ def test_what_the_server_passes_on(place):  # noqa: F811
 @pytest.mark.parametrize("route, content", [
     ("stars", {"show": "me"}), ("knowledge", {"open": 7}), ("knowledge", {}), ("picture", {"key": "7"}), ("picture", {"key": -1}),
     ("open-item", {"item": "0"}), ("open-item", {"item": "C:\\Windows\\notepad.exe"}), ("open-item", {"item": "7 yes yes"}), ("open-item", {"item": 7}),
-    ("open-item", {"item": "7\n"}), ("make-folders", {"agreed": "C:\\"}), ("make-folders", {"agreed": "no"})])
+    ("open-item", {"item": "7\n"}), ("describe", {"item": "fast cuts"}), ("describe", {"item": "7 " + "x" * 301}), ("describe", {"item": "0 x"}), ("make-folders", {"agreed": "C:\\"}), ("make-folders", {"agreed": "no"})])
 def test_bad_content_does_nothing(place, route, content):  # noqa: F811
     place.signed_in()
     assert place.post(f"/api/{route}", content)[0] == 400
-    assert not any(hasattr(place.eren, what) for what in ("opened", "pictured", "items", "made"))
+    assert not any(hasattr(place.eren, what) for what in ("opened", "pictured", "items", "made", "described"))
 
 
 def test_an_unknown_place_is_told_and_no_error(place):  # noqa: F811
@@ -73,7 +73,7 @@ def test_an_unknown_place_is_told_and_no_error(place):  # noqa: F811
 def learn(tab, site):  # noqa: F811
     size(tab, 1920, 1080)
     site.eren.incomplete = False
-    site.eren.counts = {"References": 3, "Images": 1234, "Videos": 0, "References/Colour grading": 1, "Folders": 5, "Resources": 0}
+    site.eren.counts = {"References": 3, "Images": 1234, "Videos": 0, "References/Self content": 1, "Folders": 5, "Resources": 0}
     site.eren.shelves = {
         "Images": shelf(["Images"], line(20, "Trips", folder=True, files=2), line(21, "red.png"), line(22, "clip.mp4", "Videos"),
                         line(23, "list.txt", "Documents"), line(24, FOREIGN)),
@@ -86,7 +86,7 @@ def learn(tab, site):  # noqa: F811
 def test_the_stars_show_how_much_they_hold(learn):
     count = "Object.fromEntries([...document.querySelectorAll('.star[data-count]')].map(e => [e.textContent.trim(), e.dataset.count]))"
     learn.until("document.querySelectorAll('.star[data-count]').length === 4")
-    assert learn.run(count) == {"References": "3", "Images": "999+", "Colour grading": "1", "Folders": "5"}
+    assert learn.run(count) == {"References": "3", "Images": "999+", "Self content": "1", "Folders": "5"}
     choose(learn, "Images")
     assert learn.text("galaxy-about").endswith("1234 files.")
     choose(learn, "Notes")
@@ -102,7 +102,7 @@ def test_a_folder_shows_names_types_sizes_and_small_pictures(learn, site):  # no
     found = learn.run(red)  # Brave changes read pictures a little, to protect from tracking
     assert found[0] > 250 and max(found[1:]) < 5 and sorted(site.eren.pictured) == [21, 22, 24]  # not of a text
     assert learn.run(HINT) == "4 files" and not learn.run("document.querySelector('#folder .soon').getClientRects().length")
-    assert learn.run("document.querySelectorAll('#folder :is(input, img, a, iframe)').length") == 0 and learn.run("document.title") != "1"
+    assert learn.run("document.querySelectorAll('#folder :is(img, a, iframe)').length") == 0 and learn.run("document.title") != "1"
     assert learn.run(TILES)[4][0] == FOREIGN
 
 
@@ -142,11 +142,11 @@ def test_missing_folders_are_made_only_by_the_button(learn, site):  # noqa: F811
     site.eren.incomplete = True
     choose(learn, "References")
     learn.until("document.getElementById('folder-make').getClientRects().length > 0")
-    assert not hasattr(site.eren, "made") and learn.run(TILES)[0] == ["Reels and Shorts", "Empty"]
-    site.eren.shelves["References"] = shelf(["References"], line(40, "Colour grading", folder=True, files=1))
+    assert not hasattr(site.eren, "made") and learn.run(TILES)[0] == ["Gameplay", "Empty"]
+    site.eren.shelves["References"] = shelf(["References"], line(40, "Self content", folder=True, files=1))
     learn.run("document.getElementById('folder-make').click()")
     learn.until(HINT + " === '39 folders were made.'")
-    assert site.eren.made == 1 and learn.run(TILES) == [["Colour grading", "1 file"]] and not seen(learn, "#folder-make")
+    assert site.eren.made == 1 and learn.run(TILES) == [["Self content", "1 file"]] and not seen(learn, "#folder-make")
 
 
 def test_what_was_put_there_meanwhile_is_shown_on_return(learn, site):  # noqa: F811
@@ -216,3 +216,67 @@ def test_the_other_stars_stay_as_they_were(learn, site):  # noqa: F811
         choose(learn, name)
         assert seen(learn, "#folder .soon") and not seen(learn, "#folder-show") and not seen(learn, "#folder-make"), name
     assert not hasattr(site.eren, "opened")
+
+
+# -- descriptions and what EREN wants to show (Web K2) -----------------------------------------------------------------------
+
+
+ABOUT = "document.querySelectorAll('#folder-items .about')"
+
+
+def test_a_description_is_read_written_and_removed(learn, site):  # noqa: F811
+    seen_by = {**line(21, "red.png"), "words": "vertical, a red picture " + FOREIGN}
+    site.eren.shelves["Images"] = shelf(["Images"], seen_by, line(23, "list.txt", "Documents"), line(20, "Trips", folder=True))
+    choose(learn, "Images")
+    learn.until(ABOUT + ".length === 2")  # a folder has none
+    learn.run(ABOUT + "[0].click()")
+    assert seen(learn, "#about-words") and learn.run("document.activeElement.id") == "about-words"
+    assert learn.text("about-seen") == "EREN sees: vertical, a red picture " + FOREIGN and learn.run("document.querySelectorAll('#folder img').length") == 0
+    learn.run("document.getElementById('about-words').value = '  fast cuts, 7 zooms '")
+    learn.key("Enter")
+    learn.until(HINT + " === 'Saved.'")
+    assert site.eren.described == [(21, "fast cuts, 7 zooms")] and not seen(learn, "#folder-about")
+    assert learn.run(ABOUT + "[0].title") == "Description: fast cuts, 7 zooms" and learn.run("document.activeElement.className") == "about"
+    learn.run(ABOUT + "[0].click()")
+    learn.run("document.getElementById('about-words').value = ''")
+    learn.run("document.querySelector('#folder-about [type=submit]').click()")
+    learn.until(HINT + " === 'Your description was removed.'")
+    assert site.eren.described[-1] == (21, "") and not hasattr(site.eren, "items")
+
+
+def test_a_description_that_was_not_saved_stays_open(learn, site):  # noqa: F811
+    site.eren.refuses_words = "It could not be saved."
+    choose(learn, "Images")
+    learn.until(ABOUT + ".length === 4")
+    learn.run(ABOUT + "[0].click(); document.getElementById('about-words').value = 'kept'")
+    learn.run("document.querySelector('#folder-about [type=submit]').click()")
+    learn.until(HINT + " === 'It could not be saved.'")
+    learn.run("document.dispatchEvent(new Event('visibilitychange')); new Promise(done => setTimeout(done, 300))")
+    assert seen(learn, "#about-words") and learn.run("document.getElementById('about-words').value") == "kept"
+    learn.run("document.getElementById('about-close').click()")
+    assert not seen(learn, "#folder-about")
+
+
+def test_eren_shows_a_place_only_when_it_is_asked_now(tab, site):  # noqa: F811
+    size(tab, 1920, 1080)
+    site.eren.show_place("References/Self content")
+    tab.until("document.getElementById('folder-name').textContent === 'Self content' && " + "document.body.dataset.place === 'learn'")
+    assert tab.text("folder-path") == "References › Self content"
+    site.eren.show_place("")
+    tab.until("!document.getElementById('folder').getClientRects().length")
+    way(tab, "home")
+    tab.run("location.reload()")
+    tab.until("document.getElementById('core').innerText.includes('Ready')")
+    tab.run("new Promise(done => setTimeout(done, 300))")
+    assert tab.run("document.body.dataset.place") == "home"  # what was shown before is no news
+
+
+@pytest.mark.parametrize("width, height", SIZES)
+def test_the_description_fits_every_window(learn, site, width, height):  # noqa: F811
+    site.eren.shelves["Images"] = shelf(["Images"], *({**line(100 + at, f"file {at}.png"), "words": "many words of the model " * 12} for at in range(9)))
+    size(learn, width, height)
+    choose(learn, "Images")
+    learn.until(ABOUT + ".length === 9")
+    learn.run(ABOUT + "[0].click()")
+    assert all(seen(learn, one) for one in ("#about-words", "#about-close", "#folder-close"))
+    assert learn.run("[document.getElementById('folder'), document.getElementById('folder-about')].every(e => e.scrollWidth <= e.clientWidth + 1)")

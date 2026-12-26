@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import os
+import re
 import stat
 import time
 from collections.abc import Callable
@@ -22,8 +23,8 @@ MOST_SHOWN = 500
 MOST_COUNTED = 20_000
 COUNT_SECONDS = 2.0
 
-COLLECTIONS = ("Reels and Shorts", "YouTube videos", "Editing techniques", "Transitions and effects", "Colour grading",
-               "Sound and music", "Visual inspiration")
+COLLECTIONS = ("Gameplay", "Self content")  # Owner decision RA-1
+_BEGINS = re.compile(r"(?:(game ?play)|self[ _-]?content)(?![a-z])", re.IGNORECASE)
 KINDS = ("Videos", "Pictures", "Documents", "Other files")
 INSIDE: dict[str, tuple[str, ...]] = {  # the fixed places and the fixed folders in them; all lie in the E workspace
     "References": COLLECTIONS,
@@ -64,6 +65,16 @@ class Shelves:
     def __init__(self, workspaces: tuple[Workspace, ...], shared: Workspace | None = SHARED, *,
                  clock: Callable[[], float] = time.monotonic) -> None:
         self._own, self._shared, self._clock = workspaces, shared, clock
+
+    @property
+    def own(self) -> tuple[Workspace, ...]:
+        """EREN's own spaces."""
+        return self._own
+
+    @property
+    def shared(self) -> Workspace | None:
+        """Where the Owner puts files for EREN."""
+        return self._shared
 
     @property
     def root(self) -> Workspace | None:
@@ -129,6 +140,12 @@ class Shelves:
                    if not record.is_directory and _is_shown(record.name))
 
 
+def collection_of(name: str) -> str:
+    """Return the collection with which the name of a file or folder begins ("Gameplay Ref 1.mp4"), or an empty text."""
+    match = _BEGINS.match(name.strip())
+    return "" if match is None else COLLECTIONS[0] if match[1] else COLLECTIONS[1]
+
+
 def path_of(root: Workspace, place: str) -> str:
     """Return where the fixed ``place`` lies."""
     if place not in INSIDE:
@@ -148,6 +165,24 @@ def _folder(path: str, space: Workspace) -> Found | None:
     except (OSError, ValueError):
         return None
     return _marked(FileRecord(os.path.basename(path), path, os.path.dirname(path), "", 0, 0.0, True), space)
+
+
+def folder_at(space: Workspace, way: str) -> Found | None:
+    """Return the folder at ``way`` below ``space`` in the same way as ``file_at``."""
+    return _folder(os.path.join(space.path, way), space)
+
+
+def file_at(space: Workspace, way: str) -> Found | None:
+    """Return the file at ``way`` below ``space`` if it really lies there and no part of its path is a link."""
+    path = os.path.join(space.path, way)
+    try:
+        if not _inside(path, space.path) or not _same(os.path.realpath(path, strict=True), path):
+            return None
+        facts = os.lstat(path)
+    except (OSError, ValueError):
+        return None
+    name = os.path.basename(path)
+    return _marked(FileRecord(name, path, os.path.dirname(path), os.path.splitext(name)[1], facts.st_size, facts.st_mtime, False), space)
 
 
 def _is_shown(name: str) -> bool:

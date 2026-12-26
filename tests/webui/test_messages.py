@@ -98,6 +98,18 @@ class FakeEren:
         self.items = [*getattr(self, "items", []), (key, agreed)]
         return {"told": "", "ask": self.asks} if getattr(self, "asks", "") and not agreed else {"told": "The file is open in Invented now.", "ask": ""}
 
+    def describe_item(self, key: int, words: str) -> dict:
+        self.described = [*getattr(self, "described", []), (key, words)]
+        return {"told": getattr(self, "refuses_words", "") or ("Saved." if words else "Your description was removed."), "ask": ""}
+
+    def place_to_show(self) -> tuple[int, str]:
+        return getattr(self, "wants", (0, ""))
+
+    def show_place(self, place: str) -> None:
+        self.wants = (self.place_to_show()[0] + 1, place)
+        for observer in list(self.observers):
+            observer.on_status(FacadeStatus(self.state))
+
     def make_folders(self) -> dict:
         self.made = getattr(self, "made", 0) + 1
         self.incomplete = False

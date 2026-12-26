@@ -43,21 +43,21 @@ _GET_IMAGE = WINFUNCTYPE(c_long, c_void_p, _Size, ctypes.c_int, POINTER(c_void_p
 class Previews:
     """Asks Windows for one small picture at a time per thread."""
 
-    def picture(self, path: str) -> bytes:
-        """Return a PNG picture of the file at ``path``, or nothing if Windows has none."""
+    def picture(self, path: str, side: int = SIDE) -> bytes:
+        """Return a PNG picture of the file at ``path``, at most ``side`` pixels long, or nothing if Windows has none."""
         if os.environ.get("KYRON_TEST_NO_PROGRAMS"):
             return b""  # an automated test must not make Windows read a real file
         ole = ctypes.windll.ole32
         ole.CoInitializeEx.argtypes = [c_void_p, wintypes.DWORD]
         begun = ole.CoInitializeEx(None, 0x2) in (0, 1)  # on this thread only
         try:
-            return _picture(path)
+            return _picture(path, side)
         finally:
             if begun:
                 ole.CoUninitialize()
 
 
-def _picture(path: str) -> bytes:
+def _picture(path: str, side: int) -> bytes:
     make = ctypes.windll.shell32.SHCreateItemFromParsingName
     make.argtypes = [wintypes.LPCWSTR, c_void_p, POINTER(_Guid), POINTER(c_void_p)]
     item, bitmap = c_void_p(), c_void_p()
@@ -65,24 +65,24 @@ def _picture(path: str) -> bytes:
         return b""
     table = ctypes.cast(ctypes.cast(item, POINTER(c_void_p))[0], POINTER(c_void_p))
     try:
-        if _GET_IMAGE(table[3])(item, _Size(SIDE, SIDE), _ONLY_A_PICTURE, byref(bitmap)) != _OK or not bitmap:
+        if _GET_IMAGE(table[3])(item, _Size(side, side), _ONLY_A_PICTURE, byref(bitmap)) != _OK or not bitmap:
             return b""
     finally:
         _RELEASE(table[2])(item)
     try:
-        return _png(bitmap)
+        return _png(bitmap, side)
     finally:
         ctypes.windll.gdi32.DeleteObject(bitmap)
 
 
-def _png(bitmap: c_void_p) -> bytes:
+def _png(bitmap: c_void_p, side: int) -> bytes:
     gdi, user = ctypes.windll.gdi32, ctypes.windll.user32
     facts = _Bitmap()
     gdi.GetObjectW.argtypes = [c_void_p, ctypes.c_int, c_void_p]
     if not gdi.GetObjectW(bitmap, ctypes.sizeof(facts), byref(facts)):
         return b""
     width, height = facts.width, abs(facts.height)
-    if not 0 < width <= 2 * SIDE or not 0 < height <= 2 * SIDE:
+    if not 0 < width <= 2 * side or not 0 < height <= 2 * side:
         return b""
     header = _Header(ctypes.sizeof(_Header), width, -height, 1, 32)  # the first line first
     pixels = ctypes.create_string_buffer(width * height * 4)

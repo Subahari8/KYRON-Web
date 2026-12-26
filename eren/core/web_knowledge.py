@@ -31,7 +31,9 @@ class KnowledgeControl:
     """What the page may ask about the galaxy. Safe to use from several threads."""
 
     def __init__(self, knowledge: SystemKnowledge, files: SystemFiles, missions: MissionManager, *,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic, words_of: Callable[[int], tuple[str, str]] = lambda key: ("", "")) -> None:
+        """``words_of``: the user's and the model's words about a file."""
+        self._words_of = words_of
         self._knowledge, self._files, self._missions, self._clock = knowledge, files, missions, clock
         self._closing = threading.Event()
         self._one = threading.Lock()  # one thing is opened or made at a time
@@ -48,7 +50,12 @@ class KnowledgeControl:
     def look(self, place: str = "", key: int = 0) -> dict[str, object]:
         """Return what a place or a shown folder holds; without ``names`` if it is not there."""
         look = self._knowledge.look(place, key)
-        return {**asdict(look), "incomplete": self._knowledge.incomplete()} if look is not None else dict(NOTHING)
+        if look is None:
+            return dict(NOTHING)
+        told = {**asdict(look), "incomplete": self._knowledge.incomplete()}
+        for line in told["lines"]:
+            line["own"], line["words"] = ("", "") if line["folder"] else self._words_of(line["key"])
+        return told
 
     def picture(self, key: int) -> bytes:
         """Return a small picture of a file, or nothing."""

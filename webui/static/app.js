@@ -254,6 +254,8 @@ function show(updates, known) { // known: the conversation so far, which is no n
   missions_seen = updates.missions;
   if (known || updates.health !== health_seen) ask_health("show");
   health_seen = updates.health;
+  if (!known && updates.show !== show_seen && !document.hidden) show_in_galaxy(updates.place);
+  show_seen = updates.show;
   if (atEnd) page.scrollTop = page.scrollHeight;
 }
 
@@ -934,6 +936,7 @@ let folder_star = null; // the star that opened it
 let panel = null; // where the panel lies: x, y, w, h
 let looked = 0; // counts the questions about folders, so that a late answer changes nothing
 let shown_key = 0; // the number of the open folder itself
+let show_seen = 0; // what EREN has shown last
 let asked_item = 0; // the file that waits for a yes
 let counts = {}; // how many files a star holds
 const REAL = ["References", "Videos", "Images", "Resources", "Folders"]; // the stars with real folders behind them
@@ -962,6 +965,7 @@ function show_folder(names, way) { // way: as folder_way; without it, the fixed 
   part("folder-back").disabled = names.length === 1;
   part("folder").querySelector(".soon").hidden = real;
   ask_again(0, "");
+  show_about(null, null);
   shown_key = 0;
   part("folder-show").hidden = part("folder-make").hidden = true;
   const inside = folders_in(names).map(one => ({name: one, place: [...names, one].join("/"), key: 0, folder: true, files: real ? null : 0}));
@@ -1037,13 +1041,60 @@ function show_lines(lines) {
       way.dataset.key = one.key;
       way.append(icon, words, state);
       way.addEventListener("click", () => open_item(one.key, false));
+      const about = document.createElement("button");
+      about.type = "button";
+      about.className = "about";
+      about.textContent = one.own ? "\u270e" : "\u2026";
+      about.title = "Description" + (one.own || one.words ? ": " + (one.own || one.words) : "");
+      about.setAttribute("aria-label", "Description of " + one.name);
+      about.addEventListener("click", () => show_about(one, about));
+      line.append(about);
       if (one.kind === "Images" || one.kind === "Videos") seen_tiles.observe(way);
     }
-    line.append(way);
+    line.prepend(way);
     return line;
   }));
   part("folder-items").hidden = !lines.length;
   part("folder-empty").hidden = lines.length > 0;
+}
+
+let about_item = null; // the file whose description is open
+let about_from = null;
+
+function show_about(one, from) {
+  about_item = one;
+  about_from = from;
+  part("folder-about").hidden = !one;
+  if (!one) return;
+  part("about-name").textContent = one.name;
+  part("about-seen").textContent = one.words ? "EREN sees: " + one.words : "EREN has not described this file.";
+  part("about-words").value = one.own || "";
+  part("about-words").focus();
+}
+
+part("folder-about").addEventListener("submit", async event => {
+  event.preventDefault();
+  const one = about_item;
+  const words = part("about-words").value.trim();
+  const mine = looked;
+  const data = await ask_galaxy("describe", {item: one.key + " " + words});
+  if (data === null || mine !== looked || !folder.length) return;
+  part("folder-hint").textContent = data.told;
+  if (data.told !== "Saved." && data.told !== "Your description was removed.") return;
+  one.own = words;
+  if (about_from && about_from.isConnected) {
+    about_from.textContent = words ? "\u270e" : "\u2026";
+    about_from.title = "Description" + (words || one.words ? ": " + (words || one.words) : "");
+  }
+  close_about();
+});
+part("about-open").addEventListener("click", () => open_item(about_item.key, false));
+part("about-close").addEventListener("click", () => close_about());
+
+function close_about() {
+  const from = about_from;
+  show_about(null, null);
+  (from && from.isConnected ? from : part("folder")).focus({preventScroll: true});
 }
 
 function size_of(bytes) {
@@ -1114,6 +1165,15 @@ async function open_item(item, agreed) {
   } else part("folder-hint").textContent = data.told;
 }
 
+function show_in_galaxy(where) { // EREN was asked for it in the conversation; an empty place is the whole galaxy
+  show_tab("galaxy", TABS);
+  go("learn");
+  const names = where.split("/");
+  const star = [...document.querySelectorAll(".star")].find(one => one.textContent.trim() === names.at(-1));
+  if (star) star.click();
+  else close_folder();
+}
+
 async function count_stars() {
   if (key === null || place !== "learn" || part("galaxy").hidden || document.hidden) return;
   const data = await ask_galaxy("stars", {show: "all"});
@@ -1160,7 +1220,7 @@ part("folder-make").addEventListener("click", async () => {
 document.addEventListener("visibilitychange", () => { // the user may have put files there with Explorer meanwhile
   if (document.hidden) return;
   count_stars();
-  if (folder.length && is_real(folder) && !asked_item) look_into_folder();
+  if (folder.length && is_real(folder) && !asked_item && !about_item) look_into_folder();
 });
 
 function open_folder(star) {
@@ -1515,9 +1575,9 @@ let missions_asked = 0;
 let mission_kind = "all";
 
 function steps_are(step) { // "Step 2 of 3", or nothing
-  const [, at, all] = /^Step (\d+) of (\d+)$/.exec(step) || [0, 0, 0];
+  const [, at, all] = /^(?:Step|File) (\d+) of (\d+)$/.exec(step) || [0, 0, 0];
   part("mission-step").textContent = step ? step + "." : "No steps now.";
-  part("mission-progress").textContent = step ? (at - 1) + " of " + all + " steps are done." : "Nothing to measure now.";
+  part("mission-progress").textContent = step ? (at - 1) + " of " + all + (step.startsWith("File") ? " files are done." : " steps are done.") : "Nothing to measure now.";
   part("mission-share").setAttribute("stroke-dasharray", (step ? Math.round((at - 1) / all * 100) : 0) + " 100");
 }
 

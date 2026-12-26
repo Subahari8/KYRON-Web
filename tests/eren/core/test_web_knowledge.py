@@ -72,9 +72,9 @@ def test_the_folders_are_made_only_after_a_yes_and_nothing_is_overwritten(made):
     (made.space.e / "Resources").write_text("a file is in the way")
     assert made.eren.knowledge("References")["incomplete"] and not (made.space.e / "References").exists()
     told = made.eren.make_folders()["told"]
-    assert told.startswith("37 folders were made. 3 could not") and kept.read_text() == "invented"
+    assert told.startswith("12 folders were made. 3 could not") and kept.read_text() == "invented"
     assert (made.space.e / "Resources").read_text() == "a file is in the way"
-    assert (made.space.e / "References" / "Colour grading" / "Pictures").is_dir() and list(made.space.c.iterdir()) == []
+    assert (made.space.e / "References" / "Self content" / "Pictures").is_dir() and list(made.space.c.iterdir()) == []
     (made.space.e / "Resources").unlink()
     assert made.eren.make_folders()["told"] == "4 folders were made."
     assert made.eren.make_folders()["told"] == "All folders are there already." and not made.eren.knowledge("Videos")["incomplete"]
@@ -161,24 +161,24 @@ def test_only_a_few_pictures_are_made_at_once(made):
 def test_the_page_gets_no_path_and_nothing_gets_into_missions_or_the_log(made, paths, tmp_path, caplog):  # noqa: F811
     caplog.set_level("DEBUG")
     made.eren.make_folders()
-    made.space.add(f"e/References/Colour grading/{NAME}/{NAME}.txt")
-    top = lines(made, "References/Colour grading")
+    made.space.add(f"e/References/Self content/{NAME}/{NAME}.txt")
+    top = lines(made, "References/Self content")
     below = made.eren.knowledge("", top[NAME]["key"])
-    assert list(below["names"]) == ["Folders", "E workspace", "References", "Colour grading", NAME]
+    assert list(below["names"]) == ["Folders", "E workspace", "References", "Self content", NAME]
     made.eren.open_item(below["lines"][0]["key"], False)
     made.eren.open_item(below["key"], False)
     everything = json.dumps([made.eren.knowledge("References"), below, made.eren.knowledge("Folders"), made.eren.knowledge_counts()])
     assert str(tmp_path).replace("\\", "\\\\") not in everything and "space e" not in everything
-    assert NAME not in paths.missions.read_text(encoding="utf-8") and NAME not in caplog.text and "Colour grading" not in caplog.text
+    assert NAME not in paths.missions.read_text(encoding="utf-8") and NAME not in caplog.text and "Self content" not in caplog.text
     missions = {one["what"] for one in made.eren.mission_list()["ended"]}
     assert missions == {"Make the folders of the galaxy", "Open a file", "Open a folder"}
 
 
 def test_the_stars_are_counted(made):
     picture(made, "a.png")
-    made.space.add("e/References/Sound and music/Other files/a.txt")
+    made.space.add("e/References/Self content/Other files/a.txt")
     counts = made.eren.knowledge_counts()
-    assert (counts["Images"], counts["References"], counts["References/Sound and music"], counts["Folders"], counts["Videos"]) == (1, 1, 1, 2, 0)
+    assert (counts["Images"], counts["References"], counts["References/Self content"], counts["Folders"], counts["Videos"]) == (1, 1, 1, 2, 0)
 
 
 def test_after_the_end_nothing_is_opened_or_made(made):

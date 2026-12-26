@@ -171,6 +171,16 @@ class FileControl:
         self._question = _Question(files, self._clock())
         return AppAnswer(ResultStatus.COMPLETED, f"{WHICH}\n{_lines(files)}{more}", "question: which")
 
+    def remember(self, files: tuple[FoundFile, ...]) -> None:
+        """Another part of EREN has shown a list of files; its numbers count now."""
+        self._question = None
+        self._remember(files)
+
+    def last_shown(self) -> tuple[FoundFile, ...]:
+        """Return the files of the last list, as long as its numbers count."""
+        when, shown = self._shown
+        return shown if self._clock() - when < QUESTION_SECONDS else ()
+
     def _remember(self, files: tuple[FoundFile, ...]) -> None:
         self._shown = (self._clock(), files)
 

@@ -14,7 +14,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from eren.conversation import apps, downloads, files, mistakes, modes, notifications, power, sound, typing, windows
+from eren.conversation import apps, downloads, files, knowledge, mistakes, modes, notifications, power, sound, typing, windows
 from eren.conversation.control import HELP, corrected, divide, health_wanted, help_wanted, hint, impossible, opens
 from eren.core.contracts import ResultStatus
 from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer
@@ -51,7 +51,7 @@ def judge(text: str) -> str:
     """Return how ``text`` alone is understood: ``yes``, ``last`` (only as the last step), ``no`` (understood, but not
     possible), ``several`` or an empty text.
     """
-    if health_wanted(text):
+    if health_wanted(text) or knowledge.understand(text) is not None:
         return "yes"
     if (app := apps.understand(text)) is not None:
         return {apps.WishKind.SEVERAL: "several", apps.WishKind.UNKNOWN: "no"}.get(app.kind, "yes")

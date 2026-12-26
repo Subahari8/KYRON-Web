@@ -527,3 +527,50 @@ def test_the_same_words_after_a_talk_or_in_a_new_one_are_conversation(world):
     service.chat("chat", [Message("system", "x"), Message("user", "write a python function")])
     service.chat("chat", [Message("system", "x"), Message("user", "make it shorter")])  # its history was cleared
     assert [b["model"] for b in chats(fake)] == [CHAT_MODEL, CHAT_MODEL, CODE_MODEL, CHAT_MODEL]
+
+
+# -- looking at a picture (Web K2) ------------------------------------------------------------------------------------
+
+
+def see(service, may=lambda: True, limit=5.0):
+    return service.see(b"picture", "What is it?", {"type": "object"}, may, limit)
+
+
+def test_a_picture_goes_only_to_the_conversation_model_on_this_computer(world):
+    fake, runtime, service = available(world)
+    assert see(service) == (Asked.ANSWERED, "hi")
+    body, = chats(fake) or [body for _, path, body, _ in fake.requests if path == "/api/chat"]
+    assert body["model"] == CHAT_MODEL and body["messages"][0]["images"] == ["cGljdHVyZQ=="] and body["format"] == {"type": "object"}
+    assert runtime.status().state is RuntimeState.READY and not service.cancel()
+    assert see(service, lambda: False) == (Asked.NOT_ASKED, "")
+    fake.says = [("", "stop")]
+    assert see(service) == (Asked.NO_ANSWER, "")
+
+
+def test_the_user_comes_before_a_picture(world):
+    fake, _, service = available(world)
+    fake.chat_gate = threading.Event()
+    thread, found = in_thread(lambda: see(service))
+    assert wait_for(lambda: any(path == "/api/chat" for _, path, _, _ in fake.requests))
+    other, answers = in_thread(lambda: say(service, "hello"))
+    thread.join(3)
+    assert found[0] == (Asked.BUSY, "") and see(service) == (Asked.BUSY, "")
+    fake.chat_gate.set()
+    other.join(3)
+    assert answers[0].text == "hi" and see(service)[0] is Asked.ANSWERED
+    assert see(service, limit=0.0001)[0] in (Asked.LATE, Asked.ANSWERED)
+
+
+def test_the_end_of_kyron_ends_a_picture(world):
+    fake, _, service = available(world)
+    fake.chat_gate = threading.Event()
+    thread, found = in_thread(lambda: see(service))
+    assert wait_for(lambda: any(path == "/api/chat" for _, path, _, _ in fake.requests))
+    service.close()
+    thread.join(2)
+    assert found[0] == (Asked.STOPPED, "") == see(service)
+
+
+def test_without_a_ready_service_no_picture_is_looked_at(world):
+    _, service, _ = world.ai(world.ollama(running=True))
+    assert see(service) == (Asked.NOT_ASKED, "")

@@ -81,6 +81,8 @@ class Updates:
     alert: int = 0  # the newest one that one page may speak
     missions: int = 0  # changes with every change of a mission; the page then asks for the list
     health: int = 0  # changes with every change of the health check
+    show: int = 0  # changes when EREN wants to show something in the galaxy
+    place: str = ""  # and what
 
 
 class Messages:
@@ -98,6 +100,7 @@ class Messages:
         self._news = News()
         self._alert = 0
         self._missions = self._health = 0
+        self._place: tuple[int, str] = (0, "")
         self._model = ModelStatus()
         self._closing = False
         eren.add_observer(self)
@@ -166,6 +169,10 @@ class Messages:
     def open_item(self, key: int, agreed: bool) -> dict[str, object]:
         """Open a file or folder that was shown."""
         return self._eren.open_item(key, agreed)
+
+    def describe(self, key: int, words: str) -> dict[str, object]:
+        """Keep the user's words about a file that was shown."""
+        return self._eren.describe_item(key, words)
 
     def make_folders(self) -> dict[str, object]:
         """Make the missing folders of the galaxy, after the user's yes."""
@@ -237,7 +244,7 @@ class Messages:
                            getattr(self._eren, "voice_problem", lambda: "Voice is not available.")(),
                            getattr(self._eren, "speaks", lambda: False)(),
                            getattr(self._eren, "speaking_problem", lambda: "Voice is not available.")(),
-                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions, self._health)
+                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions, self._health, *self._place)
 
     def close(self) -> None:
         """Free all waiting pages at once and take no more messages; may be called again."""
@@ -254,9 +261,10 @@ class Messages:
             step = getattr(self._eren, "progress", str)()  # KYRON Desktop's facade does no steps
             mode = getattr(self._eren, "mode", lambda: "normal")()
             alert = getattr(self._eren, "alert", int)()
-            now = (status.state, step, mode, alert, getattr(self._eren, "health_news", int)())
-            if now != (self._state, self._step, self._mode, self._alert, self._health) and self._state is not FacadeState.STOPPED:
-                self._state, self._step, self._mode, self._alert, self._health = now
+            now = (status.state, step, mode, alert, getattr(self._eren, "health_news", int)(),
+                   getattr(self._eren, "place_to_show", lambda: (0, ""))())
+            if now != (self._state, self._step, self._mode, self._alert, self._health, self._place) and self._state is not FacadeState.STOPPED:
+                self._state, self._step, self._mode, self._alert, self._health, self._place = now
                 self._latest += 1
                 self._changed.notify_all()
 

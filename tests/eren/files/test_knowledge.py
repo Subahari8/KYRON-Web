@@ -39,13 +39,13 @@ def names(shelf) -> list[str]:
 
 def test_only_the_owners_three_folders_are_known():
     assert [one.path for one in (*WORKSPACES, SHARED)] == [r"C:\Kyron WorkSpace D-C", r"E:\Kyron WorkSpace D-E", r"E:\Shared Workspace"]
-    assert len(COLLECTIONS) == 7 and len(INSIDE) == 1 + 7 + 28 + 2 + 4
+    assert COLLECTIONS == ("Gameplay", "Self content") and len(INSIDE) == 1 + 2 + 8 + 2 + 4
 
 
 def test_a_missing_folder_shows_what_shall_be_in_it(spaces):
     shelf = spaces.shelves.place("References")
     assert shelf.found is None and names(shelf) == list(COLLECTIONS) and all(entry.found is None for entry in shelf.entries)
-    assert names(spaces.shelves.place("References/Colour grading")) == list(KINDS)
+    assert names(spaces.shelves.place("References/Self content")) == list(KINDS)
     assert spaces.shelves.place("Videos").entries == () and spaces.shelves.count("References") == 0
     assert set(spaces.shelves.missing()) == set(INSIDE)
 
@@ -55,11 +55,11 @@ def test_a_real_folder_shows_fixed_folders_first_then_folders_then_the_newest_fi
     os.utime(old, (1, 1))
     os.utime(new, (2_000_000_000, 2_000_000_000))
     spaces.add("e/References/My own/one.png")
-    spaces.add("e/References/reels and shorts/Videos/a.mp4")  # another spelling is the same folder for Windows
+    spaces.add("e/References/GAMEPLAY/Videos/a.mp4")  # another spelling is the same folder for Windows
     shelf = spaces.shelves.place("References")
-    assert names(shelf) == [*COLLECTIONS, "My own", "new.txt", "old.txt"] and shelf.total == 10
-    assert (shelf.entries[0].files, shelf.entries[7].files, shelf.entries[1].files) == (1, 1, None)
-    assert spaces.shelves.count("References") == 4 and spaces.shelves.count("References/Reels and Shorts") == 1
+    assert names(shelf) == [*COLLECTIONS, "My own", "new.txt", "old.txt"] and shelf.total == 5
+    assert (shelf.entries[0].files, shelf.entries[2].files, shelf.entries[1].files) == (1, 1, None)
+    assert spaces.shelves.count("References") == 4 and spaces.shelves.count("References/Gameplay") == 1
 
 
 def test_the_spaces_and_a_way_down(spaces):
@@ -74,7 +74,7 @@ def test_the_spaces_and_a_way_down(spaces):
 
 
 @pytest.mark.parametrize("place", ["", "..", "References/..", "References/../..", "C:\\Windows", "references", "References/Unknown",
-                                   "References\\Reels and Shorts", "Notes", "Projects", "Videos/", "/Videos"])
+                                   "References\\Gameplay", "Notes", "Projects", "Videos/", "/Videos"])
 def test_no_other_place_can_be_named(spaces, place):
     assert spaces.shelves.place(place) is None and spaces.shelves.count(place) == 0
     with pytest.raises(ValueError):
@@ -128,7 +128,15 @@ def test_counting_ends_after_its_time(spaces):
 
 def test_a_link_in_the_middle_of_the_way_leads_nowhere(spaces, tmp_path):
     outside = tmp_path / "outside"
-    (outside / "Colour grading").mkdir(parents=True)
-    (outside / "Colour grading" / "private.txt").write_text("x")
+    (outside / "Self content").mkdir(parents=True)
+    (outside / "Self content" / "private.txt").write_text("x")
     subprocess.run(["cmd", "/c", "mklink", "/J", str(spaces.e / "References"), str(outside)], check=True, capture_output=True)
-    assert spaces.shelves.place("References/Colour grading").found is None and spaces.shelves.count("References/Colour grading") == 0
+    assert spaces.shelves.place("References/Self content").found is None and spaces.shelves.count("References/Self content") == 0
+
+
+@pytest.mark.parametrize("name, collection", [
+    ("Gameplay Ref 1.mp4", "Gameplay"), ("gameplay_ref.mp4", "Gameplay"), ("Game Play 3.mp4", "Gameplay"), ("Self Content Ref 1.mp4", "Self content"),
+    ("self-content 2.mp4", "Self content"), ("SelfContent.mp4", "Self content"), ("Gameplay", "Gameplay"), ("Gameplays.mp4", ""), ("my gameplay.mp4", ""),
+    ("AQM9yaBp6.mp4", ""), ("game.mp4", ""), ("selfie.mp4", ""), ("", "")])
+def test_the_name_decides_the_collection(name, collection):
+    assert knowledge.collection_of(name) == collection

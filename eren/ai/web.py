@@ -21,6 +21,7 @@ Texts of the conversation are never logged.
 
 from __future__ import annotations
 
+import base64
 import logging
 import threading
 import time
@@ -160,6 +161,15 @@ class WebApi(OllamaRuntimeApi):
             "keep_alive": keep_alive, "options": {"num_ctx": CONTEXT, "num_predict": 8}}, timeout)
         message = data.get("message")
         return status == 200 and isinstance(message, dict) and bool(str(message.get("content") or "").strip())
+
+    def see(self, model: str, picture: bytes, question: str, form: dict[str, Any], timeout: float, keep_alive: int | str) -> str:
+        """Let ``model`` look at one PNG ``picture`` and answer in the fixed ``form``; return its words, or an empty text."""
+        status, data = self._client.request("POST", "/api/chat", {
+            "model": model, "stream": False, "think": False, "format": form, "keep_alive": keep_alive,
+            "messages": [{"role": "user", "content": question, "images": [base64.b64encode(picture).decode("ascii")]}],
+            "options": {"num_ctx": CONTEXT, "num_predict": 300, "temperature": 0}}, timeout)
+        message = data.get("message")
+        return str(message.get("content") or "") if status == 200 and isinstance(message, dict) else ""
 
     def _generate(self, model: str, keep_alive: int | str, timeout: float) -> tuple[int, dict[str, Any]]:
         return self._client.request("POST", "/api/generate", {
@@ -425,6 +435,39 @@ class WebAIService(AIService):
         self._last_was_code = False  # the last answer of this session came from the coding model
         self._checking: SocketSlot | None = None
         self.was_cut_off = False  # the last answer ended at the length limit
+
+    def see(self, picture: bytes, question: str, form: dict[str, Any], may_ask: Callable[[], bool], limit: float = LOAD_SECONDS) -> tuple[Asked, str]:
+        """Let the conversation model look at a picture. It belongs to no conversation, stays on this computer, and a message of the
+        user ends it at once (``Asked.BUSY``). Never raises for failures; the words are only a suggestion."""
+        slot = SocketSlot()
+        if self._manager.status().state not in (RuntimeState.READY, RuntimeState.AVAILABLE):
+            return Asked.NOT_ASKED, ""
+        with self._guard:
+            if self._closed:
+                return Asked.STOPPED, ""
+            if self._slot is not None or self._checking is not None:
+                return Asked.BUSY, ""
+            self._checking = slot
+        try:
+            if not may_ask():
+                return Asked.NOT_ASKED, ""
+            api = WebApi(RawHttpClient(self._config.base_url, slot))
+            if self._manager.owned and api.loaded(CODE_MODEL, 5.0):
+                api.unload(CODE_MODEL, 5.0)  # both are never in the video memory together
+            words = api.see(CHAT_MODEL, picture, question, form, limit, KEEP_LOADED if self._manager.owned else STAGED_KEEP_ALIVE)
+            if words:
+                self._manager.answered(conversation_model_loaded=True)
+            return (Asked.ANSWERED, words) if words else (Asked.NO_ANSWER, "")
+        except RequestAbandoned:
+            with self._guard:
+                return (Asked.BUSY if self._slot is not None else Asked.STOPPED), ""
+        except TimeoutError:
+            return Asked.LATE, ""
+        except (OSError, ValueError):
+            return Asked.NO_ANSWER, ""
+        finally:
+            with self._guard:
+                self._checking = None
 
     def cancel(self) -> bool:
         """Stop the running answer at once, from any thread; return whether there was one."""
