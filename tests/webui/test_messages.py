@@ -72,6 +72,37 @@ class FakeEren:
     def mission_list(self) -> dict:
         return getattr(self, "missions", {"now": None, "waiting": [], "ended": []})
 
+    def knowledge_counts(self) -> dict:
+        self.counted = getattr(self, "counted", 0) + 1
+        from eren.files.knowledge import STARS
+        return getattr(self, "counts", dict.fromkeys(STARS, 0))
+
+    def knowledge(self, place: str = "", key: int = 0) -> dict:
+        from eren.core.web_knowledge import NOTHING
+        from eren.files.knowledge import INSIDE
+        self.opened = [*getattr(self, "opened", []), place or key]
+        if (found := getattr(self, "shelves", {}).get(place or key)) is not None:
+            return found
+        if place not in INSIDE and place != "Folders":
+            return dict(NOTHING)
+        lines = [{"key": 0, "name": name, "place": f"{place}/{name}", "folder": True, "kind": "", "ending": "", "size": 0, "changed": 0.0,
+                  "files": 0} for name in INSIDE.get(place, ())]
+        return {"names": place.split("/"), "key": 0, "lines": lines, "total": len(lines), "unreadable": False,
+                "incomplete": getattr(self, "incomplete", True)}
+
+    def picture(self, key: int) -> bytes:
+        self.pictured = [*getattr(self, "pictured", []), key]
+        return getattr(self, "pictures", {}).get(key, b"")
+
+    def open_item(self, key: int, agreed: bool) -> dict:
+        self.items = [*getattr(self, "items", []), (key, agreed)]
+        return {"told": "", "ask": self.asks} if getattr(self, "asks", "") and not agreed else {"told": "The file is open in Invented now.", "ask": ""}
+
+    def make_folders(self) -> dict:
+        self.made = getattr(self, "made", 0) + 1
+        self.incomplete = False
+        return {"told": "39 folders were made.", "ask": ""}
+
     def health(self) -> dict:
         return getattr(self, "found", {"running": False, "at": None, "state": "", "rows": []})
 

@@ -40,6 +40,8 @@ CLOSE_SECONDS = 3.0  # then for their threads, which give up their connections
 PIECE_SECONDS = 0.25  # nobody waits longer than this without looking whether it still may
 
 _PIECE = re.compile(r"(a?)([0-9]{1,9})/([0-9]{1,2})", re.ASCII)
+_KEY = re.compile(r"[1-9][0-9]{0,8}")
+_ITEM = re.compile(r"([1-9][0-9]{0,8})( yes)?")
 _FIRST_LINE = re.compile(rb"([A-Z]{1,16}) ([\x21-\x7e]{1,2048}) HTTP/1\.1")
 _HEADER_LINE = re.compile(rb"([!#$%&'*+\-.^_`|~0-9A-Za-z]+):[ \t]*+([\t\x20-\x7e\x80-\xff]*)")  # *+ never goes back
 _WORDS = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found",
@@ -273,7 +275,7 @@ class LocalServer:
         except Exception as error:  # noqa: BLE001 - one broken request must not end the others
             _LOGGER.error("A request failed: %s.", describe(error))
             status, content = 500, _json({"error": "KYRON Web could not handle this. The log names the kind of error."})
-        _LOGGER.log(logging.DEBUG if name in (Route.UPDATES.value, Route.SYSTEM.value, Route.MISSIONS.value) and status == 200 else logging.INFO,
+        _LOGGER.log(logging.DEBUG if name in (Route.UPDATES.value, Route.SYSTEM.value, Route.MISSIONS.value, Route.PICTURE.value) and status == 200 else logging.INFO,
                     "Request: %s %d.", name, status)
         return status, content
 
@@ -297,6 +299,10 @@ class LocalServer:
             if value != "all":
                 raise Refused(400, "The content is not as expected.")
             return _json(self._messages.system() if route is Route.SYSTEM else self._messages.missions())
+        if route is Route.PICTURE:
+            return _Content("image/png", self._messages.picture(value))
+        if route in (Route.STARS, Route.KNOWLEDGE, Route.OPEN_ITEM, Route.MAKE_FOLDERS):
+            return self._galaxy(route, value)
         if route is Route.HEALTH:
             if value not in ("show", "check"):
                 raise Refused(400, "The content is not as expected.")
@@ -319,6 +325,19 @@ class LocalServer:
             raise Refused(400, "The message is empty or too long.") from None
         except ErenUnavailableError:
             raise Refused(503, "EREN takes no messages now.") from None
+
+    def _galaxy(self, route: Route, value: str) -> _Content:
+        """Look behind the Knowledge Galaxy, or open or make something there. ``value`` is a fixed place or a number, never a path."""
+        if route is Route.KNOWLEDGE:
+            number = _KEY.fullmatch(value)
+            return _json(self._messages.knowledge("", int(value)) if number else self._messages.knowledge(value, 0))
+        if route is Route.STARS and value == "all":
+            return _json(self._messages.stars())
+        if route is Route.MAKE_FOLDERS and value == "yes":
+            return _json(self._messages.make_folders())
+        if route is Route.OPEN_ITEM and (item := _ITEM.fullmatch(value)):  # "12", or "12 yes" after the question
+            return _json(self._messages.open_item(int(item[1]), item[2] is not None))
+        raise Refused(400, "The content is not as expected.")
 
     def _notes(self, route: Route, value: str | int) -> _Content:
         """Return the notifications, after marking, clearing or changing Quiet Mode."""

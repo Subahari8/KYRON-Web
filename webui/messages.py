@@ -151,6 +151,26 @@ class Messages:
             self._eren.check_health()
         return self._eren.health()
 
+    def stars(self) -> dict[str, int]:
+        """Return how many files every star of the galaxy holds."""
+        return self._eren.knowledge_counts()
+
+    def knowledge(self, place: str, key: int) -> dict[str, object]:
+        """Return what a fixed place, or a folder that was shown, holds."""
+        return self._eren.knowledge(place, key)
+
+    def picture(self, key: int) -> bytes:
+        """Return a small picture, or nothing."""
+        return self._eren.picture(key)
+
+    def open_item(self, key: int, agreed: bool) -> dict[str, object]:
+        """Open a file or folder that was shown."""
+        return self._eren.open_item(key, agreed)
+
+    def make_folders(self) -> dict[str, object]:
+        """Make the missing folders of the galaxy, after the user's yes."""
+        return self._eren.make_folders()
+
     def system(self) -> dict[str, object]:
         """Return how busy the computer is now (``SystemValues``); what cannot be read is ``None``."""
         return asdict(self._eren.system_values())

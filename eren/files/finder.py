@@ -86,6 +86,11 @@ class Finder:
                  clock: Callable[[], float] = time.monotonic, most_entries: int = MOST_ENTRIES) -> None:
         self._workspaces, self._clock, self._most = workspaces, clock, most_entries
 
+    @property
+    def workspaces(self) -> tuple[Workspace, ...]:
+        """The folders that are searched."""
+        return self._workspaces
+
     def search(self, query: Query, stopped: Callable[[], bool]) -> Findings:
         """Return what matches ``query``, the last changed first."""
         end, late = self._clock() + SEARCH_SECONDS, False

@@ -24,7 +24,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 
 from eren.execution.registry import ActionResult, ExecutorMetadata, completed, outcome_unknown, refused
-from eren.files.finder import Finder, Found, Query
+from eren.files.finder import Finder, Found, Query, Workspace
 from eren.planning.plan import Action
 from integrations.windows.files import Did, Files, Opener
 
@@ -32,7 +32,7 @@ _LOGGER = logging.getLogger(__name__)
 
 ENGINE = "FILES"
 OPEN_FILE, OPEN_FOLDER = "OPEN_FILE", "OPEN_FOLDER"
-MAX_KEYS = 300
+MAX_KEYS = 5000  # the galaxy shows up to 500 at once
 THE_FILE, THE_FOLDER = "The file", "The folder"  # how every text begins; the core puts the name there, in the answer only
 
 ASKS = frozenset({".docx", ".xlsx", ".pptx", ".html", ".htm", ".svg"})
@@ -202,19 +202,19 @@ class SystemFiles:
         findings = self._finder.search(Query(words, extensions, workspace, folders, files, whole_name),
                                        self._executor.stopped)
         _LOGGER.info("File search: %d found%s.", findings.total, ", incomplete" if findings.limited else "")
-        return SearchView(tuple(map(self._offer, findings.found)), findings.total, findings.missing,
+        return SearchView(tuple(map(self.offer, findings.found)), findings.total, findings.missing,
                           findings.limited or findings.unreadable > 0, findings.stopped)
 
     def folder_of(self, key: int) -> FoundFile | None:
         """Return the folder in which the result ``key`` lies."""
         found = self.behind(key)
         folder = self._finder.folder_of(found) if found is not None else None
-        return self._offer(folder) if folder is not None else None
+        return self.offer(folder) if folder is not None else None
 
     def workspace(self, letter: str) -> FoundFile | None:
         """Return the workspace on this drive, or ``None`` if it is not there."""
         found = self._finder.workspace(letter)
-        return self._offer(found) if found is not None else None
+        return self.offer(found) if found is not None else None
 
     def may_open(self, key: int) -> Verdict:
         """Say whether the result ``key`` may be opened now, and with which program."""
@@ -232,6 +232,15 @@ class SystemFiles:
         with self._lock:
             return self._known.get(key)
 
+    @property
+    def workspaces(self) -> tuple[Workspace, ...]:
+        """The two workspaces."""
+        return self._finder.workspaces
+
+    def is_unchanged(self, found: Found) -> bool:
+        """Whether ``found`` is still exactly what was shown."""
+        return self._finder.unchanged(found)
+
     def judge(self, found: Found) -> tuple[Verdict, Opener | None]:
         """Decide about ``found`` as it is now."""
         if not self._finder.unchanged(found):
@@ -247,7 +256,8 @@ class SystemFiles:
         expected = opener.file in _EXPECTED or opener.store in _EXPECTED
         return Verdict("open" if expected and kind not in ASKS else "ask", _clean(opener.name)), opener
 
-    def _offer(self, found: Found) -> FoundFile:
+    def offer(self, found: Found) -> FoundFile:
+        """Give ``found`` a number, under which it can be asked for later."""
         with self._lock:
             key = next(self._keys)
             self._known[key] = found

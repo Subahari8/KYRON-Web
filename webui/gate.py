@@ -59,6 +59,11 @@ class Route(Enum):
     QUIET = "quiet"
     MISSIONS = "missions"
     HEALTH = "health"
+    STARS = "stars"
+    KNOWLEDGE = "knowledge"
+    PICTURE = "picture"
+    OPEN_ITEM = "open-item"
+    MAKE_FOLDERS = "make-folders"
     SYSTEM = "system"
     VOICE = "voice"
     SPEAKS = "speaks"
@@ -86,6 +91,11 @@ _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path 
     "/api/quiet": ("POST", Route.QUIET),
     "/api/missions": ("POST", Route.MISSIONS),
     "/api/health": ("POST", Route.HEALTH),
+    "/api/stars": ("POST", Route.STARS),
+    "/api/knowledge": ("POST", Route.KNOWLEDGE),
+    "/api/picture": ("POST", Route.PICTURE),
+    "/api/open-item": ("POST", Route.OPEN_ITEM),
+    "/api/make-folders": ("POST", Route.MAKE_FOLDERS),
     "/api/system": ("POST", Route.SYSTEM),
     "/api/voice": ("POST", Route.VOICE),
     "/api/speaks": ("POST", Route.SPEAKS),
@@ -97,7 +107,9 @@ _FIELDS: dict[Route, tuple[str, type]] = {
     Route.CANCEL: ("request", int), Route.APPS: ("show", str), Route.APP_ON: ("app", str), Route.APP_OFF: ("app", str),
     Route.APPS_RESET: ("everything", str), Route.NOTES: ("show", str), Route.NOTES_READ: ("up_to", int),
     Route.NOTES_CLEAR: ("up_to", int), Route.NOTES_CLEAR_CRITICAL: ("up_to", int), Route.QUIET: ("mode", str),
-    Route.MISSIONS: ("show", str), Route.HEALTH: ("do", str), Route.SYSTEM: ("show", str), Route.SPEAKS: ("mode", str), Route.SPEAK: ("piece", str),
+    Route.MISSIONS: ("show", str), Route.HEALTH: ("do", str), Route.STARS: ("show", str),
+    Route.KNOWLEDGE: ("open", str), Route.PICTURE: ("key", int), Route.OPEN_ITEM: ("item", str), Route.MAKE_FOLDERS: ("agreed", str),
+    Route.SYSTEM: ("show", str), Route.SPEAKS: ("mode", str), Route.SPEAK: ("piece", str),
     Route.SPEAKS_ALERTS: ("mode", str)}
 
 

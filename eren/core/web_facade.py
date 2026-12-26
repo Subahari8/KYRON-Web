@@ -47,6 +47,7 @@ from eren.core.web_downloads import DownloadControl
 from eren.core.web_files import FileControl
 from eren.core.web_health import Health
 from eren.core.web_interrupted import Interrupted
+from eren.core.web_knowledge import NOT_NOW, NOTHING, KnowledgeControl
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import News, Notifications
 from eren.core.web_power import PowerControl
@@ -116,14 +117,16 @@ class WebFacade(ErenFacade):
                  notifications: Notifications | None = None, downloads: DownloadControl | None = None,
                  modes: ModeControl | None = None, interrupted: Interrupted | None = None,
                  voice: Listening | None = None, speaking: Speaking | None = None,
-                 alerts: Alerts | None = None, health: Health | None = None, **parts: Any) -> None:
+                 alerts: Alerts | None = None, health: Health | None = None,
+                 knowledge: KnowledgeControl | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
         in one message, ``notifications`` keeps what the user could miss, ``downloads`` sorts downloads,
         ``modes`` holds the present mode and measures how busy the computer is, ``interrupted`` tells what a crash has
         interrupted, ``voice`` turns a recording into text, ``speaking`` speaks the answers,
-        ``alerts`` says important alerts, ``health`` looks at KYRON itself."""
+        ``alerts`` says important alerts, ``health`` looks at KYRON itself,
+        ``knowledge`` shows what lies behind the galaxy."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -137,7 +140,7 @@ class WebFacade(ErenFacade):
         self._downloads = downloads
         self._modes = modes
         self._interrupted, self._voice, self._speaking = interrupted, voice, speaking
-        self._alerts, self._health = alerts, health
+        self._alerts, self._health, self._knowledge = alerts, health, knowledge
         if alerts is not None:
             alerts.changed = self._notify_status
         self._was_gaming = False
@@ -213,6 +216,26 @@ class WebFacade(ErenFacade):
             self._notes.recovered(lines)
         if self._health is not None:
             self._health.recovered(lines)
+
+    def knowledge_counts(self) -> dict[str, int]:
+        """Return how many files every star of the galaxy holds. It may take a few seconds."""
+        return self._knowledge.counts() if self._knowledge is not None else {}
+
+    def knowledge(self, place: str = "", key: int = 0) -> dict[str, object]:
+        """Return what a star, a fixed folder or a folder that was shown holds."""
+        return self._knowledge.look(place, key) if self._knowledge is not None else dict(NOTHING)
+
+    def picture(self, key: int) -> bytes:
+        """Return a small picture of a file that was shown, or nothing."""
+        return self._knowledge.picture(key) if self._knowledge is not None else b""
+
+    def open_item(self, key: int, agreed: bool) -> dict[str, object]:
+        """Open a file or folder that was shown; ``agreed``: the user has said yes to the program."""
+        return self._knowledge.open(key, agreed) if self._knowledge is not None else {"told": NOT_NOW, "ask": ""}
+
+    def make_folders(self) -> dict[str, object]:
+        """Make the missing folders of the galaxy; the user has said yes."""
+        return self._knowledge.make_folders() if self._knowledge is not None else {"told": NOT_NOW, "ask": ""}
 
     def health(self) -> dict[str, object]:
         """Return the last result of KYRON's look at itself."""
@@ -391,6 +414,8 @@ class WebFacade(ErenFacade):
         """Stop a running answer first: nobody will read it, and it must not hold up the stop."""
         if self._health is not None:
             self._health.close()
+        if self._knowledge is not None:
+            self._knowledge.close()
         if self._voice is not None:
             self._voice.close()
         if self._alerts is not None:

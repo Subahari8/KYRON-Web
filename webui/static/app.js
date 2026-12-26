@@ -160,6 +160,7 @@ async function follow(mine) {
       }
       allow(true);
       if (first) measure();
+      if (first) count_stars();
       if (first && document.body.classList.contains("open")) part("text").focus();
       first = false;
     } else if (reply.status === 401) {
@@ -599,6 +600,7 @@ function show_place(name) {
   open_missions(false);
   draw();
   measure();
+  count_stars();
 }
 
 function go(name) {
@@ -614,6 +616,7 @@ function show_tab(name, all) {
   }
   if (all === TABS) document.body.dataset.tab = name; // the galaxy uses the whole window
   draw();
+  if (all === TABS) count_stars();
 }
 
 function talk(yes) { // the one conversation takes the place of the workspace, whichever it is, and gives it back
@@ -926,8 +929,15 @@ for (const star of document.querySelectorAll(".star")) {
 }
 const EDGE = 8; // between the panel and what it must not cover
 let folder = []; // the names from the star down to the open folder; empty: the panel is closed
+let folder_way = []; // for each of them, what KYRON is asked for: a fixed place, or the number of a folder
 let folder_star = null; // the star that opened it
 let panel = null; // where the panel lies: x, y, w, h
+let looked = 0; // counts the questions about folders, so that a late answer changes nothing
+let shown_key = 0; // the number of the open folder itself
+let asked_item = 0; // the file that waits for a yes
+let counts = {}; // how many files a star holds
+const REAL = ["References", "Videos", "Images", "Resources", "Folders"]; // the stars with real folders behind them
+const is_real = names => REAL.includes(names[0]);
 
 function folders_in(names) {
   if (names.length === 1) return INSIDE[names[0]] || [];
@@ -940,36 +950,218 @@ function symbol(name) {
   return icon;
 }
 
-function show_folder(names) {
+function show_folder(names, way) { // way: as folder_way; without it, the fixed places
   folder = names;
+  folder_way = way || names.map((_, at) => names.slice(0, at + 1).join("/"));
   const name = names.at(-1);
+  const real = is_real(names);
   part("folder-icon").replaceChildren(symbol(name));
   part("folder-name").textContent = name;
   part("folder-text").textContent = names.length > 1 ? "Part of " + names.at(-2) : folder_star.dataset.about;
   part("folder-path").textContent = names.join(" › ");
   part("folder-back").disabled = names.length === 1;
-  const inside = folders_in(names);
-  part("folder-items").replaceChildren(...inside.map(one => {
+  part("folder").querySelector(".soon").hidden = real;
+  ask_again(0, "");
+  shown_key = 0;
+  part("folder-show").hidden = part("folder-make").hidden = true;
+  const inside = folders_in(names).map(one => ({name: one, place: [...names, one].join("/"), key: 0, folder: true, files: real ? null : 0}));
+  show_lines(inside);
+  part("folder-hint").textContent = real ? "Looking..." : inside.length ? "Select a folder to see what is in it." : "Nothing is connected yet.";
+  part("folder-why").textContent = "Files will be shown with their picture, name and type.";
+  if (real) look_into_folder();
+}
+
+const KIND_SYMBOL = {Videos: "run", Images: "image", Audio: "sound", Documents: "pdf"};
+const amount = (number, one) => number + " " + one + (number === 1 ? "" : "s");
+const seen_tiles = new IntersectionObserver(all => {
+  for (const one of all) if (one.isIntersecting) {
+    seen_tiles.unobserve(one.target);
+    wanted.push(one.target);
+    draw_tiles();
+  }
+}, {root: part("folder-items")});
+let wanted = []; // tiles whose small picture is still missing
+let drawing = 0;
+
+async function draw_tiles() { // a few at once; only what can be seen is asked for
+  while (drawing < 3 && wanted.length) {
+    const tile = wanted.shift();
+    if (!tile.isConnected || key === null) continue;
+    drawing += 1;
+    draw_tile(tile).catch(() => {}).finally(() => {
+      drawing -= 1;
+      draw_tiles();
+    });
+  }
+}
+
+async function draw_tile(tile) {
+  const reply = await fetch("/api/picture", {method: "POST", headers: {"Content-Type": "application/json", "X-KYRON-Key": key},
+    body: JSON.stringify({key: Number(tile.dataset.key)})});
+  if (reply.status !== 200) return;
+  const data = await reply.blob();
+  if (!data.size || !tile.isConnected) return;
+  const small = await createImageBitmap(data);
+  const canvas = document.createElement("canvas");
+  canvas.width = small.width;
+  canvas.height = small.height;
+  canvas.setAttribute("aria-hidden", "true");
+  canvas.getContext("2d").drawImage(small, 0, 0);
+  small.close();
+  const icon = tile.querySelector(".icon");
+  if (icon) icon.replaceWith(canvas);
+}
+
+function show_lines(lines) {
+  seen_tiles.disconnect();
+  wanted = [];
+  part("folder-items").replaceChildren(...lines.map(one => {
     const line = document.createElement("li");
     const way = document.createElement("button");
     const words = document.createElement("span");
     const state = document.createElement("small");
     way.type = "button";
-    words.textContent = one;
-    state.textContent = "Empty";
-    way.append(symbol(one), words, state);
-    way.addEventListener("click", () => {
-      show_folder([...names, one]);
-      part("folder-back").focus(); // the pressed button is gone; the keyboard stays in the panel
-    });
+    words.textContent = one.name;
+    way.title = one.name;
+    if (one.folder) {
+      state.textContent = one.files === null ? "" : one.files ? amount(one.files, "file") : "Empty";
+      way.append(symbol(one.name), words, state);
+      way.addEventListener("click", () => {
+        show_folder([...folder, one.name], [...folder_way, one.place || String(one.key)]);
+        part("folder-back").focus(); // the pressed button is gone; the keyboard stays in the panel
+      });
+    } else {
+      state.textContent = [one.ending.toUpperCase(), size_of(one.size)].filter(Boolean).join(", ");
+      const icon = symbol("");
+      icon.querySelector("use").setAttribute("href", "#i-" + (KIND_SYMBOL[one.kind] || "file"));
+      way.dataset.key = one.key;
+      way.append(icon, words, state);
+      way.addEventListener("click", () => open_item(one.key, false));
+      if (one.kind === "Images" || one.kind === "Videos") seen_tiles.observe(way);
+    }
     line.append(way);
     return line;
   }));
-  part("folder-items").hidden = !inside.length;
-  part("folder-empty").hidden = inside.length > 0;
-  part("folder-hint").textContent = inside.length ? "Select a folder to see what is in it."
-    : "Nothing is connected yet.";
+  part("folder-items").hidden = !lines.length;
+  part("folder-empty").hidden = lines.length > 0;
 }
+
+function size_of(bytes) {
+  for (const unit of ["bytes", "KB", "MB", "GB"]) {
+    if (bytes < 1024 || unit === "GB") return (unit === "bytes" || bytes >= 100 ? Math.round(bytes) : bytes.toFixed(1)) + " " + unit;
+    bytes /= 1024;
+  }
+}
+
+async function ask_galaxy(what, content) { // returns the data, or null after it has told what is wrong
+  const mine = session;
+  let problem = "No connection to KYRON.";
+  if (key === null) problem = "Not signed in. Press Enter in KYRON's window for a new link.";
+  else try {
+    const reply = await ask(what, content);
+    if (mine !== session) return null;
+    if (reply.status === 200) return reply.data;
+    if (reply.status === 401) end(SESSION_ENDED);
+    problem = reply.data.error;
+  } catch {
+    // the text above says it
+  }
+  if (folder.length && is_real(folder)) part("folder-hint").textContent = problem;
+  return null;
+}
+
+async function look_into_folder() {
+  const mine = looked += 1;
+  const data = await ask_galaxy("knowledge", {open: folder_way.at(-1)});
+  if (data === null || mine !== looked || !folder.length) return;
+  if (!data.names.length) {
+    show_lines([]);
+    part("folder-why").textContent = "";
+    part("folder-hint").textContent = "This folder is not there any more. Go back and open it again.";
+    return;
+  }
+  const held = document.activeElement.closest("#folder-items button");
+  shown_key = data.key;
+  show_lines(data.lines);
+  if (held) { // the keyboard stays at the same line, if it is still there
+    const same = [...part("folder-items").querySelectorAll("button")].find(way => way.title === held.title);
+    (same || part("folder")).focus({preventScroll: true});
+  }
+  const files = data.lines.filter(one => !one.folder).length;
+  part("folder-show").hidden = !data.key;
+  part("folder-make").hidden = data.key > 0 || !data.incomplete;
+  part("folder-why").textContent = data.key ? "Put files into this folder with Explorer, and they are shown here."
+    : data.incomplete ? "Its folder does not exist yet." : "The E workspace is not there now.";
+  part("folder-hint").textContent = (data.total > data.lines.length ? "The first " + data.lines.length + " of " + data.total + " are shown."
+    : files ? amount(files, "file") : data.lines.length ? "Select a folder to see what is in it." : data.key ? "Empty" : "No folder yet") + (data.unreadable ? " Something could not be read." : "");
+}
+
+function ask_again(item, question) { // before a program that EREN does not expect
+  asked_item = item;
+  part("folder-yes").hidden = part("folder-no").hidden = !item;
+  if (item) part("folder-hint").textContent = question;
+}
+
+async function open_item(item, agreed) {
+  const mine = looked;
+  ask_again(0, "");
+  part("folder-hint").textContent = "Opening...";
+  const data = await ask_galaxy("open-item", {item: item + (agreed ? " yes" : "")});
+  if (data === null || mine !== looked || !folder.length) return;
+  if (data.ask) {
+    ask_again(item, "Open it with " + data.ask + "?");
+    part("folder-yes").focus();
+  } else part("folder-hint").textContent = data.told;
+}
+
+async function count_stars() {
+  if (key === null || place !== "learn" || part("galaxy").hidden || document.hidden) return;
+  const data = await ask_galaxy("stars", {show: "all"});
+  if (data === null) return;
+  counts = data;
+  for (const star of document.querySelectorAll(".star")) {
+    const name = star.textContent.trim();
+    const number = counts[star.classList.contains("own") ? "References/" + name : name];
+    if (number) star.dataset.count = number > 999 ? "999+" : number;
+    else delete star.dataset.count;
+  }
+  tell_about(folder_star);
+}
+
+function tell_about(star) { // the box below: what the chosen star is, and how much it holds
+  if (!star) return;
+  const name = star.textContent.trim();
+  const own = star.classList.contains("own");
+  const real = own || REAL.includes(name);
+  const number = counts[own ? "References/" + name : name];
+  part("galaxy-about").querySelector("b").textContent = name;
+  part("galaxy-about").querySelector("p").textContent = star.dataset.about + (!real ? " Empty until this is connected."
+    : number === undefined ? "" : number ? " " + amount(number, "file") + "." : " Empty.");
+  part("galaxy-about").querySelector(".soon").hidden = real;
+}
+
+part("folder-yes").addEventListener("click", () => open_item(asked_item, true));
+part("folder-no").addEventListener("click", () => {
+  ask_again(0, "");
+  part("folder-hint").textContent = "Nothing was opened.";
+  part("folder").focus({preventScroll: true});
+});
+part("folder-show").addEventListener("click", () => open_item(shown_key, false));
+part("folder-make").addEventListener("click", async () => {
+  part("folder-make").disabled = true;
+  part("folder-hint").textContent = "Making the folders...";
+  const data = await ask_galaxy("make-folders", {agreed: "yes"});
+  part("folder-make").disabled = false;
+  if (data === null || !folder.length) return;
+  await look_into_folder();
+  part("folder-hint").textContent = data.told;
+  part("folder").focus({preventScroll: true});
+});
+document.addEventListener("visibilitychange", () => { // the user may have put files there with Explorer meanwhile
+  if (document.hidden) return;
+  count_stars();
+  if (folder.length && is_real(folder) && !asked_item) look_into_folder();
+});
 
 function open_folder(star) {
   const name = star.textContent.trim();
@@ -986,6 +1178,7 @@ function open_folder(star) {
 function close_folder() {
   if (!folder.length) return;
   folder = [];
+  looked += 1;
   part("folder").hidden = true;
   for (const star of document.querySelectorAll(".star")) star.setAttribute("aria-pressed", false);
   folder_star.focus({preventScroll: true});
@@ -1140,14 +1333,12 @@ part("farther").addEventListener("click", () => resize_galaxy(zoom / 1.2));
 part("whole").addEventListener("click", () => resize_galaxy(1));
 for (const star of document.querySelectorAll(".star")) star.addEventListener("click", () => {
   for (const other of document.querySelectorAll(".star")) other.setAttribute("aria-pressed", other === star);
-  const about = part("galaxy-about");
-  about.querySelector("b").textContent = star.textContent.trim();
-  about.querySelector("p").textContent = star.dataset.about + " Empty until this is connected.";
+  tell_about(star);
   open_folder(star);
 });
 part("folder-close").addEventListener("click", close_folder);
 part("folder-back").addEventListener("click", () => {
-  show_folder(folder.slice(0, -1));
+  show_folder(folder.slice(0, -1), folder_way.slice(0, -1));
   if (part("folder-back").disabled) part("folder").focus({preventScroll: true});
 });
 part("folder-list").addEventListener("click", () => show_as(true));

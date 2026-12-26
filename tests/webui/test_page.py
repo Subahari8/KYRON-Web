@@ -1378,6 +1378,7 @@ def test_develop_has_nothing_to_type_into_and_asks_the_server_for_nothing_new(de
         "/api/system",  # Web M5-F1: only reads how busy the computer is
         "/api/missions",  # Web MC-1: only reads
         "/api/health",  # Web HC-1: only looks
+        "/api/stars", "/api/knowledge", "/api/picture", "/api/open-item", "/api/make-folders",  # Web K1: the galaxy; no path is taken or given
         "/api/voice",  # Web VO1: only turns a recording into text
         "/api/speaks", "/api/speak",  # Web VO2: the voice on or off, and the sound of EREN's own answers
         "/api/speaks-alerts"}  # Web VO3: spoken alerts on or off
@@ -1687,7 +1688,8 @@ def test_the_galaxy_shows_the_kinds_of_knowledge_and_the_collections_as_empty(le
     for number in range(len(KNOWLEDGE) + len(COLLECTIONS)):
         learn.run(f"document.querySelectorAll('.star')[{number}].click()")
         name = learn.run(f"document.querySelectorAll('.star')[{number}].textContent.trim()")
-        assert learn.text("galaxy-about").startswith(name) and "Empty" in learn.text("galaxy-about")
+        learn.until("document.getElementById('galaxy-about').textContent.includes('Empty')")
+        assert learn.text("galaxy-about").startswith(name)
         assert learn.run("[...document.querySelectorAll('.star[aria-pressed=true]')].map(e => e.textContent.trim())") == [name]
     assert not re.search("[0-9]", learn.text("galaxy"))
 
@@ -1773,7 +1775,7 @@ def test_folders_are_browsed_inside_the_panel_and_back(learn):
     assert learn.run(FOLDERS) == ["Videos", "Pictures", "Documents", "Other files"]
     learn.run("document.querySelectorAll('#folder-items button')[1].click()")
     assert learn.text("folder-name") == "Pictures" and learn.run(FOLDERS) == []
-    assert "Nothing is here yet" in learn.text("folder") and "Coming soon" in learn.text("folder")
+    assert "Nothing is here yet" in learn.text("folder")
     learn.run("document.getElementById('folder-back').click()")
     assert learn.text("folder-name") == "Reels and Shorts"
     learn.run("document.getElementById('folder-back').click()")
@@ -1787,8 +1789,10 @@ def test_folders_are_browsed_inside_the_panel_and_back(learn):
 def test_the_panel_invents_no_content(learn):
     for name in KNOWLEDGE + COLLECTIONS:
         choose(learn, name)
+        real = name in COLLECTIONS + ["References", "Videos", "Images", "Resources", "Folders"]  # Web K1
+        learn.until("document.getElementById('folder-hint').textContent !== 'Looking...'")
         said = learn.text("folder")
-        assert not re.search(r"[0-9]|items|\.(mp4|png|jpg|pdf|txt)", said) and "Coming soon" in said, (name, said)
+        assert not re.search(r"[0-9]|items|\.(mp4|png|jpg|pdf|txt)", said) and ("Coming soon" in said) != real, (name, said)
         assert learn.run("[...document.querySelectorAll('#folder-items small')].every(e => e.textContent === 'Empty')")
         assert learn.text("galaxy-about").startswith(name)  # the box below still tells about the star
     assert learn.run("document.querySelectorAll('#folder :is(input, img, a, iframe)').length") == 0

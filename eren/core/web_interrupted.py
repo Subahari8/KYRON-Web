@@ -27,6 +27,7 @@ _KINDS = {  # for each kind of work: its name, and what to look at if it had beg
     "FILES": ("Opening a file or folder", "Please look whether it is open."),
     "TYPING": ("Work in Notepad", "Please look at the newest tab in Notepad."),
     "POWER": ("Shutdown or sleep", "Nothing needs to be checked."),
+    "KNOWLEDGE": ("Work in EREN's own space", "Please look at the Knowledge Galaxy. Nothing of yours was changed."),
     "DOWNLOADS": ("Sorting or moving back downloads", "Please look at E:\\Downloads and at your E workspace. No file is lost or half moved."),
 }
 _OTHER = ("Other work", "Please look at what it was about.")

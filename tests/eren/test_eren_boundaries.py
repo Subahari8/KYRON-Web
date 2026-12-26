@@ -59,6 +59,8 @@ ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender
                                "eren/voice/listening.py": {"integrations.speech.whisper"},
                                # Web VO2: EREN's voice, in a program of its own (Owner decisions VO-9 to VO-16).
                                "eren/voice/speaking.py": {"integrations.speech.speaker"},
+                               # Web K1: small pictures of files in the galaxy; it only reads (Owner decision KN-1).
+                               "eren/engines/knowledge.py": {"integrations.windows.previews"},
                                # M9 (AI-010; ADR-011 D3 places the Ollama provider in eren/ai; AA-3): the local
                                # Ollama provider is the only EREN module that may use HTTP and sockets, and the AI
                                # configuration may parse its base URL. Nothing else in eren gains network access.
@@ -133,13 +135,13 @@ def test_the_core_of_kyron_web_holds_nothing_of_the_windows_launcher(package: st
         assert "_programs" not in attributes and "spawn" not in attributes and "_desk" not in attributes, path.name
 
 
-def test_only_nine_engines_use_the_windows_layer() -> None:
+def test_only_ten_engines_use_the_windows_layer() -> None:
     """For applications (M5-A), open windows (M5-B1), sound (M5-B4), files (M5-B3), Notepad (M5-B2), power (M5-B5), downloads (M5-E1), measurements (M5-F1), games (M5-F2), each its own part of it."""
     users = [_relative(path) for folder in ("eren", "webui", "desktop", "shared", "integrations")
              for path in (REPO_ROOT / folder).rglob("*.py")
              if any(name.startswith("integrations.windows") for name in _imports(ast.parse(path.read_text(encoding="utf-8"))))]
     assert [user for user in users if not user.startswith("integrations/windows/")] == [
-        "eren/engines/apps.py", "eren/engines/downloads.py", "eren/engines/files.py", "eren/engines/games.py", "eren/engines/power.py", "eren/engines/sound.py",
+        "eren/engines/apps.py", "eren/engines/downloads.py", "eren/engines/files.py", "eren/engines/games.py", "eren/engines/knowledge.py", "eren/engines/power.py", "eren/engines/sound.py",
         "eren/engines/system.py", "eren/engines/typing.py", "eren/engines/windows.py"]
 
 
