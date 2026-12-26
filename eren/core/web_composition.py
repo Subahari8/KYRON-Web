@@ -36,6 +36,7 @@ from eren.core.web_data import protected_files
 from eren.core.web_downloads import DownloadControl
 from eren.core.web_facade import WebFacade
 from eren.core.web_files import FileControl
+from eren.core.web_health import Health, Parts
 from eren.core.web_interrupted import Interrupted
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import Notifications
@@ -184,6 +185,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     apps = AppControl(applications, manager, sites)
     system = create_system()
     modes = ModeControl(system, apps.answer, runtime, games=create_games(own_games, system), notes=centre)
+    voice = create_voice(paths.speech, lambda: modes.mode == GAMING)
     speaking = create_speaking(paths.speaker, voice_setting, lambda: modes.mode == GAMING)
     return WebFacade(
         RequestHandler(_LazyBrain()),
@@ -200,9 +202,11 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
                                   gaming=lambda: modes.mode == GAMING),
         modes=modes,
         interrupted=Interrupted(manager),
-        voice=create_voice(paths.speech, lambda: modes.mode == GAMING),
+        voice=voice,
         speaking=speaking,
         alerts=Alerts(centre, VoiceSettingStore(alert_setting), speaking, gaming=lambda: modes.mode == GAMING),
+        health=Health(Parts(chat, lambda: modes.mode == GAMING, voice.problem, speaking.problem, apps.view,
+                            lambda: str(centre.view()["problem"]), memory, missions)),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),

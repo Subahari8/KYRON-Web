@@ -72,6 +72,22 @@ class FakeEren:
     def mission_list(self) -> dict:
         return getattr(self, "missions", {"now": None, "waiting": [], "ended": []})
 
+    def health(self) -> dict:
+        return getattr(self, "found", {"running": False, "at": None, "state": "", "rows": []})
+
+    def check_health(self) -> bool:
+        self.checks = getattr(self, "checks", 0) + 1
+        return True
+
+    def health_news(self) -> int:
+        return getattr(self, "health_number", 0)
+
+    def report_health(self, **found) -> None:
+        self.found = {"running": False, "at": None, "state": "", "rows": [], **found}
+        self.health_number = self.health_news() + 1
+        for observer in list(self.observers):
+            observer.on_status(FacadeStatus(self.state))
+
     def report_missions(self, **missions) -> None:
         self.missions = {"now": None, "waiting": [], "ended": [], **missions}
         for observer in self.mission_observers:

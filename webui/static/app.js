@@ -251,6 +251,8 @@ function show(updates, known) { // known: the conversation so far, which is no n
   steps_are(updates.step);
   if (known || updates.missions !== missions_seen) ask_missions();
   missions_seen = updates.missions;
+  if (known || updates.health !== health_seen) ask_health("show");
+  health_seen = updates.health;
   if (atEnd) page.scrollTop = page.scrollHeight;
 }
 
@@ -1405,6 +1407,66 @@ for (const button of part("mission-kinds").children) button.addEventListener("cl
   mission_kind = button.dataset.kind;
   show_missions();
 });
+
+// -- health: KYRON looks at itself, only when the user wants it ---------------------------------------------------------
+
+const HEALTH = {ok: "Everything is fine", warning: "Please look", problem: "Problem found", skipped: "Not complete"};
+const STATE = {ok: "OK", warning: "Warning", problem: "Problem", skipped: "Not checked"};
+let health_seen = 0;
+let health_asked = 0;
+
+function show_health(health) {
+  const [short, long] = part("health-fact").querySelectorAll("b, small");
+  const at = health.at === null ? "" : "Checked " + moment(health.at);
+  short.textContent = health.running ? "Checking" : HEALTH[health.state] || "Not checked";
+  long.textContent = health.running ? "This can take a while" : at || "Press Check health";
+  part("health-now").textContent = health.running ? "Checking. If the AI model has to be loaded first, this can take up to three minutes."
+    : health.at === null ? "Not checked yet." : (HEALTH[health.state] || "Not checked") + ". " + at + ".";
+  part("check-health").disabled = health.running;
+  part("health-list").replaceChildren(...health.rows.map(row => {
+    const line = document.createElement("li");
+    const state = document.createElement("b");
+    const name = document.createElement("small");
+    const words = document.createElement("span");
+    line.dataset.state = row.state;
+    state.textContent = row.name;
+    name.textContent = STATE[row.state] || "Not checked";
+    words.textContent = row.words + (row.help ? " " + row.help : "");
+    line.append(state, name, words);
+    return line;
+  }));
+}
+
+async function ask_health(what) { // "show" only looks at the last result, "check" begins a new check
+  const mine = session;
+  const number = health_asked += 1;
+  let problem = "No connection to KYRON.";
+  try {
+    const reply = await ask("health", {do: what});
+    if (mine !== session || number !== health_asked) return;
+    if (reply.status === 200) {
+      show_health(reply.data);
+      return;
+    }
+    if (reply.status === 401) {
+      part("health").close();
+      end(SESSION_ENDED);
+      return;
+    }
+    problem = reply.data.error;
+  } catch {
+    // the text above says it
+  }
+  if (mine === session) part("health-now").textContent = problem;
+}
+
+part("show-health").addEventListener("click", () => {
+  part("health").showModal();
+  if (key === null) part("health-now").textContent = "Not signed in. Press Enter in KYRON's window for a new link.";
+  else ask_health("check");
+});
+part("check-health").addEventListener("click", () => ask_health("check"));
+part("close-health").addEventListener("click", () => part("health").close());
 
 // -- notifications: KYRON keeps them; the page shows the list, the number of unread ones, and short pop-ups --------------
 

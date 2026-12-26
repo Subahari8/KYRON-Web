@@ -25,7 +25,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Any
 
@@ -66,7 +66,10 @@ WATCH_NAME = "eren-ai-watch"
 FREE_SECONDS, FREE_PAUSE = 12.0, 0.1  # until an unloaded model has really left the video memory
 FREE_LIMIT = 4.0  # for one request meanwhile: Ollama may not answer for some seconds while it unloads
 CANCELLED = "I stopped this answer."
+EMPTY = "The AI model gave an empty answer twice. Please ask again, perhaps in other words."
+CUT_OFF = "(This answer was cut off, because it reached the length limit. Ask me to go on, or start with a shorter question.)"
 LOAD_TIMEOUT_TEXT = "EREN's AI could not load {model} within {seconds:.0f} seconds."
+EMPTY_ANSWER = "EmptyAnswer"  # as ``OllamaProvider`` names it
 CODE_MISSING = "coding model {model} is not installed"
 
 CODE = Skill(
@@ -100,6 +103,28 @@ class WebStatus(RuntimeStatus):
         return super().text
 
 
+class Asked(str, Enum):
+    """What became of the short question of a check."""
+
+    ANSWERED = "answered"
+    NO_ANSWER = "no answer"
+    LATE = "late"
+    BUSY = "busy"  # the model answers the user, who comes first
+    NOT_ASKED = "not asked"
+    STOPPED = "stopped"
+
+
+@dataclass(frozen=True)
+class AILook:
+    """What a check has found out about the AI."""
+
+    problem: str = ""  # why the service cannot be used
+    chat: bool = False  # whether the conversation model is installed
+    code: bool = False
+    asked: Asked = Asked.NOT_ASKED
+    seconds: float = 0.0  # until the answer
+
+
 class Freed(str, Enum):
     """What became of KYRON's models in the video memory."""
 
@@ -128,11 +153,11 @@ class WebApi(OllamaRuntimeApi):
         status, data = self._generate(model, keep_alive, timeout)
         return status == 200 and data.get("done") is True
 
-    def answers(self, model: str, timeout: float) -> bool:
+    def answers(self, model: str, timeout: float, keep_alive: int | str = STAGED_KEEP_ALIVE) -> bool:
         """Whether ``model`` really produces words now."""
         status, data = self._client.request("POST", "/api/chat", {
             "model": model, "messages": [{"role": "user", "content": "Say: ready"}], "stream": False, "think": False,
-            "keep_alive": STAGED_KEEP_ALIVE, "options": {"num_ctx": CONTEXT, "num_predict": 8}}, timeout)
+            "keep_alive": keep_alive, "options": {"num_ctx": CONTEXT, "num_predict": 8}}, timeout)
         message = data.get("message")
         return status == 200 and isinstance(message, dict) and bool(str(message.get("content") or "").strip())
 
@@ -147,11 +172,21 @@ class WebProvider(OllamaProvider):
     def __init__(self, base_url: str, slot: SocketSlot) -> None:
         super().__init__(base_url)
         self._client = RawHttpClient(base_url, slot)
+        self.was_cut_off = False  # the last answer ended at the length limit
+
+    def chat(self, messages: list[Message], model: str, timeout: float, keep_alive: int | str | None = None) -> ChatReply:
+        """As ``OllamaProvider.chat``, but an empty answer is asked for once more. A stop also ends that."""
+        reply = super().chat(messages, model, timeout, keep_alive)
+        if reply.error == EMPTY_ANSWER:
+            _LOGGER.warning("The AI model gave an empty answer; it is asked once more.")
+            reply = super().chat(messages, model, timeout, keep_alive)
+        return reply
 
     def _request_json(self, path: str, timeout: float, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         if payload is not None:  # without "think" the conversation model would first write long thoughts
             payload = {**payload, "think": False, "options": {"num_ctx": CONTEXT}}
         status, data = self._client.request("GET" if payload is None else "POST", path, payload, timeout)
+        self.was_cut_off = data.get("done_reason") == "length"
         return data if status == 200 or "error" in data else {"error": f"HTTP {status}"}
 
 
@@ -388,6 +423,8 @@ class WebAIService(AIService):
         self._slot: SocketSlot | None = None
         self._closed = False
         self._last_was_code = False  # the last answer of this session came from the coding model
+        self._checking: SocketSlot | None = None
+        self.was_cut_off = False  # the last answer ended at the length limit
 
     def cancel(self) -> bool:
         """Stop the running answer at once, from any thread; return whether there was one."""
@@ -402,6 +439,58 @@ class WebAIService(AIService):
         with self._guard:
             self._closed = True
         self.cancel()
+        self.stop_check()
+
+    def stop_check(self) -> None:
+        """End a running check at once, from any thread."""
+        with self._guard:
+            slot = self._checking
+        if slot is not None:
+            slot.close()
+
+    def look(self, may_ask: Callable[[], bool], limit: float = LOAD_SECONDS) -> AILook:
+        """Look whether the service and both models are there, and whether a model answers one short question.
+
+        It belongs to no conversation. A message of the user ends it at once. ``may_ask``: not in Gaming Mode. Never raises
+        for failures; may take as long as the model needs to load.
+        """
+        status, slot = self._manager.status(), SocketSlot()
+        if status.state in PREPARING:
+            return AILook(STILL_STARTING)
+        with self._guard:
+            if self._closed or self._checking is not None:
+                return AILook(asked=Asked.STOPPED)
+            self._checking = slot
+        found = AILook(status.text if status.state in FAILURES and status.state is not RuntimeState.MODEL_MISSING else UNAVAILABLE_TEXT)
+        try:
+            api = WebApi(RawHttpClient(self._config.base_url, slot))
+            if api.identify(5.0) != IDENT_OLLAMA:
+                return found
+            found = AILook("", api.has_model(CHAT_MODEL, 5.0), api.has_model(CODE_MODEL, 5.0))
+            if not found.chat or not may_ask():
+                return found
+            with self._guard:
+                if self._slot is not None:
+                    return replace(found, asked=Asked.BUSY)
+            # the model that is there already, so that none has to leave the video memory for this
+            model = CODE_MODEL if api.loaded(CODE_MODEL, 5.0) and not api.loaded(CHAT_MODEL, 5.0) else CHAT_MODEL
+            began = time.perf_counter()
+            keep = KEEP_LOADED if self._manager.owned and model == CHAT_MODEL else STAGED_KEEP_ALIVE
+            answered = api.answers(model, limit, keep)
+            if answered:
+                self._manager.answered(conversation_model_loaded=model == CHAT_MODEL)
+            return replace(found, asked=Asked.ANSWERED if answered else Asked.NO_ANSWER, seconds=time.perf_counter() - began)
+        except RequestAbandoned:
+            with self._guard:
+                busy = self._slot is not None
+            return replace(found, asked=Asked.BUSY if busy else Asked.STOPPED)
+        except TimeoutError:
+            return replace(found, asked=Asked.LATE) if found.chat else found
+        except (OSError, ValueError):
+            return found if not found.chat else replace(found, asked=Asked.NO_ANSWER)
+        finally:
+            with self._guard:
+                self._checking = None
 
     def chat(self, task: str, messages: list[Message]) -> AIAnswer:
         """Answer the last of ``messages``; its words decide which model is asked. Never raises for failures."""
@@ -418,6 +507,7 @@ class WebAIService(AIService):
             if self._closed:
                 return _stopped(model)
             self._slot = slot
+        self.stop_check()  # the user comes first
         self._manager.answering(True)
         try:
             return self._ask(model, coding, messages, slot)
@@ -457,7 +547,8 @@ class WebAIService(AIService):
         other = self._config.model_for("chat" if coding else "code")
         if own and api.loaded(other, limit):
             api.unload(other, limit)  # first, so that both are never in the graphics memory together
-        reply = self._make_provider(self._config.base_url, slot).chat(
+        provider = self._make_provider(self._config.base_url, slot)
+        reply = provider.chat(
             messages, model, self._config.timeout_seconds,
             keep_alive=0 if self._manager.sparing else KEEP_LOADED if own and not coding else STAGED_KEEP_ALIVE)
         if reply.ok:
@@ -468,7 +559,8 @@ class WebAIService(AIService):
             self._manager.report_unavailable()
         elif reply.status is ChatStatus.MODEL_MISSING:
             self._manager.model_gone()
-        return AIAnswer(reply, reply.text if reply.ok else refusal_text(reply, self._config))
+        self.was_cut_off = reply.ok and getattr(provider, "was_cut_off", False)
+        return AIAnswer(reply, reply.text if reply.ok else EMPTY if reply.error == EMPTY_ANSWER else refusal_text(reply, self._config))
 
 
 def _stopped(model: str) -> AIAnswer:

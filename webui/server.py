@@ -297,6 +297,10 @@ class LocalServer:
             if value != "all":
                 raise Refused(400, "The content is not as expected.")
             return _json(self._messages.system() if route is Route.SYSTEM else self._messages.missions())
+        if route is Route.HEALTH:
+            if value not in ("show", "check"):
+                raise Refused(400, "The content is not as expected.")
+            return _json(self._messages.health(value == "check"))
         if route in (Route.SPEAKS, Route.SPEAKS_ALERTS):
             if value not in ("on", "off"):
                 raise Refused(400, "The content is not as expected.")

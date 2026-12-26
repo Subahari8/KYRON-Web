@@ -34,7 +34,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from eren.ai.web import WebAIService
+from eren.ai.web import CUT_OFF, WebAIService
 from eren.conversation.coding import is_coding_request
 from eren.conversation.control import is_stop, voice_wish
 from eren.conversation.handler import NOT_UNDERSTOOD_MESSAGE, Outcome, OutcomeKind
@@ -45,6 +45,7 @@ from eren.core.web_answers import Answers, Question
 from eren.core.web_apps import AppAnswer, AppControl
 from eren.core.web_downloads import DownloadControl
 from eren.core.web_files import FileControl
+from eren.core.web_health import Health
 from eren.core.web_interrupted import Interrupted
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import News, Notifications
@@ -115,14 +116,14 @@ class WebFacade(ErenFacade):
                  notifications: Notifications | None = None, downloads: DownloadControl | None = None,
                  modes: ModeControl | None = None, interrupted: Interrupted | None = None,
                  voice: Listening | None = None, speaking: Speaking | None = None,
-                 alerts: Alerts | None = None, **parts: Any) -> None:
+                 alerts: Alerts | None = None, health: Health | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
         in one message, ``notifications`` keeps what the user could miss, ``downloads`` sorts downloads,
         ``modes`` holds the present mode and measures how busy the computer is, ``interrupted`` tells what a crash has
         interrupted, ``voice`` turns a recording into text, ``speaking`` speaks the answers,
-        ``alerts`` says important alerts."""
+        ``alerts`` says important alerts, ``health`` looks at KYRON itself."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -136,7 +137,7 @@ class WebFacade(ErenFacade):
         self._downloads = downloads
         self._modes = modes
         self._interrupted, self._voice, self._speaking = interrupted, voice, speaking
-        self._alerts = alerts
+        self._alerts, self._health = alerts, health
         if alerts is not None:
             alerts.changed = self._notify_status
         self._was_gaming = False
@@ -203,11 +204,27 @@ class WebFacade(ErenFacade):
         """KYRON's start is complete, so EREN's voice may be loaded if it is on: the first answer need not wait for it."""
         if self._speaking is not None:
             self._speaking.open()
+        if self._health is not None:
+            self._health.open()
 
     def report_recovery(self, lines: tuple[str, ...]) -> None:
         """Keep the recovery report of this start as notifications."""
         if self._notes is not None:
             self._notes.recovered(lines)
+        if self._health is not None:
+            self._health.recovered(lines)
+
+    def health(self) -> dict[str, object]:
+        """Return the last result of KYRON's look at itself."""
+        return self._health.view() if self._health is not None else {"running": False, "at": None, "state": "", "rows": []}
+
+    def check_health(self) -> bool:
+        """Begin such a look; return whether one is running now. It changes nothing."""
+        return self._health is not None and self._health.check()
+
+    def health_news(self) -> int:
+        """Return a number that changes with that result."""
+        return self._health.news if self._health is not None else 0
 
     def mission_list(self) -> dict[str, object]:
         """Return the present mission, what waits and all that is kept of what has ended, as Mission Center may show it."""
@@ -267,6 +284,8 @@ class WebFacade(ErenFacade):
             self._voice.rest()  # the memory is for the game
         if gaming and not self._was_gaming and self._speaking is not None:
             self._speaking.rest()
+        if gaming and not self._was_gaming and self._answers is not None:
+            self._answers.stop_check()  # the video memory is for the game
         over, self._was_gaming = self._was_gaming and not gaming, gaming
         super()._notify_status()
         if over and self._alerts is not None:
@@ -322,6 +341,8 @@ class WebFacade(ErenFacade):
             self._downloads.begin()
         if self._modes is not None:
             self._modes.begin(self._notify_status)
+        if self._health is not None:
+            self._health.begin(self._notify_status)
         if self._speaking is not None and not self._speaking.begin() and self._notes is not None:
             self._notes.voice_setting_unusable()
         if self._alerts is not None and not self._alerts.begin() and self._notes is not None:
@@ -361,12 +382,15 @@ class WebFacade(ErenFacade):
             now = self._current == request_id
         steps = now and self._steps is not None and self._steps.cancel()  # and the part that does the present step
         if now and any(part is not None and part.cancel() for part in (
-                self._apps, self._power, self._modes, self._downloads, self._typing, self._workspace_files, self._sound, self._windows)):
+                self._apps, self._power, self._modes, self._downloads, self._typing, self._workspace_files, self._sound, self._windows,
+                self._health)):
             return True
         return steps
 
     def stop(self) -> None:
         """Stop a running answer first: nobody will read it, and it must not hold up the stop."""
+        if self._health is not None:
+            self._health.close()
         if self._voice is not None:
             self._voice.close()
         if self._alerts is not None:
@@ -525,6 +549,9 @@ class WebFacade(ErenFacade):
                 answer = self._windows.answer(text)
                 if answer is not None and self._workspace_files is not None:
                     self._workspace_files.drop_question(numbers=True)
+        if answer is None and self._health is not None:
+            self._kind, self._name = CONTROL_RESULT_KIND, "health"
+            answer = self._health.answer(text)
         return answer
 
     def _answer_chat(self, request_id: int, text: str, outcome: Outcome) -> ErenResult:
@@ -566,6 +593,8 @@ class WebFacade(ErenFacade):
             return ErenResult(request_id=question.request, status=ResultStatus.UNSUPPORTED, kind=MODE_RESULT_KIND, message=GAMING_NOW,
                               reason="gaming mode")
         result = super()._answer_chat(question.request, question.text, question.outcome)
+        if self._answers is not None and self._answers.was_cut_off and result.status is ResultStatus.COMPLETED:
+            result = replace(result, message=f"{result.message}\n\n{CUT_OFF}")  # not kept in the conversation with the model
         if question.forgotten != self._forgotten and self._session is not None:
             self._session.clear()  # what the user wanted to be forgotten may be in this message or answer
         if self._modes is not None and not question.agreed:

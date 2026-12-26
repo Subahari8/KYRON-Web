@@ -80,6 +80,7 @@ class Updates:
     speaks_alerts: bool = False  # whether EREN says alerts aloud
     alert: int = 0  # the newest one that one page may speak
     missions: int = 0  # changes with every change of a mission; the page then asks for the list
+    health: int = 0  # changes with every change of the health check
 
 
 class Messages:
@@ -96,7 +97,7 @@ class Messages:
         self._mode = "normal"
         self._news = News()
         self._alert = 0
-        self._missions = 0
+        self._missions = self._health = 0
         self._model = ModelStatus()
         self._closing = False
         eren.add_observer(self)
@@ -143,6 +144,12 @@ class Messages:
     def missions(self) -> dict[str, object]:
         """Return what Mission Center shows (``eren.core.web_mission_view``)."""
         return self._eren.mission_list()
+
+    def health(self, check: bool) -> dict[str, object]:
+        """Return the last result of KYRON's look at itself; ``check``: begin a new one first, which then goes on."""
+        if check:
+            self._eren.check_health()
+        return self._eren.health()
 
     def system(self) -> dict[str, object]:
         """Return how busy the computer is now (``SystemValues``); what cannot be read is ``None``."""
@@ -210,7 +217,7 @@ class Messages:
                            getattr(self._eren, "voice_problem", lambda: "Voice is not available.")(),
                            getattr(self._eren, "speaks", lambda: False)(),
                            getattr(self._eren, "speaking_problem", lambda: "Voice is not available.")(),
-                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions)
+                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions, self._health)
 
     def close(self) -> None:
         """Free all waiting pages at once and take no more messages; may be called again."""
@@ -227,9 +234,9 @@ class Messages:
             step = getattr(self._eren, "progress", str)()  # KYRON Desktop's facade does no steps
             mode = getattr(self._eren, "mode", lambda: "normal")()
             alert = getattr(self._eren, "alert", int)()
-            now = (status.state, step, mode, alert)
-            if now != (self._state, self._step, self._mode, self._alert) and self._state is not FacadeState.STOPPED:
-                self._state, self._step, self._mode, self._alert = now
+            now = (status.state, step, mode, alert, getattr(self._eren, "health_news", int)())
+            if now != (self._state, self._step, self._mode, self._alert, self._health) and self._state is not FacadeState.STOPPED:
+                self._state, self._step, self._mode, self._alert, self._health = now
                 self._latest += 1
                 self._changed.notify_all()
 

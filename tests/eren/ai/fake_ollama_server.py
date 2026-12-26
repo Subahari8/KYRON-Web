@@ -63,6 +63,7 @@ class FakeOllama:
         self.load_ok = True
         self.on_load: Callable[[], None] | None = None  # called during a real (slow) load, e.g. to advance a clock
         self.chat_gate: threading.Event | None = None  # when given: /api/chat waits for it
+        self.says: list[tuple[str, str]] = []  # the next chat answers with their ``done_reason``; then "hi" again
         self.version_status = 200
         self.version_body: Any = {"version": "0.40.24"}
         self.raw_version_reply: bytes | None = None
@@ -166,7 +167,8 @@ class FakeOllama:
                     loaded[body.get("model")] = body.get("keep_alive")
                     if body.get("keep_alive") == 0:  # it leaves the memory right after the answer
                         loaded.pop(body.get("model"), None)
-                    self._send(200, {"message": {"role": "assistant", "content": "hi"}, "done": True})
+                    words, reason = fake.says.pop(0) if fake.says else ("hi", "stop")
+                    self._send(200, {"message": {"role": "assistant", "content": words}, "done": True, "done_reason": reason})
                 else:
                     self._send(404, {"error": "not found"})
 

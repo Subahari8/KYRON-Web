@@ -15,7 +15,7 @@ import pytest
 from eren.ai import web
 from eren.ai.provider import ChatStatus, Message
 from eren.ai.runtime import STILL_STARTING, RuntimeState
-from eren.ai.web import CHAT_MODEL, CODE_MODEL, WebAIService, WebRuntime, create_web_ai, web_config
+from eren.ai.web import CHAT_MODEL, CODE_MODEL, Asked, WebAIService, WebRuntime, create_web_ai, web_config
 from integrations.ollama.server import OllamaStartError
 from tests.eren.ai.fake_ollama_server import FakeOllama, FakeServerFactory, stop_all, wait_for
 
@@ -354,6 +354,121 @@ def test_an_answer_that_takes_too_long_is_ended(world):
     fake.chat_gate = threading.Event()
     answer = say(service, "hello")
     assert answer.reply.status is ChatStatus.TIMEOUT and "did not answer" in answer.text
+
+
+def available(world, **more):
+    fake = world.ollama(running=True, **more)
+    runtime, service, _ = world.ai(fake)
+    runtime.start()
+    assert state(runtime, RuntimeState.AVAILABLE, RuntimeState.MODEL_MISSING)
+    return fake, runtime, service
+
+
+def test_an_empty_answer_is_asked_for_once_more_and_only_once(world):
+    fake, _, service = available(world)
+    fake.says = [("  ", "stop"), ("second", "stop")]
+    assert say(service, "hello").text == "second" and len(chats(fake)) == 2
+    fake.says = [("", "stop"), ("", "stop"), ("third", "stop")]
+    answer = say(service, "hello")
+    assert not answer.ok and answer.text == web.EMPTY and len(chats(fake)) == 4
+
+
+def test_a_stop_during_the_second_try_ends_it(world):
+    fake, _, service = available(world)
+    fake.says = [("", "stop")]
+    real, gate = fake.says, threading.Event()
+
+    class Says(list):
+        def pop(self, at):  # from the second chat on, the answer waits
+            fake.chat_gate = gate
+            return super().pop(at)
+    fake.says = Says(real)
+    thread, results = in_thread(lambda: say(service, "hello"))
+    assert wait_for(lambda: len(chats(fake)) == 2)
+    assert service.cancel()
+    thread.join(2)
+    assert results[0].text == web.CANCELLED and len(chats(fake)) == 2
+    gate.set()
+
+
+def test_only_an_answer_at_the_length_limit_is_cut_off(world):
+    fake, _, service = available(world)
+    fake.says = [("half a", "length"), ("whole", "stop"), ("", "length"), ("whole", "stop")]
+    assert say(service, "hello").text == "half a" and service.was_cut_off
+    assert say(service, "hello").text == "whole" and not service.was_cut_off
+    assert say(service, "hello").text == "whole" and not service.was_cut_off
+
+
+# -- the look for a health check -----------------------------------------------------------------------------
+
+
+def test_a_look_finds_both_models_and_a_real_answer(world):
+    fake, runtime, service = available(world)
+    found = service.look(lambda: True)
+    assert (found.problem, found.chat, found.code, found.asked) == ("", True, True, Asked.ANSWERED) and 0 < found.seconds < 5
+    assert chats(fake) == [] and set(fake.loaded) == {CHAT_MODEL} and runtime.status().state is RuntimeState.READY
+    assert not service.cancel()  # it is no answer of the user
+
+
+def test_a_look_asks_nothing_in_gaming_mode(world):
+    fake, _, service = available(world)
+    assert service.look(lambda: False).asked is Asked.NOT_ASKED and fake.loaded == {}
+
+
+def test_a_look_takes_the_model_that_is_loaded(world):
+    fake, _, service = available(world)
+    assert say(service, "write a python function").ok and set(fake.loaded) == {CODE_MODEL}
+    assert service.look(lambda: True).asked is Asked.ANSWERED and set(fake.loaded) == {CODE_MODEL}
+
+
+def test_a_look_keeps_kyrons_own_model_loaded(world):
+    fake = world.ollama(running=False)
+    runtime, service, _ = world.ai(fake)
+    runtime.start()
+    assert state(runtime, RuntimeState.READY) and service.look(lambda: True).asked is Asked.ANSWERED
+    assert fake.loaded == {CHAT_MODEL: -1}
+
+
+@pytest.mark.parametrize("models, chat, code, asked", [((CODE_MODEL,), False, True, Asked.NOT_ASKED), ((), False, False, Asked.NOT_ASKED),
+                                                       ((CHAT_MODEL,), True, False, Asked.ANSWERED)])
+def test_a_look_names_what_is_missing(world, models, chat, code, asked):
+    _, _, service = available(world, models=models)
+    found = service.look(lambda: True)
+    assert (found.problem, found.chat, found.code, found.asked) == ("", chat, code, asked)
+
+
+def test_a_look_without_an_answer(world):
+    fake, runtime, service = available(world)
+    fake.says = [("", "stop")]
+    assert service.look(lambda: True).asked is Asked.NO_ANSWER
+    fake.chat_gate = threading.Event()
+    assert service.look(lambda: True, 0.3).asked is Asked.LATE
+    fake.chat_gate.set()
+    fake.stop()
+    assert service.look(lambda: True).problem
+
+
+def test_the_user_comes_before_a_look(world):
+    fake, _, service = available(world)
+    fake.chat_gate = threading.Event()
+    thread, found = in_thread(lambda: service.look(lambda: True))
+    assert wait_for(lambda: any(path == "/api/chat" for _, path, _, _ in fake.requests))
+    other, answers = in_thread(lambda: say(service, "hello"))
+    thread.join(3)
+    assert found[0].asked is Asked.BUSY and service.look(lambda: True).asked is Asked.BUSY
+    fake.chat_gate.set()
+    other.join(3)
+    assert answers[0].text == "hi" and service.look(lambda: True).asked is Asked.ANSWERED
+
+
+def test_the_end_of_kyron_ends_a_look(world):
+    fake, _, service = available(world)
+    fake.chat_gate = threading.Event()
+    thread, found = in_thread(lambda: service.look(lambda: True))
+    assert wait_for(lambda: any(path == "/api/chat" for _, path, _, _ in fake.requests))
+    service.close()
+    thread.join(2)
+    assert found[0].asked is Asked.STOPPED and service.look(lambda: True).asked is Asked.STOPPED
 
 
 def test_nothing_of_the_conversation_reaches_the_log(world, caplog):

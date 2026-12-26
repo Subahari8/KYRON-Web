@@ -28,6 +28,8 @@ _HELP = _whole(r"what (?:can|could) (?:you|eren) do(?: for me)?|what are you abl
                r"are there|can i (?:use|say))|what can i (?:say|ask(?: you)?)")
 _INTERRUPTED = _whole(r"(?:what|which work) (?:was|has been|got|did you) interrupted|(?:was|has) (?:anything|something) (?:been )?interrupted|"
                       r"(?:show|list)(?: me)? (?:the )?interrupted work|what happened (?:before|during|in|at) the (?:crash|restart)")
+_HEALTH = _whole(r"(?:check|test) (?:your health|yourself|kyron|eren|your ?self)|(?:do|run|start|make) (?:a |the |your )?(?:health|self) ?check|"
+                 r"(?:health|self) ?check|are you (?:healthy|working (?:correctly|properly))|is (?:kyron|eren) (?:healthy|working (?:correctly|properly))")
 _VOICE_ON = _whole(r"speak to me|(?:speak|say|read) your answers(?: (?:aloud|out loud))?|(?:turn|switch) (?:on your voice|your voice on)|"
                    r"(?:your )?voice on")
 _VOICE_OFF = _whole(r"(?:stop speaking|do not speak|don'?t speak) to me(?: any ?more)?|(?:stop speaking|stop reading) your answers|"
@@ -69,6 +71,7 @@ HELP = ("I understand fixed commands. For example:\n"
         "Several steps: \"open notepad and type hello\". And \"stop\" ends what I am doing.\n"
         "My voice: \"speak to me\", \"stop speaking to me\", \"speak alerts\", \"stop speaking alerts\"\n"
         "After a crash: \"what was interrupted\"\n"
+        "Health: \"check your health\"\n"
         "Applications must be ON in System, under Applications. I cannot delete, rename, copy or save files, press keys, start downloads, or "
         "send anything. Everything else you write is conversation.")
 _CANNOT = ((_FILES, "I cannot delete, rename, copy or move files. I can show the folder, for example: open the folder of 2."),
@@ -94,6 +97,11 @@ def voice_wish(text: str) -> str | None:
     sentence = _plain(text)
     return next((what for what, pattern in (("on", _VOICE_ON), ("off", _VOICE_OFF), ("hush", _HUSH),
                                              ("alerts on", _ALERTS_ON), ("alerts off", _ALERTS_OFF)) if pattern.fullmatch(sentence)), None)
+
+
+def health_wanted(text: str) -> bool:
+    """Whether ``text`` asks KYRON to look at itself."""
+    return _HEALTH.fullmatch(_plain(text)) is not None
 
 
 def interrupted_wanted(text: str) -> bool:

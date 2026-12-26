@@ -1362,11 +1362,11 @@ def test_develop_has_nothing_to_type_into_and_asks_the_server_for_nothing_new(de
     develop.run("document.querySelectorAll('#place-develop button').forEach(e => e.click())")
     time.sleep(0.3)
     asked = develop.run("performance.getEntriesByType('resource').map(e => new URL(e.name).pathname)")
-    known = {"/api/sign-in", "/api/updates", "/api/missions", "/app.js", "/style.css", "/logo.webp"}
+    known = {"/api/sign-in", "/api/updates", "/api/missions", "/api/health", "/app.js", "/style.css", "/logo.webp"}
     assert set(asked) - {"/favicon.ico"} <= known  # Brave itself looks for a favicon, in every workspace
     script = (REPO_ROOT / "webui" / "static" / "app.js").read_text(encoding="utf-8")
     assert set(re.findall(r'ask\("([a-z-]+)"', script)) == {
-        "sign-in", "updates", "message", "cancel", "apps", "system", "missions", "speaks", "speaks-alerts"}  # cancel since M4, apps since Web M5-A, speaks since VO2 and VO3
+        "sign-in", "updates", "message", "cancel", "apps", "system", "missions", "health", "speaks", "speaks-alerts"}  # cancel since M4, apps since Web M5-A, speaks since VO2 and VO3
     assert set(re.findall(r'"(apps?-?[a-z]*)"(?=[,:]| :)', "".join(re.findall(r"ask_apps\(.*", script)))) == {
         "apps", "app-on", "app-off", "apps-reset"}  # Web M5-A
     assert set(re.findall(r'ask_alerts\("([a-z-]+)"', script)) == {
@@ -1377,6 +1377,7 @@ def test_develop_has_nothing_to_type_into_and_asks_the_server_for_nothing_new(de
         "/api/notes", "/api/notes-read", "/api/notes-clear", "/api/notes-clear-critical", "/api/quiet",  # Web M5-D
         "/api/system",  # Web M5-F1: only reads how busy the computer is
         "/api/missions",  # Web MC-1: only reads
+        "/api/health",  # Web HC-1: only looks
         "/api/voice",  # Web VO1: only turns a recording into text
         "/api/speaks", "/api/speak",  # Web VO2: the voice on or off, and the sound of EREN's own answers
         "/api/speaks-alerts"}  # Web VO3: spoken alerts on or off
@@ -1485,7 +1486,7 @@ HUBS = {
         "Completed projects": ["None yet", "Completed"], "Total size": ["Not measured", "Across all projects"],
         "This month": ["Not measured", "Activity"]}),
     "system": ("System Hub", "Optimize. Secure. Maintain.", {
-        "System health": ["Not measured", "Coming soon"], "Uptime": ["Not measured", "Since the last start"],
+        "System health": ["Not checked", "Press Check health"], "Uptime": ["Not measured", "Since the last start"],
         "Updates": ["Not checked", "Coming soon"], "Security": ["Not checked", "No scan is connected"]}),
 }
 
@@ -1506,7 +1507,7 @@ def test_the_header_tells_only_what_is_known(tab, name):
         assert claim not in header, claim
     assert not re.search(r"[0-9%]", header)
     assert tab.run(f"[...document.querySelectorAll('#place-{name} .hub button')].filter(e => !e.disabled).map(e => e.id)") == (
-        ["show-apps"] if name == "system" else [])  # the only one that works: Web M5-A
+        ["show-apps", "show-health"] if name == "system" else [])  # those that work: Web M5-A and HC-1
 
 
 @pytest.mark.parametrize("width, height", [*SIZES, (1536, 730), (1280, 600)])
@@ -1608,7 +1609,7 @@ def test_the_workspace_pretends_nothing(tab, name):
                   "adobe", "photoshop", "unreal", "sync to", "github", "collaboration", "samurai", "tsushima"):
         assert claim not in said, claim
     assert tab.run(f"[...document.querySelectorAll('#place-{name} button, #missions-{name} button:not(.turn)')]"
-                   ".filter(e => !e.disabled).map(e => e.id)") == (["show-apps"] if name == "system" else [])  # Web M5-A
+                   ".filter(e => !e.disabled).map(e => e.id)") == (["show-apps", "show-health"] if name == "system" else [])  # Web M5-A, HC-1
     assert tab.run(f"document.querySelectorAll(':is(#place-{name}, #missions-{name}) "
                    ":is(input, textarea, select, form, a, iframe)').length") == 0
 

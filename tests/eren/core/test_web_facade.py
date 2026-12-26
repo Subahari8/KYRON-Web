@@ -51,6 +51,13 @@ def test_a_message_gets_the_models_answer_and_the_next_one_knows_it(eren, fake):
         ("user", "tell me something about rivers"), ("assistant", "hi"), ("user", "why?")]
 
 
+def test_a_cut_off_answer_says_so_and_the_model_does_not_see_that(eren, fake):
+    fake.says = [("half a", "length")]
+    assert ask(eren, "tell me a long story").message == f"half a\n\n{web.CUT_OFF}"
+    assert ask(eren, "go on").message == "hi"
+    assert chats(fake)[1]["messages"][2]["content"] == "half a"
+
+
 @pytest.mark.parametrize("text", ["make it shorter", "create a story about a robot", "how do I open a door",
                                   "don't create a list, just tell me", "stop talking so much"])
 def test_what_names_no_application_is_conversation(eren, fake, text):

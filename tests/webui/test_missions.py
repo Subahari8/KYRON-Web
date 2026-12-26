@@ -53,7 +53,8 @@ def test_a_waiting_page_hears_of_a_change(place):  # noqa: F811
 
 def test_home_shows_the_last_ten_and_see_more_shows_all(tab, site):  # noqa: F811
     size(tab, 1366, 768)
-    assert tab.text("mission-now") == "Nothing is running." and not seen(tab, "#feed") and "Nothing has been done" in tab.text("no-missions")
+    tab.until("document.getElementById('mission-now').textContent === 'Nothing is running.'")
+    assert not seen(tab, "#feed") and "Nothing has been done" in tab.text("no-missions")
     site.eren.report_missions(now=one("Open Notepad", "running", took=None), waiting=[one("Mute the system", "waiting", took=None)], ended=many(50))
     tab.until(FEED + ".length === 10")
     assert tab.text("mission-now") == "Open Notepad." and tab.text("mission-next") == "Mute the system."
@@ -157,6 +158,7 @@ def test_only_home_shows_them_and_the_others_say_coming_soon(tab, site):  # noqa
 
 
 def test_the_page_asks_only_when_something_has_changed(tab, site):  # noqa: F811
+    tab.until("document.getElementById('mission-now').textContent === 'Nothing is running.'")  # the page's first question is over
     asked = []
     real = site.eren.mission_list
     site.eren.mission_list = lambda: asked.append(1) or real()
