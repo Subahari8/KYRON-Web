@@ -50,3 +50,4 @@ class Operation:
     steps: Mapping[str, tuple[Step, ...]] = field(default_factory=dict)
     needs: tuple[Need, ...] = ()
     version: Callable[[], str] = lambda: ""
+    lasts: bool = False  # whether it is worth to compare how long it takes

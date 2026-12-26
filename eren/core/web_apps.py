@@ -282,6 +282,10 @@ class AppControl:
         """Wait for the end of the mission, but only a moment once the user has stopped it."""
         return result_of(self._missions, number, stop, self._closing, self._clock, MISSION_SECONDS)
 
+    def open_web(self, address: str, done: str) -> AppAnswer:
+        """Open a fixed page or a search in Brave, with the same question as always if Brave is OFF (Web L2)."""
+        return self._open(_Wanted("brave", address=address, done=done))
+
     # -- web addresses ---------------------------------------------------------------------------------
 
     def _find_address(self, text: str) -> AppAnswer | None:

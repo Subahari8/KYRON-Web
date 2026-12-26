@@ -79,7 +79,7 @@ HELP = ("I understand fixed commands. For example:\n"
         "After a crash: \"what was interrupted\"\n"
         "Health: \"check your health\"\n"
         "My experience: \"when I say work time, open brave and open notepad\", \"what have you learned\", \"remember this problem: ... solution: ...\", "
-        "\"I solved it by ...\", \"that worked\"\n"
+        "\"I solved it by ...\", \"that worked\", \"look further\"\n"
         "Applications must be ON in System, under Applications. I change files only in my own two workspaces. I cannot save files, press keys, start downloads, or "
         "send anything. Everything else you write is conversation.")
 _CANNOT = ((_FILES, "I cannot delete, rename, copy or move files by their name. In my own workspaces I can do it by number: find the file first, then say for example \"rename 1 to ...\" or \"remove 1\"."),

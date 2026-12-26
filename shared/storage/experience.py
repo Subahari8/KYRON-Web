@@ -30,7 +30,8 @@ DECLINED = "declined"  # the user did not want it, so it is not asked again; nev
 STATES = frozenset({VERIFIED, UNVERIFIED, OUTDATED, REJECTED, UNRESOLVED, DECLINED})
 MADE, WORKED, FAILED, CORRECTED, USED, ATTEMPT = "made", "worked", "failed", "corrected", "used", "attempt"
 MARKED_OUTDATED, MARKED_REJECTED = "marked outdated", "marked rejected"
-EVENTS = frozenset({MADE, WORKED, FAILED, CORRECTED, USED, ATTEMPT, MARKED_OUTDATED, MARKED_REJECTED})
+IDEA = "idea"  # of the local AI model; it proves nothing
+EVENTS = frozenset({MADE, WORKED, FAILED, CORRECTED, USED, ATTEMPT, MARKED_OUTDATED, MARKED_REJECTED, IDEA})
 CATEGORIES = ("Windows", "Files", "Sound", "Video editing", "Blender", "Development", "Your words", "Other")
 
 _NOT_DAMAGE = frozenset({sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_PERM,
@@ -157,6 +158,18 @@ class ExperienceStore:
             with self._connect() as connection:
                 return tuple(Measured(*row) for row in connection.execute(
                     "SELECT moment, key, outcome, problem, helped, seconds, version FROM actions WHERE key = ? AND moment >= ? ORDER BY moment, rowid", (key, since)))
+        except _Damaged as error:
+            raise OSError("The experience file is damaged.") from error
+
+    def measured_all(self, beginning: str, since: float) -> tuple[Measured, ...]:
+        """Return the measurements whose key begins so, the oldest first. Raises ``OSError`` if that fails."""
+        if not self._path.exists():
+            return ()
+        try:
+            with self._connect() as connection:
+                return tuple(Measured(*row) for row in connection.execute(
+                    "SELECT moment, key, outcome, problem, helped, seconds, version FROM actions WHERE substr(key, 1, ?) = ? AND moment >= ? ORDER BY moment, rowid",
+                    (len(beginning), beginning, since)))
         except _Damaged as error:
             raise OSError("The experience file is damaged.") from error
 

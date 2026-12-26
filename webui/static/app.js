@@ -265,9 +265,9 @@ function show(updates, known) { // known: the conversation so far, which is no n
   if (atEnd) page.scrollTop = page.scrollHeight;
 }
 
-async function send() {
+async function send(words) { // "words" from a button; otherwise what is written in the field, which only then is emptied
   const field = part("text");
-  const text = field.value;
+  const text = words || field.value;
   if (sending || field.disabled || !text.trim()) return;
   if ([...text.trim()].length > LIMIT) {
     say("A message can have at most 2,000 characters.");
@@ -291,7 +291,7 @@ async function send() {
   part("send").disabled = field.disabled;
   if (reply === null) say("It is unknown whether EREN received your message. It was not sent again.");
   else if (reply.status === 200) {
-    if (field.value === text) field.value = "";
+    if (!words && field.value === text) field.value = "";
     own.add(reply.data.request);
     say_aloud(reply.data.request); // if the answer was faster
     if (at_home && place === "home") talk(true); // for the answer; not if another workspace was chosen meanwhile
@@ -1736,7 +1736,7 @@ let experience_asked = 0;
 let lesson = 0; // the number of the card that is shown
 let turned = false; // whether its back is shown
 let adding = false; // whether the form is for a new card
-const WAYS = ["flip", "worked", "failed", "correct", "outdated", "rejected", "delete"]; // the buttons of a card
+const WAYS = ["flip", "further", "worked", "failed", "correct", "outdated", "rejected", "delete"]; // the buttons of a card
 
 function show_experience(data) {
   lessons = data.cards;
@@ -1824,6 +1824,7 @@ function show_lesson() {
   part("lesson-flip").textContent = turned ? "Show the front" : "Show the back";
   if (part("lesson-yes").hidden) {
     for (const name of ["worked", "failed"]) part("lesson-" + name).hidden = !problem; // of the user's words, EREN sees it itself
+    part("lesson-further").hidden = !problem || one.state === "verified" || one.state === "rejected";
     for (const name of ["outdated", "rejected"]) part("lesson-" + name).hidden = one.state === name;
   }
   part("lesson-rows").replaceChildren(...one.rows.map(([name, text]) => {
@@ -1914,6 +1915,11 @@ part("lesson-back").addEventListener("click", () => {
 part("lesson-flip").addEventListener("click", () => {
   turned = !turned;
   show_lesson();
+});
+part("lesson-further").addEventListener("click", () => { // the answer and its questions belong into the conversation
+  const number = lesson;
+  talk(true);
+  send("look further with card " + number);
 });
 part("lesson-correct").addEventListener("click", () => open_form(lessons.find(one => one.number === lesson)));
 part("lesson-cancel").addEventListener("click", close_form);

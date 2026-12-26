@@ -444,7 +444,7 @@ class WebFacade(ErenFacade):
         steps = now and self._steps is not None and self._steps.cancel()  # and the part that does the present step
         if now and any(part is not None and part.cancel() for part in (
                 self._apps, self._power, self._modes, self._downloads, self._typing, self._workspace_files, self._sound, self._windows,
-                self._health, self._keeper)):
+                self._health, self._keeper, self._experience)):
             return True
         return steps
 
@@ -583,7 +583,7 @@ class WebFacade(ErenFacade):
             if self._steps is not None:
                 self._steps.drop()
             for part in (self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows):
-                if part is not None:
+                if part is not None and not (part is self._apps and answer.reason == "question: enable"):  # that one was asked just now
                     part.drop_question()
         return answer
 

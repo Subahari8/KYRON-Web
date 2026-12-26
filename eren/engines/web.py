@@ -54,6 +54,15 @@ SEARCH_ADDRESSES = {  # fixed here, never configurable (FR-WB-07)
     "Google": "https://www.google.com/search?q=",
     "YouTube": "https://www.youtube.com/results?search_query=",
 }
+HELP_PAGES = {  # official pages, fixed here (Web L2); by the name that EREN shows for a program
+    "Python": "https://docs.python.org/3/",
+    "Blender": "https://docs.blender.org/manual/en/latest/",
+    "OBS Studio": "https://obsproject.com/kb",
+    "OpenShot": "https://www.openshot.org/user-guide/",
+    "Brave": "https://support.brave.app/hc/en-us",
+    "VLC media player": "https://www.videolan.org/support/",
+    "Windows": "https://support.microsoft.com/windows",
+}
 MAX_SITES = 100
 MAX_NAME_LENGTH = 40
 MAX_SEARCH_LENGTH = 200
@@ -128,6 +137,11 @@ def default_config_path() -> Path:
     base = os.environ.get("LOCALAPPDATA")
     root = Path(base) if base else Path.home() / "AppData" / "Local"
     return root / "KYRON" / CONFIG_NAME
+
+
+def search_address(words: str) -> str:
+    """Return the address of a Google search for ``words``."""
+    return SEARCH_ADDRESSES["Google"] + quote_plus(words[:MAX_SEARCH_LENGTH], errors="replace")
 
 
 def parse(text: str) -> WebRequest | None:

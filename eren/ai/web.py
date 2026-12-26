@@ -166,10 +166,10 @@ class WebApi(OllamaRuntimeApi):
         return status == 200 and isinstance(message, dict) and bool(str(message.get("content") or "").strip())
 
     def see(self, model: str, picture: bytes, question: str, form: dict[str, Any], timeout: float, keep_alive: int | str) -> str:
-        """Let ``model`` look at one PNG ``picture`` and answer in the fixed ``form``; return its words, or an empty text."""
+        """Let ``model`` look at one PNG ``picture``, if there is one, and answer in the fixed ``form``; return its words, or an empty text."""
         status, data = self._client.request("POST", "/api/chat", {
             "model": model, "stream": False, "think": False, "format": form, "keep_alive": keep_alive,
-            "messages": [{"role": "user", "content": question, "images": [base64.b64encode(picture).decode("ascii")]}],
+            "messages": [{"role": "user", "content": question, **({"images": [base64.b64encode(picture).decode("ascii")]} if picture else {})}],
             "options": {"num_ctx": CONTEXT, "num_predict": 300, "temperature": 0}}, timeout)
         message = data.get("message")
         return str(message.get("content") or "") if status == 200 and isinstance(message, dict) else ""
@@ -441,8 +441,15 @@ class WebAIService(AIService):
         self.was_cut_off = False  # the last answer ended at the length limit
 
     def see(self, picture: bytes, question: str, form: dict[str, Any], may_ask: Callable[[], bool], limit: float = LOAD_SECONDS) -> tuple[Asked, str]:
-        """Let the conversation model look at a picture. It belongs to no conversation, stays on this computer, and a message of the
+        """Let the conversation model look at a picture. As ``think``."""
+        return self._aside(CHAT_MODEL, picture, question, form, may_ask, limit)
+
+    def think(self, question: str, form: dict[str, Any], coding: bool, may_ask: Callable[[], bool], limit: float = LOAD_SECONDS) -> tuple[Asked, str]:
+        """Ask one question beside the conversation, the coding model if ``coding`` and it is installed. The answer belongs to no conversation, stays on this computer, and a message of the
         user ends it at once (``Asked.BUSY``). Never raises for failures; the words are only a suggestion."""
+        return self._aside(CODE_MODEL if coding else CHAT_MODEL, b"", question, form, may_ask, limit)
+
+    def _aside(self, model: str, picture: bytes, question: str, form: dict[str, Any], may_ask: Callable[[], bool], limit: float) -> tuple[Asked, str]:
         slot = SocketSlot()
         if self._manager.status().state not in (RuntimeState.READY, RuntimeState.AVAILABLE):
             return Asked.NOT_ASKED, ""
@@ -456,11 +463,14 @@ class WebAIService(AIService):
             if not may_ask():
                 return Asked.NOT_ASKED, ""
             api = WebApi(RawHttpClient(self._config.base_url, slot))
-            if self._manager.owned and api.loaded(CODE_MODEL, 5.0):
-                api.unload(CODE_MODEL, 5.0)  # both are never in the video memory together
-            words = api.see(CHAT_MODEL, picture, question, form, limit, KEEP_LOADED if self._manager.owned else STAGED_KEEP_ALIVE)
+            if model == CODE_MODEL and not api.has_model(CODE_MODEL, 5.0):
+                model = CHAT_MODEL
+            other = CHAT_MODEL if model == CODE_MODEL else CODE_MODEL
+            if self._manager.owned and api.loaded(other, 5.0):
+                api.unload(other, 5.0)  # both are never in the video memory together
+            words = api.see(model, picture, question, form, limit, KEEP_LOADED if self._manager.owned and model == CHAT_MODEL else STAGED_KEEP_ALIVE)
             if words:
-                self._manager.answered(conversation_model_loaded=True)
+                self._manager.answered(conversation_model_loaded=model == CHAT_MODEL)
             return (Asked.ANSWERED, words) if words else (Asked.NO_ANSWER, "")
         except RequestAbandoned:
             with self._guard:

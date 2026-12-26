@@ -154,6 +154,15 @@ def test_correcting_and_judging_a_problem(cards, site):  # noqa: F811
     assert site.eren.changes[-1] == ('correct 2 {"problem":"Lumen makes no captions","cause":"no transcript","solution":"transcribe first\\nadd captions","category":"Video editing"}')
 
 
+def test_looking_further_goes_on_in_the_conversation(cards, site):  # noqa: F811
+    assert not seen(cards, "#lesson-further")  # the user's own words
+    cards.run("document.getElementById('text').value = 'a begun text'")
+    cards.run("document.querySelectorAll('#learned-list button')[1].click()")
+    cards.run(CLICK.format("lesson-further"))
+    assert until(lambda: site.eren.requests == ["look further with card 2"])
+    assert cards.run("document.getElementById('lines').getClientRects().length") > 0 and cards.run("document.getElementById('text').value") == "a begun text"
+
+
 @pytest.mark.parametrize("some", [True, False])
 def test_a_card_can_be_added(learn, site, some):  # noqa: F811
     site.eren.learn(*(CARDS if some else ()))
@@ -223,7 +232,7 @@ def test_everything_can_be_reached_in_every_window(learn, site, width, height): 
     learn.run(CLICK.format("lesson-flip"))
     inside = "(id => (r => r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height > 0)(document.getElementById(id).getBoundingClientRect()))('{}')"
     cut = "(e => { const box = document.getElementById('lesson').getBoundingClientRect(), r = e.getBoundingClientRect(); return r.bottom > box.bottom + 1 || r.right > box.right + 1; })"
-    for name in ("lesson-card", "lesson-flip", "lesson-worked", "lesson-correct", "lesson-delete", "lesson-rejected"):
+    for name in ("lesson-card", "lesson-flip", "lesson-further", "lesson-worked", "lesson-correct", "lesson-delete", "lesson-rejected"):
         assert learn.run(inside.format(name)), name
         assert not learn.run(f"{cut}(document.getElementById('{name}'))"), name
     assert learn.run("document.getElementById('lesson-card').clientHeight") > 40

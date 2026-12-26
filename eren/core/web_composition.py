@@ -44,6 +44,7 @@ from eren.core.web_knowledge import KnowledgeControl
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import Notifications
 from eren.core.web_power import PowerControl
+from eren.core.web_research import Research
 from eren.core.web_sound import SoundControl
 from eren.core.web_steps import StepControl
 from eren.core.web_typing import TypingControl
@@ -226,7 +227,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         workspace_files=file_control,
         knowledge=KnowledgeControl(galaxy, workspace_files, manager, words_of=own_space.words_of),
         keeper=own_space,
-        experience=ExperienceControl(experience, learner=learner, show=own_space.show_star),
+        experience=ExperienceControl(experience, learner=learner, research=Research(experience, chat, lambda: modes.mode == GAMING), open_web=apps.open_web,
+                                     show=own_space.show_star),
         typing=TypingControl(typing, manager),
         power=PowerControl(power, windows, manager),
         steps=StepControl(),

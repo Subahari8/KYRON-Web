@@ -19,6 +19,7 @@ from shared.storage.experience import (
     ATTEMPT,
     DECLINED,
     FAILED,
+    IDEA,
     MOST_CARDS,
     MOST_EVENTS,
     OUTDATED,
@@ -132,6 +133,17 @@ class Memory:
             return self._store.measured(key, self._now() - seconds) if self._usable else ()
         except OSError:
             return ()
+
+    def measured_all(self, beginning: str, seconds: float) -> tuple[Measured, ...]:
+        """Return how everything has ended whose key begins so, in the last ``seconds``."""
+        try:
+            return self._store.measured_all(beginning, self._now() - seconds) if self._usable else ()
+        except OSError:
+            return ()
+
+    def ideas(self, card: Card) -> tuple[str, ...]:
+        """Return the ideas of the AI model for a card, the first one first."""
+        return tuple(dict.fromkeys(event.note for event in card.events if event.what == IDEA and event.note))
 
     def delete(self, number: int) -> str:
         """Delete a card; return what to tell."""

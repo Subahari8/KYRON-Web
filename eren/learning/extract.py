@@ -39,6 +39,10 @@ SOLVED = " There was a problem ({problem}). This helped: {words}. I have learned
 SECOND_TRY = " It worked at the second try."
 USED = " I used my experience: {words}."
 NOT_SOLVED = " {checked}The cause is not known. If you find the solution, tell me: I solved it by ..."
+SLOW = " That took {now} seconds; usually it takes {usual}."
+PERFORMANCE = "performance"  # ends the key of a card about how long something takes
+ENOUGH, MOST_COMPARED = 5, 20  # measurements
+MUCH, LEAST_MORE = 2.0, 5.0  # so much longer than usual is worth a word: times, and seconds
 KNOWN_UNSOLVED = " I know this problem, but no solution yet. {checked}If you find one, tell me: I solved it by ..."
 
 
@@ -97,12 +101,13 @@ class Case:
 
     def went_well(self, first: list[Step], seconds: float) -> str:
         """The action has worked at once; ``first`` is what was provided before because of experience. Return what to tell."""
+        slow = self._compared(seconds) if self._about.lasts and not first else ""
         self._memory.measure(self._key, "completed", helped=first[0].name if first else "", seconds=seconds, version=self._version)
         for step in first:
             card = self._memory.find(lambda card: card.kind == OWN and card.key.startswith(self._key + "|") and card.remedy == step.name)  # noqa: B023
             if card is not None:
                 self._memory.put(replace(card, state=VERIFIED, worked=card.worked + 1, version=self._version), (WORKED, "Provided before, and it worked at once"))
-        return USED.format(words=", ".join(step.words for step in first)) if first else ""
+        return USED.format(words=", ".join(step.words for step in first)) if first else slow
 
     def solved(self, problem: str, step: Step, useless: tuple[Step, ...], seconds: float) -> str:
         """``step`` has helped, after those that did not. Return what to tell."""
@@ -144,6 +149,19 @@ class Case:
         return NOT_SOLVED.format(checked=checked)
 
     # -- the parts ---------------------------------------------------------------------------------------------
+
+    def _compared(self, seconds: float) -> str:
+        """Compare with how long it took before, and keep what is usual. Only numbers: why it was slow is not known."""
+        before = sorted(one.seconds for one in self._memory.measured(self._key, OFTEN_SECONDS) if one.outcome == "completed" and not one.problem)[-MOST_COMPARED:]
+        if len(before) < ENOUGH:
+            return ""
+        usual = max(1, round(before[len(before) // 2]))
+        card, solution = self._card(PERFORMANCE), f"Usually {usual} second{'s' if usual > 1 else ''}, from {before[0]:.0f} to {before[-1]:.0f}"
+        if card is None or (card.state != REJECTED and card.seconds != usual):
+            new = card if card is not None else Card(0, OWN, f"How long {self._about.about} needs to open", "", about=self._about.about, category=self._about.category, key=f"{self._key}|{PERFORMANCE}")
+            self._memory.put(replace(new, solution=solution, state=VERIFIED, seconds=float(usual), version=self._version, worked=max(new.worked, 1)),
+                             *(((MADE, ""),) if card is None else ()), (WORKED, f"I measured it {len(before)} times"))
+        return SLOW.format(now=round(seconds), usual=usual) if seconds > usual * MUCH and seconds - usual > LEAST_MORE else ""
 
     def _new(self, problem: str) -> Card:
         return Card(0, OWN, self._about.problems[problem], "", about=self._about.about, category=self._about.category, key=f"{self._key}|{problem}")

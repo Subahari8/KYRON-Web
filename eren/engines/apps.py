@@ -282,7 +282,7 @@ class AppExecutor:
         steps = {} if action.action == OPEN_ANOTHER else {  # there an older window would look like the new one
             NO_WINDOW: (longer,), ONLY_MESSAGE: (longer,), HIDDEN: (hidden,),
             NOT_FRONT: (Step("once more", "ask for the front once more", lambda _: self.execute(action), lasting=False),)}
-        return Operation(app, name, {"blender": "Blender", "openshot": "Video editing"}.get(app, "Windows"), problems, steps, version=lambda: self._programs.version(app))
+        return Operation(app, name, {"blender": "Blender", "openshot": "Video editing"}.get(app, "Windows"), problems, steps, version=lambda: self._programs.version(app), lasts=action.action == OPEN)
 
     def shutdown(self) -> None:
         """Nothing to stop: KYRON never closes an application."""

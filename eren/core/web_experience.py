@@ -25,8 +25,8 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
-from eren.conversation import apps, downloads, files, knowledge, modes, power, typing, windows
-from eren.conversation.control import divide, help_wanted, impossible, interrupted_wanted, is_stop, opens, voice_wish
+from eren.conversation import apps, downloads, files, knowledge, modes, notifications, power, sound, typing, windows
+from eren.conversation.control import divide, health_wanted, help_wanted, impossible, interrupted_wanted, is_stop, opens, voice_wish
 from eren.conversation.experience import (
     LEAST_SAID,
     MOST_SAID,
@@ -39,10 +39,12 @@ from eren.conversation.experience import (
 from eren.core.contracts import ResultStatus
 from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer
 from eren.core.web_steps import MOST_STEPS, is_step, judge, swallows
+from eren.core.web_research import Research
 from eren.engines.apps import APPS
+from eren.engines.web import DEFAULT_SITES, WebAction, parse
 from eren.memory.commands import parse as parse_memory_command
-from eren.learning import matching
-from eren.learning.extract import Learner
+from eren.learning import habits, matching
+from eren.learning.extract import PERFORMANCE, Learner
 from eren.learning.memory import DELETED, FULL, GONE, NOT_SAVED, UNREADABLE, Memory
 from shared.storage.experience import (
     ATTEMPT,
@@ -50,6 +52,7 @@ from shared.storage.experience import (
     CORRECTED,
     DECLINED,
     FAILED,
+    IDEA,
     MADE,
     MARKED_OUTDATED,
     MARKED_REJECTED,
@@ -101,6 +104,11 @@ TOO_LONG = f"This is too long. A problem can have {MOST_WORDS} characters, and a
 LOOKS_PRIVATE = "This looks as if it holds a password or key, so I did not save it. Please leave it out."
 WHICH_PROBLEM = "I do not know which problem you mean. " + HOW_TO_TELL
 ASK_SOLVED = "Shall I remember this?\nProblem: {problem}\nSolution: {solution}\nPlease answer yes or no."
+WHICH_FURTHER = "I do not know which problem you mean. Please describe it first, for example: Lumen makes no captions."
+WHICH_IDEA = "Which idea helped? Please say for example: idea 1 worked. If it was something else: I solved it by ..."
+NOT_OPENED = "All right, nothing was opened. Say \"look further\" for the next source."
+HABIT = "You have done this on three days: {does}. Shall I make one command of it? Please answer yes or no."
+WHICH_WORDS = "Which words shall start it? For example: work time"
 YOU_SAID = "You said that it worked"
 YOU_SOLVED = "You solved it this way"
 MEASURED = "I saw that it worked"
@@ -140,6 +148,30 @@ def steps_of(command: str) -> tuple[str, ...]:
         return ()
     steps, unknown = divide(command, _may_be_a_step)
     return steps if not unknown and 0 < len(steps) <= MOST_STEPS else ()
+
+
+def fixed_name(command: str) -> str:
+    """Return ``command`` in EREN's own words, or an empty text if it holds anything that the user has chosen freely."""
+    if len(steps_of(command)) != 1:
+        return ""
+    app, heard = apps.understand(command), sound.understand(command)
+    if app is not None:
+        return f"open {APPS[app.apps[0]].lower()}" if app.kind is apps.WishKind.OPEN and len(app.apps) == 1 else ""
+    if heard is not None:
+        return {"set": f"set volume to {heard.percent}", "mute": "mute", "unmute": "unmute"}.get(heard.what, "")
+    if (mode := modes.understand(command)) in ("gaming", "creation", "normal"):
+        return f"{mode} mode"
+    if (note := notifications.understand(command)) in ("quiet", "normal"):
+        return {"quiet": "quiet mode", "normal": "normal notifications"}[note]
+    if (what := downloads.understand(command)) in ("show", "organise"):
+        return f"{what} my downloads"
+    if (file := files.understand(command)) is not None and file.what in ("workspace", "recent"):
+        return "show recent files" if file.what == "recent" else f"open my {file.workspace} workspace".replace("  ", " ")
+    if health_wanted(command):
+        return "check your health"
+    if (web := parse(command)) is not None and web.action is WebAction.OPEN:
+        return next((f"open {site.lower()}" for site in DEFAULT_SITES if site.casefold() == web.text.strip(" .!?").casefold()), "")
+    return ""
 
 
 def is_built_in(text: str) -> bool:
@@ -216,7 +248,7 @@ class Experience(Memory):
     def similar(self, text: str) -> Card | None:
         """Return the card whose problem ``text`` describes, the best one, or ``None``."""
         found = [(fit, _RANK[card.state], card.worked - card.failed, card.changed, card.number, card) for card in self.cards()
-                 if card.kind != WORDS and card.state in _RANK and (fit := matching.fit(card.said, text))]
+                 if card.kind != WORDS and not card.key.endswith(f"|{PERFORMANCE}") and card.state in _RANK and (fit := matching.fit(card.said, text))]
         if not found:
             return None
         best = max(found)[0]
@@ -254,6 +286,11 @@ class Experience(Memory):
 _RANK = {VERIFIED: 2, UNVERIFIED: 1, OUTDATED: 0, UNRESOLVED: -1}  # a rejected card is never shown again
 
 
+def ideas_of(message: str) -> list[str]:
+    """Return the numbered lines of ``message``."""
+    return [line for line in message.splitlines() if line[:1].isdigit() and line[1:3] == ". "]
+
+
 def _tidy(command: str) -> str:
     return " ".join(command.split()).strip(" .!?,;:")
 
@@ -280,6 +317,8 @@ class _Question:
     worked: bool = False
     number: int = 0
     own_idea: bool = False  # EREN has asked by itself
+    opens: tuple[str, str] | None = None  # a page that a yes opens, and what to say then
+    habit: bool = False  # ``does`` is what the user does again and again
     problem: bool = False
 
 
@@ -295,9 +334,13 @@ class _Trial:
 class ExperienceControl:
     """Answers requests about what EREN has learned, and notices what could be learned. On EREN's request worker only."""
 
-    def __init__(self, experience: Experience, *, learner: Learner | None = None, show: Callable[[str], None] = lambda _: None, clock: Callable[[], float] = time.monotonic) -> None:
-        """``learner`` keeps what EREN learns from its own actions; ``show`` lets the page show a star of the galaxy."""
-        self._learner = learner
+    def __init__(self, experience: Experience, *, learner: Learner | None = None, research: Research | None = None,
+                 open_web: Callable[[str, str], AppAnswer] | None = None, show: Callable[[str], None] = lambda _: None, clock: Callable[[], float] = time.monotonic) -> None:
+        """``learner`` keeps what EREN learns from its own actions, ``research`` looks further, ``open_web`` opens a page in Brave; ``show`` lets the page show a star of the galaxy."""
+        self._learner, self._research, self._open_web = learner, research, open_web
+        self._ideas: tuple[tuple[int, tuple[str, ...]], float] | None = None  # the ones that were shown last, and for which card
+        self._noted = False  # whether the last thing was a command that is noted for habits
+        self._naming: tuple[str, float] | None = None  # the commands for which the user gives the words now
         self.experience = experience
         self._show, self._clock = show, clock
         self._question: _Question | None = None
@@ -310,11 +353,18 @@ class ExperienceControl:
 
     def drop(self) -> None:
         """The user has said stop: no question waits, and nothing is noticed."""
-        self._question = self._missed = self._trial = None
+        self._question = self._missed = self._trial = self._naming = None
+
+    def cancel(self) -> bool:
+        """End the thinking of the AI model about a problem, from any thread."""
+        return self._research is not None and self._research.cancel()
 
     def answer(self, text: str) -> AppAnswer | None:
         """Answer ``text`` if it is about what EREN has learned, or answers a question asked here; otherwise ``None``."""
         question, self._question = self._question, None
+        naming, self._naming = self._naming, None
+        if naming is not None and self._clock() - naming[1] < QUESTION_SECONDS and (answer := self._named(text, naming[0])) is not None:
+            return answer
         if question is not None and self._clock() - question.asked < QUESTION_SECONDS:
             reply = TO_EREN.sub("", " ".join(text.split())).strip(" .!?")
             if (yes := YES.fullmatch(reply) is not None) or NO.fullmatch(reply):
@@ -344,12 +394,13 @@ class ExperienceControl:
         missed, self._missed = self._missed, None
         trial, self._trial = self._trial, None
         if answer is None or answer.reason == "a step":
+            self._note_habit("")
             if sounds_like_a_command(text) and self.experience.usable and self.experience.about(text) is None:
                 self._missed = (plain(text), self._clock())
             return answer
         if judge(text) or steps_of(text):  # a command of its own, not the answer to a question
             soon = missed is not None and self._clock() - missed[1] < MISSED_SECONDS
-            trial = _Trial(text, said=missed[0]) if soon and missed is not None else None
+            trial = _Trial(text, said=missed[0] if soon and missed is not None else "")
         if trial is None:
             return answer
         if answer.reason.startswith("question"):
@@ -361,7 +412,12 @@ class ExperienceControl:
         if trial.card:
             self.experience.happened(trial.card, WORKED if worked else FAILED, MEASURED if worked else "")
             return answer
-        if not worked or not steps_of(trial.command) or is_built_in(trial.said):
+        if not worked:
+            return answer
+        again = self._note_habit(fixed_name(trial.command))
+        if not trial.said:
+            return self._offer_habit(answer, again) if again else answer
+        if not steps_of(trial.command) or is_built_in(trial.said):
             return answer
         does = " ".join(TO_EREN.sub("", trial.command).split()).strip(" .!?,;:")
         self._question = _Question(self._clock(), trial.said, does, worked=True, own_idea=True)
@@ -369,7 +425,77 @@ class ExperienceControl:
 
     # -- the parts ---------------------------------------------------------------------------------------------
 
+    def _note_habit(self, command: str) -> tuple[str, ...]:
+        """Note a command, or that something else came after one; talking alone writes nothing."""
+        if not command and not self._noted:
+            return ()
+        self._noted = bool(command)
+        return habits.series(self.experience, command)
+
+    def _offer_habit(self, answer: AppAnswer, commands: tuple[str, ...]) -> AppAnswer:
+        """Ask once whether what the user does again and again shall become one command."""
+        does = ", ".join(commands[:-1]) + f" and {commands[-1]}"
+        if not steps_of(does) or self.experience.about(f"habit {does}") is not None or self.experience.find(lambda card: card.kind == WORDS and card.solution == does) is not None:
+            return answer
+        self._question = _Question(self._clock(), f"habit {does}", does, habit=True, own_idea=True)
+        return replace(answer, message=f"{answer.message}\n\n{HABIT.format(does=does)}")
+
+    def _named(self, text: str, does: str) -> AppAnswer | None:
+        """Take ``text`` as the words for ``does``; ``None`` if it is something else."""
+        said = plain(text)
+        if NO.fullmatch(said):
+            return AppAnswer(ResultStatus.COMPLETED, NOT_LEARNED, "declined")
+        if is_built_in(text) or steps_of(text) or "?" in text or not LEAST_SAID <= len(said) <= MOST_SAID or len(said.split()) > 6:
+            return None
+        return _told(self.experience.learn(said, does, worked=True), "learned")
+
+    def _further(self, wish: ExperienceWish) -> AppAnswer | None:
+        """Look further for the card that is named, or for the last problem."""
+        number = wish.number or self._unsolved or (self._card[0] if self._card is not None and self._recent(self._card) else 0)
+        card = self.experience.card(number) if number else None
+        if card is None and not wish.number and self._recent(self._told) and self._told is not None:
+            told = self._told[0]
+            card = self.experience.find(lambda one: one.kind != WORDS and one.said == told and one.state != DECLINED)
+            if card is None:
+                self.experience.put(Card(0, PROBLEM, told, "", about=matching.about(told), category=matching.category_of(told), state=UNRESOLVED),
+                                    (MADE, ""), *((ATTEMPT, _short(one)) for one in self._tried))
+                card = self.experience.find(lambda one: one.kind == PROBLEM and one.said == told)
+        if card is None or card.kind == WORDS:
+            return _told(WHICH_FURTHER, "further") if wish.must else None
+        self._told, self._unsolved, self._card = (card.said, self._clock()), card.number, (card.number, self._clock())
+        if self._research is None:
+            return None
+        answer, opens = self._research.further(card)
+        if answer.reason == "further: ideas" and (now := self.experience.card(card.number)) is not None:
+            self._ideas = (card.number, self.experience.ideas(now)[-len(ideas_of(answer.message)):]), self._clock()
+        if opens is not None:
+            self._question = _Question(self._clock(), opens=opens)
+        return answer
+
+    def _idea(self, wish: ExperienceWish) -> AppAnswer | None:
+        """The user says of an idea that it worked or did not help."""
+        if self._ideas is None or not self._recent(self._ideas):
+            return None
+        number, shown_ones = self._ideas[0]
+        card = self.experience.card(number)
+        if card is None or not 0 < wish.number <= len(shown_ones):
+            return None
+        idea = shown_ones[wish.number - 1]
+        if wish.what == "failed":
+            told = self.experience.put(card, (ATTEMPT, idea))
+            return _told(told, "noted") if told else AppAnswer(ResultStatus.COMPLETED, ATTEMPT_NOTED.format(what=idea.rstrip(".")), "attempt")
+        told = self.experience.keep_problem(card.said, idea, card.cause, category=card.category, solved=True, number=number)
+        self._told, self._tried, self._unsolved, self._ideas = None, (), 0, None
+        return _told(told or SOLVED_LEARNED, "kept")
+
     def _reply(self, question: _Question, yes: bool) -> AppAnswer:
+        if question.opens is not None:
+            if not yes or self._open_web is None:
+                return AppAnswer(ResultStatus.COMPLETED, NOT_OPENED, "declined")
+            return self._open_web(*question.opens)
+        if question.habit and yes:
+            self._naming = question.does, self._clock()
+            return AppAnswer(ResultStatus.COMPLETED, WHICH_WORDS, "question: words")
         if question.problem:
             if not yes:
                 return AppAnswer(ResultStatus.COMPLETED, NOT_LEARNED, "declined")
@@ -390,6 +516,10 @@ class ExperienceControl:
     def _wish(self, wish: ExperienceWish) -> AppAnswer | None:
         if wish.what == "teach":
             return self._teach(wish)
+        if wish.what == "further":
+            return self._further(wish)
+        if wish.number and wish.what in ("worked", "failed"):
+            return self._idea(wish)
         if wish.what in ("problem", "solved", "worked", "failed", "attempt"):
             return self._problem(wish)
         if wish.what == "list":
@@ -437,6 +567,8 @@ class ExperienceControl:
         card = self.experience.card(self._card[0]) if self._card is not None and self._recent(self._card) else None
         if card is None:
             return None
+        if wish.what == "worked" and not card.solution and self._recent(self._ideas):
+            return _told(WHICH_IDEA, "noted")
         self._card = None
         told = self.experience.mark(card.number, wish.what)
         if told != NOTED:
@@ -449,6 +581,7 @@ class ExperienceControl:
             return None
         if matching.sounds_like_a_problem(text) and not matching.looks_secret(text) and len(text) <= MOST_WORDS:
             self._told, self._tried, self._unsolved = (" ".join(text.split()), self._clock()), (), 0
+            self._card = self._ideas = None  # from now on it is about this one
         card = self.experience.similar(text)
         if card is None:
             return None
@@ -493,7 +626,7 @@ def _told(message: str, reason: str) -> AppAnswer:
 
 
 _STATE = {UNRESOLVED: "Unresolved", VERIFIED: "Verified", UNVERIFIED: "Not verified", OUTDATED: "Outdated", REJECTED: "Rejected"}
-_HISTORY = {MADE: "Learned", WORKED: "Worked", FAILED: "Did not work", CORRECTED: "Corrected by you", USED: "Shown for a similar problem", ATTEMPT: "Did not help",
+_HISTORY = {MADE: "Learned", WORKED: "Worked", FAILED: "Did not work", CORRECTED: "Corrected by you", USED: "Shown for a similar problem", ATTEMPT: "Did not help", IDEA: "Idea of the local AI, not proven",
             MARKED_OUTDATED: "Marked as outdated by you", MARKED_REJECTED: "Rejected by you"}
 
 
@@ -544,11 +677,11 @@ def shown(experience: Experience) -> dict[str, object]:
 
 def _card(experience: Experience, card: Card) -> dict[str, object]:
     words = card.kind == WORDS
-    tried = experience.attempts(card)
+    tried, ideas = experience.attempts(card), experience.ideas(card)
     evidence = next((f"{event.note}, last time" for event in reversed(card.events) if event.what == WORKED), "") if card.state == VERIFIED else ""
     rows = [("Problem", "I did not understand these words." if words else card.said),
             ("Cause", "They are your own words, not one of my commands." if words else card.cause or "Not proven"),
-            *((("Did not help", "\n".join(tried)),) if tried else ()), ("Solution", card.solution or "None yet"), ("Program", (card.about or "None") + (f", version {card.version}" if card.version else "")),
+            *((("Did not help", "\n".join(tried)),) if tried else ()), *((("Ideas, not proven", "\n".join(ideas)),) if ideas and card.state != VERIFIED else ()), ("Solution", card.solution or "None yet"), ("Program", (card.about or "None") + (f", version {card.version}" if card.version else "")),
             ("Evidence", evidence or "None yet"), ("Result", _times(card))]
     return {"number": card.number, "kind": card.kind, "workflow": is_workflow(card), "category": card.category, "state": card.state, "label": _STATE[card.state],
             "title": f"\"{card.said}\"" if words else card.said, "front": f"What do I do when you say \"{card.said}\"?" if words else card.said, "rows": rows,
