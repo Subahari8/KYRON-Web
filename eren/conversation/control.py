@@ -120,6 +120,31 @@ def impossible(text: str) -> str | None:
     return next((why for pattern, why in _CANNOT if pattern.fullmatch(sentence)), None)
 
 
+def _cuts(text: str) -> list[tuple[int, int]]:
+    """Return where "and", "then" and commas are, but not those in quotation marks."""
+    quoted = [match.span() for match in _QUOTED.finditer(text)]
+    return [match.span() for match in _SEPARATOR.finditer(text)
+            if not any(start < match.end() and match.start() < end for start, end in quoted)]
+
+
+def corrected(text: str, known: Callable[[str], bool], correct: Callable[[str], str | None]) -> str | None:
+    """Return ``text`` with its wrong steps corrected by ``correct``; ``None`` if one is not understood or none is wrong."""
+    text = _TO_EREN.sub("", text, count=1).strip()
+    cuts = _cuts(text)
+    if not 0 < len(cuts) < MOST_PARTS:
+        return None
+    result, before, changed, at = "", "", False, 0
+    for start, end in [*cuts, (len(text), len(text))]:
+        step = text[at:start].strip()
+        better = None if known(step) else correct(step)
+        whole = better or in_context(step, before)
+        if better is None and not (whole and known(whole)):
+            return None
+        step, changed = better or step, changed or better is not None
+        result, before, at = result + step + text[start:end], whole, end
+    return result if changed else None
+
+
 def divide(text: str, known: Callable[[str], bool]) -> tuple[tuple[str, ...], str]:
     """Divide ``text`` into the fewest steps that ``known`` accepts.
 
@@ -127,9 +152,7 @@ def divide(text: str, known: Callable[[str], bool]) -> tuple[tuple[str, ...], st
     text without a separator is one part.
     """
     text = _TO_EREN.sub("", text, count=1).strip()
-    quoted = [match.span() for match in _QUOTED.finditer(text)]
-    cuts = [match.span() for match in _SEPARATOR.finditer(text)
-            if not any(start < match.end() and match.start() < end for start, end in quoted)]
+    cuts = _cuts(text)
     if len(cuts) >= MOST_PARTS:
         return (), text
     starts, ends = [0, *(end for _, end in cuts)], [*(start for start, _ in cuts), len(text)]

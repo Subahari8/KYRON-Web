@@ -294,6 +294,47 @@ def test_a_hint_is_done_only_after_yes(made):
         assert made.speakers.device.level == 50
 
 
+def test_a_typing_mistake_is_asked_and_done_only_after_yes(made):
+    assert made.say("opne notepad").message == "Did you mean: open notepad? Please answer yes or no."
+    assert made.programs.started == []
+    assert made.say("no").message == web_steps.DECLINED and made.say("yes").kind != "app" and made.programs.started == []
+    for reply in ("good night", "mute"):
+        made.say("opne notepad")
+        made.say(reply)
+        made.say("yes")
+        assert made.programs.started == []
+    made.say("opne notepad")
+    assert made.say("yes").kind == "app" and len(made.programs.started) == 1
+
+
+def test_a_mistake_in_several_steps_is_asked_for_all_of_them(made):
+    answer = made.say("opne notepad and type helo wrld")
+    assert answer.message == "Did you mean: open notepad and type helo wrld? Please answer yes or no." and answer.kind == "control"
+    assert made.programs.started == [] and texts(made) == []
+    done = made.say("yes")
+    assert done.kind == "steps" and "Step 2: Typed" in done.message and texts(made) == ["helo wrld"]
+
+
+def test_what_is_typed_and_searched_stays_as_it_is(made):
+    assert "type Helo  Wrld in notepad" in made.say("type Helo  Wrld in notpad").message
+    made.say("yes")
+    assert texts(made) == ["Helo  Wrld"]
+    assert "Did you mean" not in made.say("find budgt").message
+
+
+def test_a_mistake_in_shutdown_still_leads_to_the_normal_question(made):
+    assert made.say("shut dwon my pc").message.startswith("Did you mean: shut down my pc?") and made.done()["power"] == 0
+    after = made.say("yes")
+    assert after.kind == "power" and after.reason.startswith("question") and made.done()["power"] == 0
+    made.say("no")
+
+
+def test_an_open_window_with_that_name_comes_first(made):
+    made.programs.open("notepad")
+    assert "Did you mean: close brave?" in made.say("close brvae").message
+    assert "Did you mean" not in made.say("close notepad").message
+
+
 # -- privacy, errors and the end ------------------------------------------------------------------------------------------------
 
 
@@ -303,6 +344,8 @@ def test_steps_are_saved_and_logged_nowhere(made, paths, caplog):  # noqa: F811
     made.say("open zebrafinch.txt and type zebrafinch words in notepad")
     made.say("open notepad and fly to zebrafinch")
     made.say("open zebrafinch")
+    made.say("type zebrafinch in notpad")
+    made.say("no")
     assert "zebrafinch" not in paths.missions.read_text(encoding="utf-8").lower()
     assert "zebrafinch" not in caplog.text.lower() and texts(made) == ["zebrafinch words"]
 

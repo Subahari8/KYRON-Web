@@ -14,8 +14,8 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from eren.conversation import apps, downloads, files, modes, notifications, power, sound, typing, windows
-from eren.conversation.control import HELP, divide, help_wanted, hint, impossible, opens
+from eren.conversation import apps, downloads, files, mistakes, modes, notifications, power, sound, typing, windows
+from eren.conversation.control import HELP, corrected, divide, help_wanted, hint, impossible, opens
 from eren.core.contracts import ResultStatus
 from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer
 from eren.engines.web import DEFAULT_SITES, WebAction, parse
@@ -78,6 +78,10 @@ def judge(text: str) -> str:
     return ""
 
 
+def _is_step(text: str) -> bool:
+    return judge(text) in ("yes", "last")
+
+
 def _swallows(text: str) -> bool:
     """Whether the rule for files has taken another command as part of a name: "find budget, open 1"."""
     wish = files.understand(text) if judge(text) == "yes" else None
@@ -122,7 +126,7 @@ class StepControl:
         if command and NO.fullmatch(plain):
             return AppAnswer(ResultStatus.COMPLETED, DECLINED, "declined")
         if command and YES.fullmatch(plain):
-            return do(command)
+            return self._several(command, do, changed) or do(command)
         if rest is not None and not judge(text):
             reply = do(text)
             if reply is None:
@@ -141,9 +145,12 @@ class StepControl:
             return AppAnswer(ResultStatus.COMPLETED, HELP, "help")
         if (why := impossible(text)) is not None:
             return AppAnswer(ResultStatus.UNSUPPORTED, why, "not possible")
-        command = hint(text)
+        command = mistakes.meant(text, _is_step) or hint(text)
         if command is None or not judge(command):
             return None
+        return self._ask(command)
+
+    def _ask(self, command: str) -> AppAnswer:
         self._hint = command
         return AppAnswer(ResultStatus.COMPLETED, MEANT.format(command=command), "question: hint")
 
@@ -155,7 +162,10 @@ class StepControl:
         if whole in ("yes", "last", "no") and not swallowed and not self._perhaps_a_window(text):
             return None
         self.had_several = True
-        steps, unknown = divide(text, lambda step: judge(step) in ("yes", "last") and not _swallows(step))
+        steps, unknown = divide(text, lambda step: _is_step(step) and not _swallows(step))
+        if not swallowed and (better := corrected(text, _is_step, lambda step: mistakes.meant(step, _is_step))) is not None:
+            self.had_several = False
+            return self._ask(better)
         if unknown:
             if swallowed or not steps or not (apps.understand(text) or _VERB.match(unknown)):
                 self.had_several = False
