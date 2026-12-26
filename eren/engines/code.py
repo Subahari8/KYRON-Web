@@ -1,0 +1,369 @@
+"""The user's code projects (Web V1): list folders, read and save text files, and nothing outside a chosen project.
+
+The page never gives a path to a file: it gets numbers for what it was shown and gives them back. Every use of a number
+resolves the way again, so a link that leads out of the project is refused, also if it was put there later.
+
+**KYRON itself, the original KYRON, the backups, the Shared Workspace and Windows' own folders can never be a project**, and
+neither can a folder that holds one of them (Owner decision CD-3).
+
+A save replaces the whole file in one step, and only if it is still the file that was opened: ``mark`` is its checksum. So
+KYRON never writes over what another program, for example Visual Studio Code, has saved meanwhile. Nothing is deleted or
+renamed here. Paths, names and contents are never logged.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import secrets
+import stat
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from shared.configuration.original_guard import PathIsolationError, original_locations, real_path
+from shared.storage.projects import MOST_PROJECTS, MOST_RECENT, Project, ProjectStore
+
+NEW_PROJECTS = Path(r"E:\Kyron WorkSpace D-E\Development")
+MOST_BYTES = 1_000_000  # of one file
+MOST_LINES = 400  # shown for one folder
+_KYRON = (Path(r"C:\KYRON_WEB"), Path(__file__).resolve().parents[2])
+_APART = (Path(r"E:\KYRON_WEB_BACKUPS"), Path(r"E:\KYRON_RECOVERY_BACKUP_2026-12-20"))
+_SHARED = Path(r"E:\Shared Workspace")
+_HIDDEN = frozenset({".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".idea"})
+_NOT_TEXT = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_BAD_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_DEVICES = re.compile(r"(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\..*)?", re.IGNORECASE)
+_BOM = b"\xef\xbb\xbf"
+
+GONE = "This is not there any more. Please open the folder again."
+CHANGED = "This file was changed by another program after you opened it, so nothing was saved. Your text is still here."
+NOT_SAVED = "Windows did not let KYRON save this file. Your text is still here."
+
+
+class CodeProblem(Exception):
+    """It was not done; the message is made for the user and holds no path."""
+
+
+@dataclass(frozen=True)
+class Line:
+    """One entry of a folder."""
+
+    key: int
+    name: str
+    folder: bool
+
+
+@dataclass(frozen=True)
+class Text:
+    """An opened file."""
+
+    key: int
+    name: str
+    way: str  # below the project
+    text: str
+    mark: str  # the checksum of the file as it is on the disk
+    fixed: str = ""  # why it can only be read; empty: it can be changed
+
+
+class CodeProjects:
+    """The chosen projects and their files. Safe to use from several threads."""
+
+    def __init__(self, store: ProjectStore, vscode: Callable[[Path, Path | None, int], bool], *, new_projects: Path = NEW_PROJECTS,
+                 refused: Callable[[], tuple[tuple[Path, str], ...]] | None = None) -> None:
+        """``vscode`` shows a folder, or a file at a line, there. ``refused``: folders that can never be a project, and their names."""
+        self._store, self._new, self._vscode = store, new_projects, vscode
+        self._find_refused = refused or never_a_project
+        self._refused: tuple[tuple[Path, str], ...] = ()
+        self._lock = threading.RLock()
+        self._projects: tuple[Project, ...] | None = None
+        self._keys: dict[int, tuple[str, str]] = {}  # number: the project's folder and the way below it
+        self._numbers: dict[tuple[str, str], int] = {}
+        self._next = secrets.randbelow(400_000_000) + 1  # so that a page from before a restart never means another file
+
+    # -- projects ----------------------------------------------------------------------------------
+
+    def projects(self) -> tuple[Project, ...]:
+        """Return the chosen projects, the one used last first."""
+        with self._lock:
+            if self._projects is None:
+                try:
+                    self._projects = self._store.load()
+                except OSError:
+                    raise CodeProblem("The list of your projects cannot be read now.") from None
+            return self._projects
+
+    def add(self, folder: str) -> int:
+        """Choose an existing folder as a project; return its number."""
+        try:
+            given = Path(folder.strip().strip('"'))
+            if not given.is_absolute():
+                raise CodeProblem("Please give the full path of the folder, for example E:\\Kyron WorkSpace D-E\\Development\\game.")
+            real = self._allowed(given)
+            if not real.is_dir():
+                raise CodeProblem("There is no such folder.")
+        except (OSError, ValueError):
+            raise CodeProblem("There is no such folder.") from None
+        return self._use(real)
+
+    def make(self, name: str) -> int:
+        """Make a new, empty project below the folder for new projects; return its number."""
+        name = _good_name(name)
+        if not self._new.parent.is_dir():
+            raise CodeProblem("Your workspace on drive E is not there now.")
+        target = self._allowed(self._new / name)
+        if len(self.projects()) >= MOST_PROJECTS:
+            raise CodeProblem(_TOO_MANY)
+        try:
+            self._new.mkdir(exist_ok=True)
+            target.mkdir()
+        except FileExistsError:
+            raise CodeProblem("There is a folder with this name already. You can add it instead.") from None
+        except OSError:
+            raise CodeProblem("Windows did not let KYRON make this folder.") from None
+        return self._use(target)
+
+    def use(self, key: int) -> int:
+        """Make the project ``key`` the present one."""
+        folder, way = self._known(key)
+        if way:
+            raise CodeProblem(GONE)
+        real = self._allowed(Path(folder))
+        if not real.is_dir():
+            raise CodeProblem("The folder of this project is not there now.")
+        return self._use(Path(folder))
+
+    def forget(self, key: int) -> None:
+        """Take a project off the list; its folder stays as it is."""
+        folder, way = self._known(key)
+        if way:
+            raise CodeProblem(GONE)
+        self._save(tuple(one for one in self.projects() if one.folder != folder))
+
+    def number(self, folder: str, way: str = "") -> int:
+        """Return the number that the page may use for something in a project."""
+        with self._lock:
+            known = self._numbers.get((folder, way))
+            if known is None:
+                known = self._numbers[folder, way] = self._next
+                self._keys[known] = (folder, way)
+                self._next += 1
+            return known
+
+    # -- files -------------------------------------------------------------------------------------
+
+    def look(self, key: int) -> tuple[tuple[Line, ...], bool]:
+        """Return what a folder holds, folders first, and whether there is more than is shown."""
+        folder, way = self._known(key)
+        found = []
+        try:
+            with os.scandir(self._inside(folder, way)) as entries:
+                for entry in entries:
+                    is_folder = entry.is_dir(follow_symlinks=False)
+                    if entry.name.lower() in _HIDDEN or _leads_away(entry) or entry.name.endswith(_TEMPORARY):
+                        continue
+                    found.append((not is_folder, entry.name.lower(), entry.name, is_folder))
+        except OSError:
+            raise CodeProblem("This folder cannot be read now.") from None
+        found.sort()
+        shown = tuple(Line(self.number(folder, os.path.join(way, name)), name, is_folder) for _, _, name, is_folder in found[:MOST_LINES])
+        return shown, len(found) > MOST_LINES
+
+    def read(self, key: int) -> Text:
+        """Open a text file."""
+        folder, way = self._known(key)
+        path = self._inside(folder, way)
+        content = _content(path)
+        try:
+            text = content.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise CodeProblem("This is not a text file in UTF-8, so KYRON cannot show it. Visual Studio Code may be able to.") from None
+        if "\x00" in text:
+            raise CodeProblem("This is not a text file, so KYRON cannot show it.")
+        fixed = ""
+        if _NOT_TEXT.search(text):
+            fixed = "It holds special characters that KYRON cannot save, so it can only be read here."
+        elif "\r" in text.replace("\r\n", "") or ("\r\n" in text and "\n" in text.replace("\r\n", "")):
+            fixed = "Its lines end in different ways, and saving would change that, so it can only be read here."
+        elif not os.access(path, os.W_OK):
+            fixed = "It is write-protected."
+        self._remember(folder, way)
+        return Text(key, path.name, way, text, _mark(content), fixed)
+
+    def save(self, key: int, mark: str, text: str) -> str:
+        """Replace the file by ``text`` if it still is the one with ``mark``; return the new mark."""
+        folder, way = self._known(key)
+        path = self._inside(folder, way)
+        with self._lock:
+            before = _content(path)
+            if _mark(before) != mark:
+                raise CodeProblem(CHANGED)
+            if _NOT_TEXT.search(text):
+                raise CodeProblem("The text holds characters that KYRON cannot save.")
+            after = (_BOM if before.startswith(_BOM) else b"") + text.encode("utf-8")
+            if len(after) > MOST_BYTES:
+                raise CodeProblem("The text is too long to be saved here.")
+            if after != before:
+                _replace(path, after)
+            return _mark(after)
+
+    def new_file(self, key: int, name: str) -> int:
+        """Make an empty file in the folder ``key``; return its number."""
+        folder, way = self._known(key)
+        name = _good_name(name)
+        path = self._inside(folder, way) / name
+        try:
+            with open(path, "xb"):
+                pass
+        except FileExistsError:
+            raise CodeProblem("There is a file or folder with this name already.") from None
+        except OSError:
+            raise CodeProblem("Windows did not let KYRON make this file.") from None
+        return self.number(folder, os.path.join(way, name))
+
+    def in_vscode(self, key: int, line: int) -> None:
+        """Show a project, or a file at a line, in the user's own Visual Studio Code. The user has pressed the button for it."""
+        folder, way = self._known(key)
+        path = self._inside(folder, way)
+        if not path.exists():
+            raise CodeProblem(GONE)
+        if not self._vscode(self._inside(folder, ""), path if way else None, line):
+            raise CodeProblem("Visual Studio Code could not be started. Is it still installed?")
+
+    # -- inside ------------------------------------------------------------------------------------
+
+    def _known(self, key: int) -> tuple[str, str]:
+        with self._lock:
+            found = self._keys.get(key)
+        if found is None or all(one.folder != found[0] for one in self.projects()):
+            raise CodeProblem(GONE)
+        return found
+
+    def _inside(self, folder: str, way: str) -> Path:
+        """Return the real path, which must still be inside its project."""
+        root = self._allowed(Path(folder))
+        path = self._allowed(root / way) if way else root
+        if not path.is_relative_to(root):
+            raise CodeProblem("This leads out of the project, so KYRON does not use it.")
+        return path
+
+    def _allowed(self, path: Path) -> Path:
+        try:
+            real = real_path(path)
+        except (PathIsolationError, ValueError):
+            raise CodeProblem("KYRON cannot tell where this folder really is, so it does not use it.") from None
+        if real == Path(real.anchor):
+            raise CodeProblem("A whole drive cannot be a project. Please choose a folder.")
+        if not self._refused:
+            self._refused = self._find_refused()
+        for root, name in self._refused:
+            if _under(real, root) or _under(root, real):
+                raise CodeProblem(f"This cannot be a project, because it belongs to {name}." if _under(real, root) else
+                                  f"This cannot be a project, because it holds {name}.")
+        return real
+
+    def _use(self, folder: Path) -> int:
+        text = str(folder)
+        with self._lock:
+            now = self.projects()
+            one = next((one for one in now if one.folder.lower() == text.lower()), None)
+            if one is None and len(now) >= MOST_PROJECTS:
+                raise CodeProblem(_TOO_MANY)
+            one = one or Project(text)
+            self._save((one, *(other for other in now if other is not one)))
+            return self.number(one.folder)
+
+    def _remember(self, folder: str, way: str) -> None:
+        with self._lock:
+            self._save(tuple(replace(one, recent=(way, *(other for other in one.recent if other != way))[:MOST_RECENT])
+                             if one.folder == folder else one for one in self.projects()))
+
+    def _save(self, projects: tuple[Project, ...]) -> None:
+        with self._lock:
+            if projects == self._projects:
+                return
+            try:
+                self._store.save(projects)
+            except OSError:
+                raise CodeProblem("The list of your projects could not be saved.") from None
+            self._projects = projects
+
+
+_TEMPORARY = ".kyron-tmp"
+_TOO_MANY = f"There are {MOST_PROJECTS} projects already. Please take one off the list first."
+
+
+def never_a_project() -> tuple[tuple[Path, str], ...]:
+    """Return the folders that can never be a project, and what they are."""
+    windows = [os.environ.get(name) for name in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData")]
+    own = [*((path, "KYRON") for path in _KYRON), *((path, "the original KYRON") for path in original_locations()),
+           *((path, "KYRON's backups") for path in _APART), (_SHARED, "your Shared Workspace"),
+           (Path.home() / "AppData", "the data of your programs"), (Path.home() / ".ssh", "your keys")]
+    found = [*own, *((Path(path), "Windows") for path in windows if path)]
+    real = []
+    for path, name in found:
+        real.append((path, name))
+        try:
+            real.append((real_path(path), name))
+        except PathIsolationError:
+            pass  # its drive is not there now; its written name still counts
+    return tuple(real)
+
+
+def _under(path: Path, root: Path) -> bool:
+    parts, above = [part.lower() for part in path.parts], [part.lower() for part in root.parts]
+    return parts[:len(above)] == above
+
+
+def _leads_away(entry: os.DirEntry[str]) -> bool:
+    try:
+        return bool(entry.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT) and (
+            entry.is_symlink() or entry.is_junction())
+    except OSError:
+        return True
+
+
+def _good_name(name: str) -> str:
+    name = name.strip()
+    if not name or len(name) > 100 or _BAD_NAME.search(name) or name.endswith(".") or _DEVICES.fullmatch(name) or (
+            name.lower() in _HIDDEN or name.endswith(_TEMPORARY)):
+        raise CodeProblem("Windows cannot use this name. Please take letters, digits, spaces, - and _.")
+    return name
+
+
+def _content(path: Path) -> bytes:
+    try:
+        with open(path, "rb") as file:
+            content = file.read(MOST_BYTES + 1)
+    except FileNotFoundError:
+        raise CodeProblem(GONE) from None
+    except OSError:
+        raise CodeProblem("This file cannot be read now.") from None
+    if len(content) > MOST_BYTES:
+        raise CodeProblem("This file is too large for KYRON. You can open it in Visual Studio Code.")
+    return content
+
+
+def _mark(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def _replace(path: Path, content: bytes) -> None:
+    """Replace the file in one step, by way of a file with a name that nobody else uses."""
+    temporary = path.with_name(f".{secrets.token_hex(8)}{_TEMPORARY}")
+    try:
+        if os.stat(path).st_nlink > 1:
+            raise CodeProblem("This file has a second name in another place, so KYRON does not change it.")
+        with open(temporary, "xb") as file:
+            file.write(content)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
+    except OSError:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise CodeProblem(NOT_SAVED) from None

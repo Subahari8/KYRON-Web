@@ -433,6 +433,10 @@ class Applications:
         """Whether ``app`` can reliably open another window while one is open."""
         return windows.PROGRAMS[app].another is not None
 
+    def show_code(self, folder: Path, file: Path | None, line: int) -> bool:
+        """Show the user's project in Visual Studio Code: only for a button that the user has pressed, which is the yes."""
+        return self._programs.show_code(folder, file, line)
+
     def open_address(self, address: str) -> ActionResult:
         """Give a web address to Brave, if it is allowed and Brave is ON."""
         if not address_allowed(address):

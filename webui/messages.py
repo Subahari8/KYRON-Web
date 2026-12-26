@@ -184,6 +184,10 @@ class Messages:
         told = self._eren.change_experience(what)
         return {**self._eren.experience(), "told": told}
 
+    def code(self, what: str) -> dict[str, object]:
+        """Do what the user does with a code project. Raises ``ValueError`` if ``what`` is not understood."""
+        return self._eren.code(what)
+
     def make_folders(self) -> dict[str, object]:
         """Make the missing folders of the galaxy, after the user's yes."""
         return self._eren.make_folders()

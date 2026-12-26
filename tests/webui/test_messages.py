@@ -63,6 +63,10 @@ class FakeEren:
         self.looks = getattr(self, "looks", 0) + 1
         return getattr(self, "values", SystemValues())
 
+    def code(self, what: str) -> dict:
+        self.asked_code = [*getattr(self, "asked_code", []), what]
+        return self.projects.do(what) if hasattr(self, "projects") else {"projects": [], "recent": []}
+
     def add_ai_observer(self, observer) -> None:
         self.model_observers.append(observer)
 

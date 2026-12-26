@@ -167,7 +167,8 @@ def test_a_folder_that_has_gone_and_a_lost_connection(learn, site):  # noqa: F81
     learn.until(HINT + ".startsWith('This folder is not there any more')")
     site.server.stop()
     learn.run("document.getElementById('folder-back').click()")
-    learn.until(HINT + " === 'No connection to KYRON.'")
+    # which one depends on whether the page has heard of the stop already; both say that nothing can be asked now
+    learn.until("['No connection to KYRON.', \"Not signed in. Press Enter in KYRON's window for a new link.\"].includes(" + HINT + ")")
 
 
 def test_a_late_answer_changes_nothing(learn, site):  # noqa: F811

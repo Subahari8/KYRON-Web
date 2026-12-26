@@ -50,6 +50,8 @@ from eren.core.web_files import FileControl
 from eren.core.web_health import Health
 from eren.core.web_interrupted import Interrupted
 from eren.core.web_keeper import KeeperControl
+from eren.core import web_code
+from eren.core.web_code import CodeControl
 from eren.core.web_knowledge import NOT_NOW, NOTHING, KnowledgeControl
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import News, Notifications
@@ -124,7 +126,7 @@ class WebFacade(ErenFacade):
                  voice: Listening | None = None, speaking: Speaking | None = None,
                  alerts: Alerts | None = None, health: Health | None = None,
                  knowledge: KnowledgeControl | None = None, keeper: KeeperControl | None = None,
-                 experience: ExperienceControl | None = None, **parts: Any) -> None:
+                 experience: ExperienceControl | None = None, code: CodeControl | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
@@ -133,7 +135,7 @@ class WebFacade(ErenFacade):
         interrupted, ``voice`` turns a recording into text, ``speaking`` speaks the answers,
         ``alerts`` says important alerts, ``health`` looks at KYRON itself,
         ``knowledge`` shows what lies behind the galaxy, ``keeper`` takes over shared files and keeps EREN's space,
-        ``experience`` is what EREN has learned."""
+        ``experience`` is what EREN has learned, ``code`` the user's code projects for the page."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -148,7 +150,7 @@ class WebFacade(ErenFacade):
         self._modes = modes
         self._interrupted, self._voice, self._speaking = interrupted, voice, speaking
         self._alerts, self._health, self._knowledge, self._keeper = alerts, health, knowledge, keeper
-        self._experience = experience
+        self._experience, self._code = experience, code
         self._note = ""  # of the present message, for the AI model
         if alerts is not None:
             alerts.changed = self._notify_status
@@ -261,6 +263,10 @@ class WebFacade(ErenFacade):
             ValueError: If ``what`` is nothing of that.
         """
         return web_experience.changed_by_page(self._experience.experience, what) if self._experience is not None else web_experience.GONE
+
+    def code(self, what: str) -> dict[str, object]:
+        """Do what the user does on the page with a code project. Raises ``ValueError`` if ``what`` is not understood."""
+        return self._code.do(what) if self._code is not None else dict(web_code.NOT_NOW)
 
     def place_to_show(self) -> tuple[int, str]:
         """Return a number that changes when EREN wants to show something in the galaxy, and the place."""

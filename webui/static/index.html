@@ -173,88 +173,66 @@
       </section>
       <section class="place" id="place-develop" aria-labelledby="h-develop" hidden>
         <div id="hub">
-          <svg id="emblem" viewBox="0 0 200 200" aria-hidden="true">
-            <defs>
-              <linearGradient id="dev-edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3D7BFF"/><stop offset="1" stop-color="#B04CFF"/></linearGradient>
-              <radialGradient id="dev-light"><stop offset="0" stop-color="#5B4BFF" stop-opacity=".55"/><stop offset="1" stop-color="#5B4BFF" stop-opacity="0"/></radialGradient>
-            </defs>
-            <ellipse cx="100" cy="156" rx="98" ry="40" fill="url(#dev-light)"/>
-            <g fill="none" stroke="url(#dev-edge)">
-              <path d="M8 176h22l8-8M20 190h34l8-9M192 176h-22l-8-8M180 190h-34l-8-9M14 160h12M186 160h-12" stroke-opacity=".5"/><path d="M58 20v26M142 14v30M30 84v26M170 78v30" stroke-opacity=".3"/>
-              <path d="M22 158v12c0 13 35 22 78 22s78-9 78-22v-12" fill="#0A0B2A" fill-opacity=".7"/><ellipse cx="100" cy="158" rx="78" ry="21" stroke-width="1.5"/>
-              <path d="M38 146v9c0 10 28 17 62 17s62-7 62-17v-9" fill="#0E0D38" fill-opacity=".8"/><ellipse cx="100" cy="146" rx="62" ry="16" stroke-width="2.5"/>
-              <ellipse cx="100" cy="145" rx="46" ry="11" stroke-opacity=".7"/><ellipse cx="100" cy="144" rx="30" ry="7" stroke-opacity=".9"/>
-            </g>
-            <path d="M100 10l54 30v62l-54 30-54-30V40z" fill="#0A0B2A" fill-opacity=".9" stroke="url(#dev-edge)" stroke-width="4" stroke-linejoin="round"/>
-            <path d="M100 20l45 25v52l-45 25-45-25V45z" fill="none" stroke="url(#dev-edge)" stroke-opacity=".5" stroke-linejoin="round"/>
-            <path d="M83 55L66 71l17 16m34-32l17 16-17 16m-10-39L93 94" fill="none" stroke="#B7C2FF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-            <g fill="#8F7BFF"><circle cx="26" cy="70" r="1.5"/><circle cx="38" cy="30" r="1.1"/><circle cx="172" cy="44" r="1.5"/><circle cx="182" cy="92" r="1.2"/><circle cx="18" cy="118" r="1.2"/><circle cx="164" cy="126" r="1.5"/><circle cx="120" cy="8" r="1.1"/><circle cx="60" cy="130" r="1.1"/><circle cx="8" cy="176" r="2"/><circle cx="20" cy="190" r="2"/><circle cx="192" cy="176" r="2"/><circle cx="180" cy="190" r="2"/></g>
-          </svg>
-          <div id="hub-text">
-            <h1 id="h-develop">Develop Hub</h1>
-            <p>Code. Build. Debug. Deploy.</p>
+          <h1 id="h-develop">Develop</h1>
+          <button type="button" id="choose-project" class="quiet"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><span id="project-now">Choose a project</span></button>
+          <p id="code-place"></p>
+          <div id="runs" role="group" aria-label="Run and test: coming in the next step">
+            <button type="button" class="run" disabled title="Comes in the next step"><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>Run</button>
+            <button type="button" class="test" disabled title="Comes in the next step"><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg>Test</button>
+            <button type="button" class="debug" disabled title="Comes in the next step"><svg class="icon" aria-hidden="true"><use href="#i-debug"/></svg>Debug</button>
           </div>
-          <div id="hub-box">
-            <dl id="overview">
-              <div><dt>Current project</dt><dd>None open</dd><dd class="note">Its kind and folder will be shown here.</dd></div>
-              <div><dt>Current task</dt><dd>None</dd><dd class="note">What you are working on will be shown here.</dd></div>
-              <div><dt>Build status</dt><dd><svg class="icon" aria-hidden="true"><use href="#i-done"/></svg>Not connected</dd><dd class="note">No build has been started from here.</dd></div>
-              <div><dt>Git status</dt><dd><svg class="icon" aria-hidden="true"><use href="#i-git"/></svg>Not connected</dd><dd class="note">Branch and changes are unknown.</dd></div>
-            </dl>
-            <div id="runs" role="group" aria-labelledby="h-runs">
-              <header><h2 id="h-runs">Quick actions</h2><span class="soon">Coming soon</span></header>
-              <button type="button" class="run" disabled><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>Run project</button>
-              <button type="button" class="debug" disabled><svg class="icon" aria-hidden="true"><use href="#i-debug"/></svg>Debug</button>
-              <button type="button" class="build" disabled><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg>Build</button>
-              <button type="button" class="terminal" disabled><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>Open terminal</button>
-            </div>
+          <div id="code-ways">
+            <button type="button" id="save-file" class="quiet" disabled><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Save</button>
+            <button type="button" id="in-vscode" class="quiet" disabled title="Show this in Visual Studio Code"><svg class="icon" aria-hidden="true"><use href="#i-develop"/></svg>VS Code</button>
+            <button type="button" id="wide" class="quiet" aria-pressed="false" title="More room for the code"><svg class="icon" aria-hidden="true"><use href="#i-whole"/></svg>Wide</button>
           </div>
         </div>
-        <div id="bench">
+        <div id="bench" data-side="files">
+          <div class="tabs" id="side-tabs" role="group" aria-label="Beside the editor">
+            <button type="button" data-side="files" aria-pressed="true">Files</button>
+            <button type="button" data-side="tools" aria-pressed="false">Tools</button>
+          </div>
+          <div id="code-files">
             <section id="explorer">
-              <header><h2>Project explorer</h2><span class="soon">Coming soon</span></header>
-              <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><p>No project is open.</p><p>KYRON cannot read project files yet.</p></div>
+              <header><h2>Project files</h2><button type="button" id="new-file" class="small" title="New file" aria-label="New file" disabled><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button></header>
+              <p id="no-project">No project is open. Press "Choose a project" above.</p>
+              <ul id="tree"></ul>
             </section>
-            <section id="editor">
-              <header><h2>Editor</h2><span class="soon">Coming soon</span></header>
-              <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-develop"/></svg><p>No file is open.</p><p>KYRON cannot open or save files yet.</p></div>
-            </section>
-            <section id="dock" aria-label="Terminal, problems, output and debug console">
-              <div class="tabs" role="tablist" aria-label="Below the editor">
-                <button type="button" role="tab" id="tab-terminal" aria-controls="terminal" aria-selected="true">Terminal</button>
-                <button type="button" role="tab" id="tab-problems" aria-controls="problems" aria-selected="false">Problems</button>
-                <button type="button" role="tab" id="tab-output" aria-controls="output" aria-selected="false">Output</button>
-                <button type="button" role="tab" id="tab-debug" aria-controls="debug" aria-selected="false">Debug console</button>
-              </div>
-              <div id="terminal" role="tabpanel" aria-labelledby="tab-terminal"><p>This page cannot run commands on your computer.</p><span class="soon">Coming soon</span></div>
-              <div id="problems" role="tabpanel" aria-labelledby="tab-problems" hidden><p>No project is checked, so there is nothing to show.</p><span class="soon">Coming soon</span></div>
-              <div id="output" role="tabpanel" aria-labelledby="tab-output" hidden><p>Nothing is built or run from here yet.</p><span class="soon">Coming soon</span></div>
-              <div id="debug" role="tabpanel" aria-labelledby="tab-debug" hidden><p>No program is being debugged.</p><span class="soon">Coming soon</span></div>
-            </section>
-            <section id="system-output">
-              <header><h2>System output</h2><span class="soon">Coming soon</span></header>
-              <dl><div><dt>Duration</dt><dd>None</dd></div><div><dt>Status</dt><dd>None</dd></div><div><dt>Memory usage</dt><dd>None</dd></div><div><dt>CPU usage</dt><dd>None</dd></div><div><dt>Threads</dt><dd>None</dd></div></dl>
-            </section>
-        </div>
-        <div id="cards">
             <section id="recent">
-              <header><h2>Recent files</h2><span class="soon">Coming soon</span></header>
-              <p>The files you opened last will be listed here.</p>
+              <header><h2>Recent files</h2></header>
+              <p id="no-recent">The files you opened last will be listed here.</p>
+              <ul id="recent-files"></ul>
             </section>
             <section id="snippets">
               <header><h2>Code snippets</h2><span class="soon">Coming soon</span></header>
               <p>Pieces of code you want to use again will be kept here.</p>
             </section>
+          </div>
+          <section id="editor" aria-label="Editor">
+            <ul id="open-files" aria-label="Open files"></ul>
+            <div id="code-note" role="status" hidden><p></p><button type="button" id="note-act" class="quiet"></button><button type="button" id="note-no" class="quiet">Close</button></div>
+            <div class="empty" id="no-file"><svg class="icon" aria-hidden="true"><use href="#i-develop"/></svg><p>No file is open.</p><p>Choose one on the left. It opens here, over the whole height.</p></div>
+            <iframe id="code-frame" title="Code editor" sandbox="allow-scripts" hidden></iframe>
+            <p id="too-small">The editor needs a larger window.</p>
+          </section>
+          <div id="code-tools">
+            <section id="change">
+              <header><h2>EREN</h2><span class="soon">Coming soon</span></header>
+              <p>What EREN wants to change will be shown here, before and after. Nothing changes without your yes.</p>
+            </section>
+            <section id="problems">
+              <header><h2>Problems</h2><span class="soon">Coming soon</span></header>
+              <p>Not checked yet.</p>
+            </section>
             <section id="testing">
-              <header><h2>Testing</h2><span class="soon">Coming soon</span></header>
-              <dl><div><dt>Unit tests</dt><dd>Not run</dd></div><div><dt>Integration tests</dt><dd>Not run</dd></div><div><dt>System tests</dt><dd>Not run</dd></div><div><dt>Coverage</dt><dd>Not measured</dd></div></dl>
-              <button type="button" disabled>Run all tests</button>
+              <header><h2>Tests</h2><span class="soon">Coming soon</span></header>
+              <p>Not run yet.</p>
             </section>
             <section id="git">
-              <header><h2>Git panel</h2><span class="real">Not connected</span></header>
-              <dl><div><dt>Branch</dt><dd>Unknown</dd></div><div><dt>Changes</dt><dd>Unknown</dd></div><div><dt>Staged changes</dt><dd>Unknown</dd></div><div><dt>Unstaged changes</dt><dd>Unknown</dd></div></dl>
-              <div class="pair"><button type="button" disabled>Commit changes</button><button type="button" disabled>View on GitHub</button></div>
+              <header><h2>Git</h2><span class="soon">Coming soon</span></header>
+              <p>Not connected yet.</p>
             </section>
+          </div>
         </div>
       </section>
       <section class="place" id="place-record" aria-labelledby="h-record" hidden>
@@ -577,10 +555,10 @@
       <section><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><h3>Next steps</h3><p>They will follow from your missions.</p></section>
     </div>
     <div id="missions-develop" hidden>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-develop"/></svg><h3>Active project</h3><p>No project is open.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-develop"/></svg><h3>Active project</h3><p id="project-side">No project is open.</p></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><h3>Progress</h3><div class="share"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><p>There is nothing to measure yet.</p><i class="bar" aria-hidden="true"></i></div></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-git"/></svg><h3>Recent commits</h3><p>Git is not connected.</p></section>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg><h3>Development tools</h3><p>None are connected.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg><h3>Development tools</h3><p>The editor is built in. Visual Studio Code opens with its button.</p></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><h3>Next steps</h3><p>They will follow from your missions.</p></section>
     </div>
     <div id="missions-record" hidden>
@@ -658,6 +636,19 @@
   <p id="health-now" role="status"></p>
   <ul id="health-list"></ul>
   <div id="health-ways"><button type="button" id="check-health">Check now</button></div>
+</dialog>
+<dialog id="projects" aria-labelledby="h-choose">
+  <header><h2 id="h-choose">Your code projects</h2><button type="button" id="close-projects" class="quiet">Close</button></header>
+  <p>EREN and this editor work only in the folders you choose here. KYRON's own folders can never be chosen.</p>
+  <p id="projects-problem" role="status"></p>
+  <ul id="project-list"></ul>
+  <form id="new-project"><label for="new-name">Make a new project in your workspace on drive E</label><div><input id="new-name" type="text" maxlength="100" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false" placeholder="Its name"><button type="submit">Make</button></div></form>
+  <form id="add-project"><label for="add-folder">Or use a folder that is there already</label><div><input id="add-folder" type="text" maxlength="250" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false" placeholder="Its full path, for example E:\Work\game"><button type="submit">Add</button></div></form>
+</dialog>
+<dialog id="name-file" aria-labelledby="h-name-file">
+  <header><h2 id="h-name-file">New file</h2><button type="button" id="close-name-file" class="quiet">Close</button></header>
+  <p id="file-problem" role="status"></p>
+  <form id="file-form"><label for="file-name" id="file-where"></label><div><input id="file-name" type="text" maxlength="100" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false" placeholder="main.py"><button type="submit">Make</button></div></form>
 </dialog>
 <div id="pops"></div>
 <noscript>KYRON needs JavaScript from this computer. Nothing is loaded from the internet.</noscript>

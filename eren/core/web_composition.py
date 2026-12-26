@@ -41,6 +41,7 @@ from eren.core.web_health import Health, Parts
 from eren.core.web_interrupted import Interrupted
 from eren.core.web_keeper import KeeperControl
 from eren.core.web_knowledge import KnowledgeControl
+from eren.core.web_code import CodeControl
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import Notifications
 from eren.core.web_power import PowerControl
@@ -53,6 +54,7 @@ from eren.engines.apps import Applications
 from eren.engines.downloads import Downloads
 from eren.engines.files import SystemFiles
 from eren.engines.keeper import Keeper
+from eren.engines.code import CodeProjects
 from eren.engines.knowledge import SystemKnowledge
 from eren.engines.games import GameWatch
 from eren.engines.power import SystemPower
@@ -76,6 +78,7 @@ from shared.configuration.original_guard import PathIsolationError, guard_is_act
 from shared.storage.downloads import DownloadSettingStore
 from shared.storage.experience import ExperienceStore
 from shared.storage.knowledge import KnowledgeStore
+from shared.storage.projects import ProjectStore
 from shared.storage.file_index import FileIndex
 from shared.storage.games import GameListStore
 from shared.storage.notifications import NotificationStore
@@ -115,6 +118,11 @@ def create_knowledge(files: SystemFiles) -> SystemKnowledge:
 def create_keeper(galaxy: SystemKnowledge, cards: Path) -> Keeper:
     """Return what changes EREN's own space. A test replaces this function, so that none starts Defender."""
     return Keeper(galaxy.shelves, KnowledgeStore(cards))
+
+
+def create_code(projects: Path, applications: Applications) -> CodeProjects:
+    """Return the user's code projects. A test replaces this function, so that none starts Visual Studio Code."""
+    return CodeProjects(ProjectStore(projects), applications.show_code)
 
 
 def create_typing(applications: Applications) -> SystemTyping:
@@ -175,6 +183,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     notifications = _required(paths, planned, "notifications")
     cards = _required(paths, planned, "knowledge")
     learned = _required(paths, planned, "experience")
+    code = _required(paths, planned, "projects")
     files = _required(paths, planned, "files_root")
     _required(paths, planned, "backups")
     _required(paths, planned, "forgotten")
@@ -227,6 +236,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         workspace_files=file_control,
         knowledge=KnowledgeControl(galaxy, workspace_files, manager, words_of=own_space.words_of),
         keeper=own_space,
+        code=CodeControl(create_code(code, applications)),
         experience=ExperienceControl(experience, learner=learner, research=Research(experience, chat, lambda: modes.mode == GAMING), open_web=apps.open_web,
                                      show=own_space.show_star),
         typing=TypingControl(typing, manager),

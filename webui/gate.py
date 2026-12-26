@@ -31,8 +31,11 @@ KEY_HEADER = "X-KYRON-Key"
 CODE_SECONDS = 60.0
 MAX_BODY = 16 * 1024  # bytes; EREN's longest message needs about half
 MAX_VOICE = 336 * 1024  # bytes of a recording of 10.5 seconds; only for ``Route.VOICE``
+MAX_CODE = 2_200_000  # bytes; a file of the largest size in JSON; only for ``Route.CODE``
 MAX_NUMBER = 2**53  # the largest whole number that a page can count to safely
 
+EDITOR = "/editor/"  # the code editor, a page of its own in a locked frame; its files follow behind this address
+_EDITOR_FILE = re.compile(r"/editor/(?:[a-z-]+/){0,2}[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){1,3}", re.ASCII)
 _LENGTH = re.compile("[0-9]+")
 _NOT_TEXT = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]")  # control characters, half characters
 
@@ -71,6 +74,9 @@ class Route(Enum):
     SPEAKS = "speaks"
     SPEAK = "speak"
     SPEAKS_ALERTS = "speaks-alerts"
+    CODE = "code"
+    EDITOR = "editor"
+    EDITOR_FILE = "editor-file"
 
 
 _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path on the disk
@@ -105,6 +111,8 @@ _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path 
     "/api/speaks": ("POST", Route.SPEAKS),
     "/api/speak": ("POST", Route.SPEAK),
     "/api/speaks-alerts": ("POST", Route.SPEAKS_ALERTS),
+    "/api/code": ("POST", Route.CODE),
+    EDITOR: ("GET", Route.EDITOR),
 }
 _FIELDS: dict[Route, tuple[str, type]] = {
     Route.SIGN_IN: ("code", str), Route.MESSAGE: ("text", str), Route.UPDATES: ("after", int),
@@ -113,7 +121,7 @@ _FIELDS: dict[Route, tuple[str, type]] = {
     Route.NOTES_CLEAR: ("up_to", int), Route.NOTES_CLEAR_CRITICAL: ("up_to", int), Route.QUIET: ("mode", str),
     Route.MISSIONS: ("show", str), Route.HEALTH: ("do", str), Route.STARS: ("show", str),
     Route.KNOWLEDGE: ("open", str), Route.PICTURE: ("key", int), Route.OPEN_ITEM: ("item", str), Route.MAKE_FOLDERS: ("agreed", str), Route.DESCRIBE: ("item", str),
-    Route.EXPERIENCE: ("do", str),
+    Route.EXPERIENCE: ("do", str), Route.CODE: ("do", str),
     Route.SYSTEM: ("show", str), Route.SPEAKS: ("mode", str), Route.SPEAK: ("piece", str),
     Route.SPEAKS_ALERTS: ("mode", str)}
 
@@ -135,6 +143,7 @@ class Admitted:
 
     route: Route
     length: int
+    file: str = ""  # only for ``Route.EDITOR_FILE``: a name to compare with the known ones, never a path on the disk
 
 
 class SignIn:
@@ -186,11 +195,13 @@ class Gate:
         if found.get("host") != HOST:
             raise Refused(403, "This address does not belong to KYRON Web.")
         origin = found.get("origin")
-        if origin is not None and origin != ORIGIN:
+        is_file = _EDITOR_FILE.fullmatch(target) is not None
+        # the locked frame has no origin and asks as "null"; it gets the editor's public files and nothing else
+        if origin is not None and origin != ORIGIN and not (is_file and origin == "null"):
             raise Refused(403, "Only KYRON Web's own page may ask.")
-        if target not in _ROUTES:
+        if target not in _ROUTES and not is_file:
             raise Refused(404, "There is nothing here.")
-        expected, route = _ROUTES[target]
+        expected, route = ("GET", Route.EDITOR_FILE) if is_file else _ROUTES[target]
         if method != expected:
             raise Refused(405, "This cannot be done here.")
         if "transfer-encoding" in found:
@@ -198,7 +209,7 @@ class Gate:
         if route not in _FIELDS and route is not Route.VOICE:
             if found.get("content-length", "0") != "0":
                 raise Refused(400, "No content is expected here.")
-            return Admitted(route, 0)
+            return Admitted(route, 0, target if is_file else "")
         if origin is None:
             raise Refused(403, "Only KYRON Web's own page may ask.")
         if route is not Route.SIGN_IN and not self._sign_in.knows(found.get(KEY_HEADER.lower(), "")):
@@ -209,7 +220,7 @@ class Gate:
             return Admitted(route, _length(found.get("content-length"), MAX_VOICE))
         if found.get("content-type") != "application/json":
             raise Refused(415, "The content must be JSON.")
-        return Admitted(route, _length(found.get("content-length")))
+        return Admitted(route, _length(found.get("content-length"), MAX_CODE if route is Route.CODE else MAX_BODY))
 
     def sound(self, body: bytes) -> bytes:
         """Return a recording: whole samples of 16 bits, not too many.
@@ -232,7 +243,7 @@ class Gate:
         """
         if route not in _FIELDS:
             raise ValueError(f"{route} takes no content.")
-        if len(body) > MAX_BODY:
+        if len(body) > (MAX_CODE if route is Route.CODE else MAX_BODY):
             raise _too_long()
         name, kind = _FIELDS[route]
         try:

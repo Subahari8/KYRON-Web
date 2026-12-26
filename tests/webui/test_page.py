@@ -599,6 +599,8 @@ def test_what_does_not_work_yet_says_so_and_nothing_is_invented(tab):
     assert "Coming soon" in str(tab.run("document.getElementById('missions').textContent"))
     for name in PLACES:
         way(tab, name)
+        if name == "develop" and seen(tab, "#side-tabs"):  # in a narrow window half of it lies behind the other side
+            tab.run("document.querySelector('#side-tabs [data-side=tools]').click()")
         text = tab.text(f"place-{name}")
         assert name == "home" or "Coming soon" in text
         everything = str(tab.run("document.body.innerText")).replace("127.0.0.1:4710", "").replace("3D", "")
@@ -925,7 +927,7 @@ def test_ctrl_k_brings_every_workspace_back_as_it_was(tab, name):
     state = ("JSON.stringify([document.activeElement.dataset.place, document.querySelector('#stage > :not([hidden])')"
              ".scrollTop, " + WORKSPACE + ".map(e => [e.id, e.getBoundingClientRect(), e.innerText])])")
     before = tab.run(state)
-    assert name not in ("create", "develop") or json.loads(before)[1] == 40
+    assert name != "create" or json.loads(before)[1] == 40  # Develop fits without scrolling since Web V1
     press(tab, "k", ctrlKey=True)
     assert tab.run(MODE)
     press(tab, "k", ctrlKey=True)
@@ -949,7 +951,15 @@ def test_no_workspace_has_to_be_scrolled(tab, width, height):
                 tab.run(f"document.getElementById('tab-{tab_}').click()")
             assert tab.run(cut) == [], name
             titles = "[...document.querySelectorAll('#stage > :not([hidden]) :is(h2, .plan b)')]"
-            assert tab.run(titles + ".every(e => e.closest('[hidden]') || e.getClientRects().length)"), name  # all there
+            there = titles + ".filter(e => e.closest('[hidden]') || e.getClientRects().length).map(e => e.textContent)"
+            found = tab.run(there)
+            if name == "develop" and seen(tab, "#side-tabs"):  # since Web V1 one column beside the tall editor, with two sides
+                tab.run("document.querySelector('#side-tabs [data-side=tools]').click()")
+                assert tab.run(cut) == [], name
+                found += tab.run(there)
+                # in a low window the list of files needs the room
+                found += [title for title, least in (("Code snippets", 800), ("Recent files", 640)) if height <= least]
+            assert set(found) == set(tab.run(titles + ".map(e => e.textContent)")), name  # all there
     way(tab, "system")
     assert tab.run("document.querySelector('.logo').getBoundingClientRect().bottom <= "
                    "document.getElementById('stage').getBoundingClientRect().bottom")
@@ -1262,13 +1272,7 @@ def test_create_and_its_conversation_fit_every_size(create, site, width, height)
 
 # -- the workspace Develop ---------------------------------------------------------------------------
 
-PANELS = ["Quick actions", "Project explorer", "Editor", "System output", "Recent files", "Code snippets", "Testing",
-          "Git panel"]
-DOCK = {"terminal": "Terminal", "problems": "Problems", "output": "Output", "debug": "Debug console"}
-OVERVIEW = [["Current project", "None open", "Its kind and folder will be shown here."],
-            ["Current task", "None", "What you are working on will be shown here."],
-            ["Build status", "Not connected", "No build has been started from here."],
-            ["Git status", "Not connected", "Branch and changes are unknown."]]
+PANELS = ["Project files", "Recent files", "Code snippets", "EREN", "Problems", "Tests", "Git"]  # since Web V1; the editor itself has no title
 
 
 @pytest.fixture
@@ -1280,73 +1284,55 @@ def develop(tab) -> Tab:
 
 def test_develop_shows_all_its_sections(develop):
     words = "e => e.textContent"  # on the screen some titles are in capitals
-    assert develop.run("document.getElementById('h-develop').textContent") == "Develop Hub"
+    assert develop.run("document.getElementById('h-develop').textContent") == "Develop"
     assert develop.run(f"[...document.querySelectorAll('#place-develop h2')].map({words})") == PANELS
-    pairs = f"[...document.querySelectorAll('#overview > div')].map(e => [...e.children].map({words}))"
-    assert develop.run(pairs) == OVERVIEW
-    assert develop.run(f"[...document.querySelectorAll('#place-develop [role=tab]')].map({words})") == [*DOCK.values()]
-    rows = ("[...document.querySelectorAll('#place-develop section')]"
-            f".map(e => [...e.querySelectorAll('dt')].map({words}))")
-    assert [row for row in develop.run(rows) if row] == [
-        ["Duration", "Status", "Memory usage", "CPU usage", "Threads"],
-        ["Unit tests", "Integration tests", "System tests", "Coverage"],
-        ["Branch", "Changes", "Staged changes", "Unstaged changes"]]
+    assert develop.run("document.querySelectorAll('#place-develop #editor iframe').length") == 1
 
 
-def test_develop_is_laid_out_like_the_reference(develop):
-    hub, explorer, editor, dock, system, cards, stage = boxes(develop, "#hub", "#explorer", "#editor", "#dock",
-                                                              "#system-output", "#cards", "#stage")
+def test_develop_gives_the_editor_the_whole_height(develop):
+    """The Owner's wish of 2026-12-26: a tall editor for easy coding, everything else around it."""
+    hub, files, editor, tools, stage = boxes(develop, "#hub", "#code-files", "#editor", "#code-tools", "#stage")
     whole = hub["width"]
-    assert hub["bottom"] <= explorer["top"] and abs(explorer["top"] - editor["top"]) < 1
-    assert explorer["right"] <= editor["left"] and abs(explorer["bottom"] - dock["bottom"]) < 1  # the whole height
-    assert dock["top"] >= editor["bottom"] and abs(dock["left"] - editor["left"]) < 1  # the terminal under the editor
-    assert dock["right"] <= system["left"] and abs(system["right"] - editor["right"]) < 1  # and its output beside it
-    assert abs(system["top"] - dock["top"]) < 1 and abs(system["bottom"] - dock["bottom"]) < 1
-    assert cards["top"] >= dock["bottom"] and cards["bottom"] <= stage["bottom"]
+    assert hub["bottom"] <= editor["top"] and hub["height"] < 60  # one line
+    assert files["right"] <= editor["left"] and editor["right"] <= tools["left"]
+    assert abs(files["top"] - editor["top"]) < 1 and abs(tools["bottom"] - editor["bottom"]) < 1
+    assert editor["height"] > 0.85 * stage["height"] and editor["height"] > editor["width"]  # taller than wide
+    assert 0.60 < editor["width"] / whole < 0.75
     assert develop.run("(e => e.scrollHeight <= e.clientHeight)(document.getElementById('place-develop'))")
-    assert 0.20 < explorer["width"] / whole < 0.27 and 0.70 < editor["width"] / whole < 0.80
-    assert 0.60 < dock["width"] / editor["width"] < 0.72
-    row = boxes(develop, "#recent", "#snippets", "#testing", "#git")
-    assert len({round(e["top"]) for e in row}) == 1 and [e["left"] for e in row] == sorted(e["left"] for e in row)
-    emblem, project, build, runs = boxes(develop, "#emblem", "#overview", "#overview > div:nth-child(3)", "#runs")
-    assert emblem["right"] <= project["left"] and build["right"] <= runs["left"]
+    left = boxes(develop, "#explorer", "#recent", "#snippets")
+    right = boxes(develop, "#change", "#problems", "#testing", "#git")
+    for column in (left, right):
+        assert [e["top"] for e in column] == sorted(e["top"] for e in column) and len({round(e["left"]) for e in column}) == 1
 
 
 @pytest.mark.parametrize("width, height", [*SIZES, (1536, 730), (1280, 600)])
-def test_the_develop_hub_is_a_real_header_at_every_size(develop, width, height):
+def test_the_header_of_develop_is_at_the_top_at_every_size(develop, width, height):
     size(develop, width, height)
     if width <= 1240:
         develop.until("getComputedStyle(document.getElementById('missions')).visibility === 'hidden'")
-    hub, text, runs, bench = boxes(develop, "#hub", "#hub-text", "#runs", "#bench")
+    hub, title, project, bench = boxes(develop, "#hub", "#h-develop", "#choose-project", "#bench")
     assert hub["bottom"] <= bench["top"] and abs(hub["width"] - bench["width"]) < 1 and seen(develop, "#h-develop")
+    assert title["right"] <= project["left"] and project["right"] <= hub["right"] and project["height"] < 40
     if width > 720:
-        emblem, box = boxes(develop, "#emblem", "#hub-box")
-        assert emblem["width"] >= 90 and emblem["right"] <= min(text["left"], box["left"]) and text["bottom"] <= box["top"] + 1
-        parts = boxes(develop, *(f"#overview > div:nth-child({number})" for number in range(1, 5)))
-        assert parts[0]["bottom"] <= parts[1]["top"] + 1 and parts[0]["right"] <= parts[2]["left"] + 1  # two and two
-        assert all(part["right"] <= runs["left"] + 1 and part["bottom"] <= hub["bottom"] for part in parts)
-        assert all(e["top"] >= hub["top"] and e["bottom"] <= hub["bottom"] for e in (emblem, box, runs))
+        ways = boxes(develop, "#code-ways", "#save-file", "#in-vscode", "#wide")
+        assert all(e["right"] <= hub["right"] and e["bottom"] <= hub["bottom"] and e["height"] < 40 for e in ways)
+        assert project["right"] <= ways[0]["left"]
     assert develop.run("(e => e.scrollHeight <= e.clientHeight)(document.getElementById('place-develop'))")
 
 
-def test_the_quick_actions_of_develop_cannot_be_used_yet(develop):
-    names = "[...document.querySelectorAll('#runs button, #cards button')].map(e => [e.innerText, e.disabled])"
-    assert develop.run(names) == [[name, True] for name in (
-        "Run project", "Debug", "Build", "Open terminal", "Run all tests", "Commit changes", "View on GitHub")]
-    assert "Coming soon" in develop.text("runs")
+def test_running_testing_and_debugging_cannot_be_used_yet(develop):
+    names = "[...document.querySelectorAll('#runs button')].map(e => [e.innerText, e.disabled])"
+    assert develop.run(names) == [[name, True] for name in ("Run", "Test", "Debug")]
+    assert "next step" in develop.run("document.getElementById('runs').getAttribute('aria-label')")
 
 
 def test_develop_says_honestly_what_it_cannot_do(develop):
-    names = ("explorer", "editor", "system-output", "recent", "snippets", "testing", "git")
-    texts = {name: develop.text(name) for name in names}
-    assert all("Coming soon" in text or "Not connected" in text for text in texts.values()), texts
-    assert "No project is open" in texts["explorer"] and "No file is open" in texts["editor"]
-    assert "cannot open or save files" in texts["editor"] and "Not connected" in texts["git"]
-    for name, title in DOCK.items():
-        develop.run(f"document.getElementById('tab-{name}').click()")
-        shown = develop.run("[...document.querySelectorAll('#dock [role=tabpanel]:not([hidden])')].map(e => e.id)")
-        assert shown == [name] and develop.text(name) and develop.text(f"tab-{name}").lower() == title.lower()
-    assert "cannot run commands" in develop.run("document.getElementById('terminal').textContent")
+    texts = {name: develop.text(name) for name in ("change", "problems", "testing", "git", "snippets")}
+    assert all("Coming soon" in text for text in texts.values()), texts
+    assert "without your yes" in texts["change"] and "Not checked" in texts["problems"] and "Not run" in texts["testing"]
+    assert "Not connected" in texts["git"]
+    assert "No project is open" in develop.text("explorer") and "No file is open" in develop.text("editor")
+    assert develop.run("['save-file', 'in-vscode', 'new-file'].every(e => document.getElementById(e).disabled)")
 
 
 def test_develop_invents_nothing(develop):
@@ -1355,18 +1341,21 @@ def test_develop_invents_nothing(develop):
     assert not re.search(r"[0-9]|\\|/|\.(py|js|exe|json)|passed|failed|commit [a-f]|main\b", everything), everything
 
 
-def test_develop_has_nothing_to_type_into_and_asks_the_server_for_nothing_new(develop, site):
-    """No terminal, editor or file address behind the scenes: the page knows the same addresses as before."""
-    assert develop.run("document.querySelectorAll('#place-develop :is(input, textarea, select, [contenteditable], "
-                       "form, iframe, a)').length") == 0
+def test_develop_asks_the_server_only_for_projects_and_the_editor(develop, site):
+    """No terminal and no file address behind the scenes. Typing is only possible in the locked frame (tests/webui/test_develop.py)."""
+    assert develop.run("document.querySelectorAll('#place-develop :is(input, textarea, select, [contenteditable], form, a)').length") == 0
     develop.run("document.querySelectorAll('#place-develop button').forEach(e => e.click())")
+    develop.run("document.getElementById('projects').close()")
     time.sleep(0.3)
     asked = develop.run("performance.getEntriesByType('resource').map(e => new URL(e.name).pathname)")
-    known = {"/api/sign-in", "/api/updates", "/api/missions", "/api/health", "/api/experience", "/app.js", "/style.css", "/logo.webp"}
+    known = {"/api/sign-in", "/api/updates", "/api/missions", "/api/health", "/api/experience", "/app.js", "/style.css", "/logo.webp",
+             "/api/code", "/editor/"}
     assert set(asked) - {"/favicon.ico"} <= known  # Brave itself looks for a favicon, in every workspace
+    assert site.eren.asked_code == ["show"]
     script = (REPO_ROOT / "webui" / "static" / "app.js").read_text(encoding="utf-8")
     assert set(re.findall(r'ask\("([a-z-]+)"', script)) == {
-        "sign-in", "updates", "message", "cancel", "apps", "system", "missions", "health", "experience", "speaks", "speaks-alerts"}  # cancel since M4, apps since Web M5-A, speaks since VO2 and VO3
+        "sign-in", "updates", "message", "cancel", "apps", "system", "missions", "health", "experience", "speaks", "speaks-alerts",
+        "code"}  # cancel since M4, apps since Web M5-A, speaks since VO2 and VO3, code since Web V1
     assert set(re.findall(r'"(apps?-?[a-z]*)"(?=[,:]| :)', "".join(re.findall(r"ask_apps\(.*", script)))) == {
         "apps", "app-on", "app-off", "apps-reset"}  # Web M5-A
     assert set(re.findall(r'ask_alerts\("([a-z-]+)"', script)) == {
@@ -1382,7 +1371,8 @@ def test_develop_has_nothing_to_type_into_and_asks_the_server_for_nothing_new(de
         "/api/experience",  # Web E1: the cards of what EREN has learned; it does no command
         "/api/voice",  # Web VO1: only turns a recording into text
         "/api/speaks", "/api/speak",  # Web VO2: the voice on or off, and the sound of EREN's own answers
-        "/api/speaks-alerts"}  # Web VO3: spoken alerts on or off
+        "/api/speaks-alerts",  # Web VO3: spoken alerts on or off
+        "/api/code", "/editor/"}  # Web V1: the user's own projects by numbers, and the locked page of the editor
     assert site.eren.requests == []
 
 
@@ -1405,13 +1395,13 @@ def test_mission_center_fits_create_and_develop_and_shows_the_missions_elsewhere
 
 def test_ctrl_k_replaces_develop_by_the_conversation_and_brings_it_back_as_it_was(develop, site):
     size(develop, 1280, 620)
-    develop.run("document.getElementById('tab-problems').click()")
-    develop.run("document.getElementById('tab-problems').focus({preventScroll: true})")
+    develop.run("document.querySelector('#side-tabs [data-side=tools]').click()")
+    develop.run("document.getElementById('choose-project').focus({preventScroll: true})")
     develop.run("document.getElementById('text').value = 'a begun text'")
     state = ("[document.activeElement.id, "
-             "document.getElementById('problems').hidden, document.getElementById('text').value]")
+             "document.getElementById('bench').dataset.side, document.getElementById('text').value]")
     before = develop.run(state)
-    assert before[:2] == ["tab-problems", False]
+    assert before[:2] == ["choose-project", "tools"]
     keys = ("void document.activeElement.dispatchEvent(new KeyboardEvent('keydown', "
             "{key: 'k', ctrlKey: true, bubbles: true}))")
     develop.run(keys)
@@ -1464,16 +1454,15 @@ def test_develop_and_its_conversation_fit_every_size(develop, width, height):
                        "'#place-develop, #place-develop section')].every(e => e.scrollWidth <= e.clientWidth + 1 "
                        "&& (e.id === 'place-develop' || e.scrollHeight <= e.clientHeight + 1))")
     # nothing is cut off or lies over something else
-    panels = boxes(develop, "#hub", "#explorer", "#editor", "#dock", "#system-output", "#recent", "#snippets",
-                   "#testing", "#git")
+    panels = boxes(develop, "#hub", *(name for name in ("#explorer", "#editor", "#recent", "#snippets", "#change", "#problems", "#testing", "#git")
+                                      if develop.run(f"document.querySelector('{name}').getClientRects().length") > 0))
+    assert len(panels) >= 3
     assert all(a["width"] > 100 and a["height"] > 20 for a in panels)
     assert all(a["right"] <= b["left"] + 1 or b["right"] <= a["left"] + 1 or a["bottom"] <= b["top"] + 1
                or b["bottom"] <= a["top"] + 1 for a in panels for b in panels if a is not b)
     press(develop, "k", ctrlKey=True)
     assert develop.run(MODE) and seen(develop, "#back") and seen(develop, "#text")
     assert width > 1240 or seen(develop, "#show-missions")
-    assert max(e["height"] for e in boxes(develop, *(f"#runs .{name}" for name in ("run", "debug", "build", "terminal")))
-               ) < 40  # each name in one line
 
 
 # -- the headers of Record, Projects and System --------------------------------------------------------

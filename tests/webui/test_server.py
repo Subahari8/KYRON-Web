@@ -302,12 +302,18 @@ def test_no_other_file_can_be_had(place, target):
 def test_the_files_are_read_once_and_a_missing_one_is_told(tmp_path, monkeypatch):
     for name in ("index.html", "app.js", "style.css", "logo.webp"):
         (tmp_path / name).write_text(f"invented {name}", encoding="utf-8")
+    (tmp_path / "editor").mkdir()
+    (tmp_path / "editor" / "frame.html").write_text("invented frame", encoding="utf-8")
     monkeypatch.setattr(server, "STATIC", tmp_path)
     place = Place()
     (tmp_path / "index.html").write_text("changed", encoding="utf-8")
     assert place.raw(GET + b"\r\n\r\n")[2] == b"invented index.html" and place.server.stop()
     (tmp_path / "app.js").unlink()
     with pytest.raises(server.PageMissing, match="app.js"):
+        Place()
+    (tmp_path / "app.js").write_text("again", encoding="utf-8")
+    (tmp_path / "editor" / "frame.html").unlink()
+    with pytest.raises(server.PageMissing, match="code editor"):
         Place()
     assert threads() == []
 
@@ -322,10 +328,36 @@ def test_every_answer_carries_the_protections(place):
         assert headers["cross-origin-resource-policy"] == "same-origin" and headers["referrer-policy"] == "no-referrer"
         assert headers["cross-origin-opener-policy"] == "same-origin"
         rules = headers["content-security-policy"].split("; ")
-        assert {"script-src 'self'", "style-src 'self'", "connect-src 'self'", "img-src 'self'", "frame-ancestors 'none'",
+        assert {"script-src 'self'", "style-src 'self'", "connect-src 'self'", "img-src 'self'", "frame-src 'self'", "frame-ancestors 'none'",
             "base-uri 'none'",
                 "form-action 'none'", "require-trusted-types-for 'script'", "trusted-types 'none'"} == set(rules[1:])
         assert not any(name.startswith("access-control-") or name in ("server", "set-cookie") for name in headers)
+
+
+def test_the_editor_is_locked_in_by_the_server(place):
+    """Web V1: foreign code. It gets an origin of its own, may ask no server, and only KYRON's page may show it."""
+    get = lambda target, more=b"": place.raw(b"GET " + target + b" HTTP/1.1\r\n" + HOST + b"\r\n" + more + b"\r\n")  # noqa: E731
+    status, headers, _ = get(b"/editor/")
+    rules = headers["content-security-policy"].split("; ")
+    assert status == 200 and headers["x-frame-options"] == "sameorigin" and headers["cross-origin-resource-policy"] == "same-origin"
+    assert {"sandbox allow-scripts", "default-src 'none'", "connect-src 'none'", "frame-ancestors 'self'", "base-uri 'none'", "form-action 'none'"} <= set(rules)
+    assert not any(word in " ".join(rules) for word in ("allow-same-origin", "unsafe-eval", "https:", "*"))
+    status, headers, body = get(b"/editor/frame.js", b"Origin: null\r\n")
+    assert status == 200 and body and headers["cross-origin-resource-policy"] == "cross-origin" and headers["x-frame-options"] == "deny"
+    for target in (b"/editor/nothing.js", b"/editor/SOURCE.txt", b"/editor/LICENSE", b"/editor/frame.html", b"/editor/../app.js",
+                   b"/editor/vs/..%2f..%2fapp.js", b"/editor", b"/editor/vs/", b"/editor/vs/loader.js?x=1", b"/editor/vs\\loader.js"):
+        assert get(target)[0] == 404, target
+
+
+def test_a_large_file_can_be_saved_and_nothing_larger(place):
+    place.signed_in()
+    place.eren.projects = type("Projects", (), {"do": staticmethod(lambda what: {"length": len(what)})})
+    text = "save 1 " + "a" * 64 + "\n" + 'x"\n' * 330_000
+    status, _, body = place.post("/api/code", {"do": text})
+    assert status == 200 and json.loads(body) == {"length": len(text)}
+    assert place.post("/api/code", {"do": "x" * 2_300_000})[0] in (0, 413)
+    place.eren.projects.do = staticmethod(lambda what: (_ for _ in ()).throw(ValueError()))
+    assert place.post("/api/code", {"do": "format C:"})[0] == 400
 
 
 # -- refused requests ------------------------------------------------------------------------------

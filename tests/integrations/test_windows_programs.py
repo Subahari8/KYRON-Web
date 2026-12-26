@@ -440,3 +440,20 @@ def test_the_real_questions_to_windows_change_nothing_and_answer():
     for window in real.windows():
         assert isinstance(real.class_of(window), str) and isinstance(real.identity_of(window), str)
         assert real.look_of(window) in Look and real.is_cloaked(window) in (True, False)
+
+
+def test_visual_studio_code_shows_a_project_or_a_line_and_takes_no_option(tmp_path):
+    """Web V1: only for the button of the user; the arguments are fixed and every way is a full one."""
+    made, windows = programs(tmp_path, "vscode")
+    folder, file = tmp_path / "my game", tmp_path / "my game" / "--main.py"
+    assert made.show_code(folder, None, 0) and made.show_code(folder, file, 12) and made.show_code(folder, file, 0)
+    assert [arguments for _, arguments in windows.started] == [
+        [str(folder)], [str(folder), "--goto", f"{file}:12"], [str(folder), "--goto", f"{file}:1"]]
+    assert {Path(what).name for what, _ in windows.started} == {"Code.exe"}
+    for wrong in ((Path("--install-extension"), None), (folder, Path("--help"))):
+        with pytest.raises(ValueError):
+            made.show_code(*wrong, 1)
+    made.close()
+    assert not made.show_code(folder, None, 0) and len(windows.started) == 3
+    missing, nothing = programs(tmp_path / "other")
+    assert not missing.show_code(folder, None, 0) and nothing.started == []

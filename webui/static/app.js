@@ -20,7 +20,6 @@ const TOO_MANY = "Too many KYRON tabs are open. Please close some.";
 const LOOK = {Ready: "ready", Working: "working", Stopped: "stopped"}; // of EREN's core; anything else is "unknown"
 const PLACES = ["home", "create", "develop", "record", "learn", "projects", "system"]; // also the keys 1 to 7
 const TABS = ["galaxy", "notes", "flashcards"]; // in Learn
-const DOCK = ["terminal", "problems", "output", "debug"]; // in Develop, below the editor
 
 const part = name => document.getElementById(name);
 const pause = seconds => new Promise(done => setTimeout(done, seconds * 1000));
@@ -31,6 +30,7 @@ let shown = 0; // the number of the last event on the page
 let run = null; // the key of the run whose conversation is on the page
 let sending = false;
 let place = "home";
+let code_seen = false; // whether the projects are on the page already
 let left_at = document.body; // where the keyboard was before the conversation took the place of the workspace
 let frame = 0;
 let mode = ""; // KYRON's, not of the page
@@ -125,8 +125,10 @@ async function begin() {
     told = 0;
     popped = 0;
     run = key;
+    code_seen = false;
   }
   say("");
+  open_code();
   await follow(mine);
 }
 
@@ -609,6 +611,7 @@ function show_place(name) {
   draw();
   measure();
   count_stars();
+  open_code();
 }
 
 function go(name) {
@@ -1389,9 +1392,7 @@ function draw() {
 // -- start ----------------------------------------------------------------------------------------------------
 
 for (const way of document.querySelectorAll(".go")) way.addEventListener("click", () => go(way.dataset.place));
-for (const all of [TABS, DOCK]) {
-  for (const name of all) part("tab-" + name).addEventListener("click", () => show_tab(name, all));
-}
+for (const name of TABS) part("tab-" + name).addEventListener("click", () => show_tab(name, TABS));
 part("to-galaxy").addEventListener("click", () => {
   show_tab("galaxy", TABS);
   go("learn");
@@ -1454,7 +1455,7 @@ part("close-missions").addEventListener("click", () => {
   part("show-missions").focus();
 });
 addEventListener("keydown", event => {
-  if (part("apps").open || part("alerts").open) return; // the window in front has the keyboard; the browser closes it with Escape
+  if (part("apps").open || part("alerts").open || part("projects").open || part("name-file").open) return; // the window in front has the keyboard; the browser closes it with Escape
   if (event.ctrlKey && event.key.toLowerCase() === "k") {
     event.preventDefault();
     talk(!document.body.classList.contains("open"));
@@ -2102,10 +2103,371 @@ part("sure-yes").addEventListener("click", async () => {
   part("close-alerts").focus();
 });
 
+// -- Develop: the user's code projects. KYRON gives numbers for what it shows; the page never sends the way to a file.
+// The editor is foreign code in a locked frame: it gets the text of a file and gives it back, and knows nothing else.
+
+const files_open = new Map(); // number: {name, way, mark, dirty, fixed, saving, again, close}
+const frame_waits = []; // for the editor, until it is ready
+let projects = [];
+let file_now = null;
+let line_now = 1;
+let folder_now = 0; // where a new file goes
+let folder_name = "";
+let frame_ready = false;
+let note_act = null;
+
+async function ask_code(what) { // returns the data; also when it could not be done, with the "problem"
+  const mine = session;
+  if (key === null) return {problem: "Not signed in. Press Enter in KYRON's window for a new link."};
+  try {
+    const reply = await ask("code", {do: what});
+    if (mine !== session) return {problem: "KYRON was started again. Please try once more."};
+    if (reply.status === 200) return reply.data;
+    if (reply.status === 401) end(SESSION_ENDED);
+    return {problem: reply.data.error};
+  } catch {
+    return {problem: "No connection to KYRON. Your text is still here."};
+  }
+}
+
+function icon_of(name) {
+  const icon = part("wide").firstElementChild.cloneNode(true);
+  icon.querySelector("use").setAttribute("href", "#i-" + name);
+  return icon;
+}
+
+function button_of(text, icon, act) {
+  const button = document.createElement("button");
+  const words = document.createElement("span");
+  button.type = "button";
+  words.textContent = button.title = text;
+  button.append(icon_of(icon), words);
+  button.addEventListener("click", act);
+  return button;
+}
+
+function code_note(text, label = "", act = null) { // one line over the text, with one way out at most
+  part("code-note").hidden = !text;
+  part("code-note").querySelector("p").textContent = text;
+  part("note-act").hidden = !act;
+  part("note-act").textContent = label;
+  note_act = act;
+}
+
+function to_editor(content) {
+  if (frame_ready) part("code-frame").contentWindow.postMessage(content, "*"); // only the text of a file the user has opened
+  else frame_waits.push(content);
+}
+
+async function open_code() { // when Develop is opened for the first time, and once more after a new start of KYRON
+  if (place !== "develop" || key === null || code_seen) return;
+  code_seen = true;
+  if (!part("code-frame").getAttribute("src")) part("code-frame").src = "/editor/"; // before the first file: it takes a moment
+  show_projects(await ask_code("show"));
+}
+
+function show_projects(data) { // returns whether it worked
+  if (data.problem) {
+    if (part("projects").open) part("projects-problem").textContent = data.problem;
+    else code_note(data.problem);
+    if (!data.projects) return false;
+  } else part("projects-problem").textContent = "";
+  const before = projects[0] && projects[0].key;
+  projects = data.projects;
+  const now = projects[0];
+  part("project-now").textContent = now ? now.name : "Choose a project";
+  part("project-side").textContent = now ? now.name : "No project is open.";
+  part("new-file").disabled = !now;
+  part("no-project").hidden = !!now;
+  part("project-list").replaceChildren(...projects.map(one => {
+    const line = document.createElement("li"), use = document.createElement("button"), forget = document.createElement("button");
+    const name = document.createElement("b"), where = document.createElement("small");
+    name.textContent = one.name;
+    where.textContent = one.folder;
+    use.type = forget.type = "button";
+    use.append(name, where);
+    use.addEventListener("click", async () => {
+      if (show_projects(await ask_code("project " + one.key))) part("projects").close();
+    });
+    forget.textContent = "Take off the list";
+    forget.title = "The folder itself stays as it is";
+    forget.addEventListener("click", async () => show_projects(await ask_code("forget " + one.key)));
+    line.append(use, forget);
+    return line;
+  }));
+  show_recent(data.recent);
+  if (!now) part("tree").replaceChildren();
+  else if (now.key !== before || !part("tree").childElementCount) show_tree();
+  code_ways();
+  return true;
+}
+
+function show_recent(recent) {
+  part("no-recent").hidden = recent.length > 0;
+  part("recent-files").replaceChildren(...recent.slice(0, 5).map(one => {
+    const line = document.createElement("li");
+    line.append(button_of(one.name, "file", () => open_file(one.key)));
+    line.firstChild.title = one.way;
+    line.firstChild.dataset.file = one.key;
+    return line;
+  }));
+  mark_file();
+}
+
+function show_tree() {
+  folder_now = projects[0].key;
+  folder_name = projects[0].name;
+  fill_folder(part("tree"), projects[0].key);
+}
+
+async function fill_folder(list, number) {
+  const data = await ask_code("folder " + number);
+  if (data.problem) {
+    code_note(data.problem);
+    return;
+  }
+  list.replaceChildren(...data.lines.map(one => {
+    const line = document.createElement("li");
+    if (!one.folder) {
+      line.append(button_of(one.name, "file", () => open_file(one.key)));
+      line.firstChild.dataset.file = one.key;
+      return line;
+    }
+    const button = button_of(one.name, "projects", () => {
+      const inner = line.querySelector("ul");
+      folder_now = one.key;
+      folder_name = one.name;
+      button.setAttribute("aria-expanded", !inner);
+      if (inner) {
+        inner.remove();
+        return;
+      }
+      line.append(document.createElement("ul"));
+      line.lastChild.dataset.folder = one.key;
+      fill_folder(line.lastChild, one.key);
+    });
+    button.setAttribute("aria-expanded", false);
+    line.append(button);
+    return line;
+  }));
+  if (data.more || !data.lines.length) {
+    const more = document.createElement("small");
+    more.textContent = data.more ? "There is more than can be shown here." : "Nothing here yet.";
+    list.append(more);
+  }
+  mark_file();
+}
+
+function mark_file() {
+  for (const one of document.querySelectorAll("#tree [data-file], #recent-files [data-file]")) one.setAttribute("aria-current", Number(one.dataset.file) === file_now);
+}
+
+async function open_file(number, line = 0) {
+  const known = files_open.get(number);
+  if (known && known.dirty) { // what was typed here counts
+    choose_file(number);
+    return;
+  }
+  const data = await ask_code("open " + number);
+  if (data.problem) {
+    code_note(data.problem);
+    return;
+  }
+  if (files_open.get(number)?.dirty) return; // typed while KYRON was reading
+  code_note(data.fixed);
+  files_open.set(number, {name: data.name, way: data.way, mark: data.mark, dirty: false, fixed: data.fixed !== "", saving: false, again: false});
+  to_editor({do: "open", key: number, name: data.name, text: data.text, fixed: data.fixed !== "", line});
+  file_now = number;
+  line_now = line || 1;
+  show_files();
+  const state = await ask_code("show");
+  if (!state.problem) show_recent(state.recent);
+}
+
+function keyboard_to_editor() { // only when the editor is ready: a frame that is still loading takes the keyboard and loses it
+  if (place !== "develop" || document.body.classList.contains("open") || document.querySelector("dialog[open]")) return;
+  part("code-frame").blur();
+  part("code-frame").focus();
+  to_editor({do: "focus"});
+}
+
+function choose_file(number) {
+  file_now = number;
+  code_note("");
+  if (number !== null) to_editor({do: "show", key: number});
+  show_files();
+}
+
+function show_files() { // the tabs over the text, and what depends on the present file
+  part("open-files").replaceChildren(...[...files_open].map(([number, one]) => {
+    const line = document.createElement("li"), shut = document.createElement("button"), name = document.createElement("button"), words = document.createElement("span");
+    name.type = shut.type = "button";
+    words.textContent = one.name;
+    name.title = one.way + (one.dirty ? " (not saved)" : "");
+    name.append(words);
+    name.addEventListener("click", () => choose_file(number));
+    shut.className = "shut";
+    shut.setAttribute("aria-label", "Close " + one.name);
+    shut.append(icon_of("close"));
+    shut.addEventListener("click", () => close_file(number, false));
+    if (number === file_now) line.dataset.now = "";
+    if (one.dirty) line.dataset.unsaved = "";
+    line.append(name, shut);
+    return line;
+  }));
+  part("code-frame").hidden = file_now === null;
+  part("no-file").hidden = file_now !== null;
+  mark_file();
+  code_ways();
+}
+
+const ask_first = event => event.preventDefault(); // Ctrl+W and a new load belong to Brave; it asks the user
+
+function code_ways() {
+  // only while something is unsaved: merely listening makes every new load slower
+  if ([...files_open.values()].some(one => one.dirty)) addEventListener("beforeunload", ask_first);
+  else removeEventListener("beforeunload", ask_first);
+  const now = files_open.get(file_now);
+  part("code-place").textContent = now ? now.way + ", line " + line_now + (now.dirty ? ", not saved" : "") : "";
+  part("save-file").disabled = !now || !now.dirty;
+  part("in-vscode").disabled = !projects.length;
+}
+
+function close_file(number, sure) {
+  const one = files_open.get(number);
+  if (one.dirty && !sure) {
+    choose_file(number);
+    code_note(one.name + " is not saved.", "Close it without saving", () => close_file(number, true));
+    return;
+  }
+  files_open.delete(number);
+  to_editor({do: "close", key: number});
+  if (number === file_now) choose_file(files_open.size ? [...files_open.keys()].pop() : null);
+  else show_files();
+}
+
+function save_file(number) {
+  const one = files_open.get(number);
+  if (!one || one.fixed) return;
+  one.again = one.saving; // typed and saved once more while KYRON is still writing
+  if (one.saving || !one.dirty) return;
+  one.saving = true;
+  to_editor({do: "text", key: number});
+}
+
+async function write_file(number, text, version) {
+  const one = files_open.get(number);
+  if (!one || !one.saving) return; // nobody asked for it
+  const data = await ask_code("save " + number + " " + one.mark + "\n" + text);
+  one.saving = false;
+  if (data.problem) {
+    if (files_open.get(number) !== one) return;
+    choose_file(number);
+    code_note(data.problem, data.problem.startsWith("This file was changed") ? "Load it again and lose my text" : "", () => {
+      one.dirty = false;
+      open_file(number);
+    });
+    if (!data.problem.startsWith("This file was changed")) part("note-act").hidden = true;
+    return;
+  }
+  one.mark = data.mark;
+  to_editor({do: "saved", key: number, version});
+  if (number === file_now) code_note("");
+  if (one.again) {
+    one.again = false;
+    one.saving = true;
+    to_editor({do: "text", key: number});
+  }
+}
+
+addEventListener("message", event => { // only from the editor's frame; what it says is text and never becomes code
+  const frame = part("code-frame").contentWindow, said = event.data;
+  if (!frame || event.source !== frame || typeof said !== "object" || said === null) return;
+  const one = files_open.get(said.key);
+  if (said.is === "ready") {
+    frame_ready = true;
+    for (const content of frame_waits.splice(0)) to_editor(content);
+  } else if (said.is === "broken") code_note("The editor could not be loaded. Please load the page again.");
+  else if (said.is === "save") save_file(file_now);
+  else if (said.is === "talk") talk(!document.body.classList.contains("open"));
+  else if (said.is === "text" && one && typeof said.text === "string") write_file(said.key, said.text, said.version);
+  else if (said.is === "changed" && one) {
+    one.dirty = said.dirty === true;
+    show_files();
+  } else if (said.is === "opened") {
+    if (said.key === file_now) keyboard_to_editor();
+  } else if (said.is === "place" && said.key === file_now && Number.isInteger(said.line)) {
+    line_now = said.line;
+    code_ways();
+  }
+});
+addEventListener("keydown", event => {
+  if (place !== "develop" || !event.ctrlKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== "s") return;
+  event.preventDefault();
+  save_file(file_now);
+});
+part("save-file").addEventListener("click", () => save_file(file_now));
+part("note-act").addEventListener("click", () => {
+  const act = note_act;
+  code_note("");
+  if (act) act();
+});
+part("note-no").addEventListener("click", () => code_note(""));
+part("in-vscode").addEventListener("click", async () => {
+  const now = files_open.get(file_now);
+  if (now && now.dirty) {
+    code_note("Please save first, so that Visual Studio Code shows the same text.");
+    return;
+  }
+  const data = await ask_code("vscode " + (now ? file_now + " " + line_now : projects[0].key + " 0"));
+  code_note(data.problem || "");
+});
+part("wide").addEventListener("click", () => {
+  part("wide").setAttribute("aria-pressed", document.body.classList.toggle("wide"));
+});
+for (const button of part("side-tabs").children) button.addEventListener("click", () => {
+  part("bench").dataset.side = button.dataset.side;
+  for (const other of part("side-tabs").children) other.setAttribute("aria-pressed", other === button);
+});
+part("choose-project").addEventListener("click", () => {
+  part("projects-problem").textContent = "";
+  part("projects").showModal();
+  if (key === null) part("projects-problem").textContent = "Not signed in. Press Enter in KYRON's window for a new link.";
+});
+part("close-projects").addEventListener("click", () => part("projects").close());
+for (const [form, field, word] of [["new-project", "new-name", "new "], ["add-project", "add-folder", "add "]]) part(form).addEventListener("submit", async event => {
+  event.preventDefault();
+  const words = part(field).value.trim();
+  if (!words || !show_projects(await ask_code(word + words))) return;
+  part(field).value = "";
+  part("projects").close();
+});
+part("new-file").addEventListener("click", () => {
+  part("file-problem").textContent = "";
+  part("file-where").textContent = "Its name, in the folder " + folder_name;
+  part("name-file").showModal();
+});
+part("close-name-file").addEventListener("click", () => part("name-file").close());
+part("file-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const words = part("file-name").value.trim(), where = folder_now;
+  if (!words) return;
+  const data = await ask_code("file " + where + " " + words);
+  part("file-problem").textContent = data.problem || "";
+  if (data.problem) return;
+  part("file-name").value = "";
+  part("name-file").close();
+  const list = document.querySelector(`#tree [data-folder="${where}"]`);
+  await fill_folder(list || part("tree"), list ? where : projects[0].key);
+  open_file(data.key);
+});
+
 function arrive() { // at the start, with a new link in the same tab, or with "back"
   const code = location.hash.length > 1 && !location.hash.startsWith("#/");
   part("apps").close();
   part("alerts").close();
+  part("projects").close();
+  part("name-file").close();
   show_place(code ? "home" : asked());
   return code;
 }

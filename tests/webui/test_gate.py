@@ -328,3 +328,26 @@ def test_code_and_key_are_not_shown_by_accident(sign_in, door):
     code = sign_in.new_code()
     key = sign_in.exchange(code)
     assert not any(value in f"{sign_in!r} {door!r}" for value in (code, key))
+
+
+# -- the code editor (Web V1) ----------------------------------------------------------------------
+
+
+def test_the_locked_frame_gets_only_its_public_files(door, key):
+    """Its origin is "null", as that of any foreign page: that must open nothing of KYRON itself."""
+    null = ("Origin", "null")
+    admitted = door.admit("GET", "/editor/vs/loader.js", [HOST, null])
+    assert (admitted.route, admitted.file, admitted.length) == (Route.EDITOR_FILE, "/editor/vs/loader.js", 0)
+    for method, target in (("GET", "/"), ("GET", "/app.js"), ("GET", "/editor/"), ("POST", "/api/code"), ("POST", "/api/message")):
+        assert refused(door.admit, method, target, [HOST, null, JSON, length(), key]).status == 403
+    assert refused(door.admit, "GET", "/editor/vs/loader.js", [HOST, ("Origin", "https://evil.example")]).status == 403
+    assert refused(door.admit, "POST", "/editor/vs/loader.js", [HOST, ORIGIN, JSON, length(), key]).status == 405
+
+
+def test_code_needs_the_key_and_may_be_longer_than_a_message(door, key):
+    assert door.admit("POST", "/api/code", [HOST, ORIGIN, JSON, key, length(gate.MAX_CODE)]).route is Route.CODE
+    assert refused(door.admit, "POST", "/api/code", [HOST, ORIGIN, JSON, key, length(gate.MAX_CODE + 1)]).status == 413
+    assert refused(door.admit, "POST", "/api/code", [HOST, ORIGIN, JSON, length()]).status == 401
+    assert refused(door.admit, "POST", "/api/code", [HOST, JSON, key, length()]).status == 403
+    long = "x" * (gate.MAX_BODY + 1)
+    assert door.value(Route.CODE, json.dumps({"do": long}).encode()) == long

@@ -266,6 +266,23 @@ class Programs:
             return self._done(name, LaunchResult(Launch.HANDED_OVER))  # a new tab is no new window: nothing to wait for
         return self._done(name, self._wait(program, path, before, process, stop or threading.Event()))
 
+    def show_code(self, folder: Path, file: Path | None, line: int) -> bool:
+        """Show a folder, or a file at a line, in Visual Studio Code; return whether Windows has started it.
+
+        Raises:
+            ValueError: If a way is not a full one, which alone can never be taken for an option.
+        """
+        if not folder.is_absolute() or file is not None and not file.is_absolute():
+            raise ValueError("only full ways can be given to Visual Studio Code")
+        presence, path = self._find(PROGRAMS["vscode"])
+        if presence is not Presence.INSTALLED or path is None or self._closing.is_set():
+            return False
+        try:
+            self._windows.spawn(path, [str(folder)] if file is None else [str(folder), "--goto", f"{file}:{max(line, 1)}"])
+        except OSError:
+            return False
+        return True
+
     def switch(self, name: str) -> bool | None:
         """Bring the last used window of ``name`` to the front.
 

@@ -4,6 +4,9 @@ It listens on 127.0.0.1 and nowhere else, on one fixed port that it does not sha
 is allowed, ``webui.messages`` talks to EREN; here are only connections, limits and answers. The page is four
 files, read once at the start; no address in a request ever becomes a path.
 
+The code editor (Monaco, foreign code) is a page of its own in a frame. Its rules lock it in: it cannot reach KYRON's page
+or key, asks nothing of any server, and only passes text to KYRON's page. So the rules of KYRON's own page stay strict.
+
 Python's own web server is not used: it shares its port, looks up the computer's name, changes some addresses
 before anybody can check them, accepts odd requests, and limits only each pause, not the whole time.
 
@@ -25,13 +28,14 @@ from pathlib import Path
 from eren.core.contracts import ErenUnavailableError, InvalidRequestError
 from eren.core.web_facade import SettingsProblem
 from webui.diagnostics import describe
-from webui.gate import ADDRESS, MAX_BODY, PORT, Gate, Refused, Route, SignIn
+from webui import gate
+from webui.gate import ADDRESS, EDITOR, MAX_BODY, PORT, Gate, Refused, Route, SignIn
 from webui.messages import WAIT_SECONDS, Messages, Updates
 
 _LOGGER = logging.getLogger(__name__)
 
 MAX_HEAD = 16 * 1024  # bytes of the first line and all header lines
-MAX_CONNECTIONS = 8
+MAX_CONNECTIONS = 16  # Brave opens six for the page and six more for the editor in its frame
 MAX_WAITING = 4  # pages waiting for news; the other places stay free for messages
 REQUEST_SECONDS = 10.0  # until a request has arrived completely, and again until its answer is taken
 SLOW_SECONDS = 1.0  # a wrong code or key is answered later
@@ -48,13 +52,17 @@ _HEADER_LINE = re.compile(rb"([!#$%&'*+\-.^_`|~0-9A-Za-z]+):[ \t]*+([\t\x20-\x7e
 _WORDS = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found",
           405: "Method Not Allowed", 411: "Length Required", 413: "Content Too Large", 415: "Unsupported Media Type",
           500: "Internal Server Error", 503: "Service Unavailable"}
-_HEADERS = ("Connection: close", "Cache-Control: no-store",
-            "X-Content-Type-Options: nosniff", "X-Frame-Options: DENY", "Referrer-Policy: no-referrer",
-            "Cross-Origin-Resource-Policy: same-origin", "Cross-Origin-Opener-Policy: same-origin",
+_ALWAYS = ("Connection: close", "Cache-Control: no-store", "X-Content-Type-Options: nosniff", "Referrer-Policy: no-referrer",
+           "Cross-Origin-Opener-Policy: same-origin")
+_HEADERS = (*_ALWAYS, "X-Frame-Options: DENY", "Cross-Origin-Resource-Policy: same-origin",
             "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-            "img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; "
+            "img-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; "
             # the browser itself refuses foreign code and text that would become code
             "require-trusted-types-for 'script'; trusted-types 'none'")
+
+# the editor's files hold nothing private; its frame has no origin of its own, so for the browser it is a foreign page
+_EDITOR_FILE_HEADERS = (*_ALWAYS, "X-Frame-Options: DENY", "Cross-Origin-Resource-Policy: cross-origin",
+                        "Content-Security-Policy: default-src 'none'; frame-ancestors 'none'")
 
 STATIC = Path(__file__).resolve().parent / "static"
 _FILES = {Route.PAGE: ("index.html", "text/html"), Route.SCRIPT: ("app.js", "text/javascript"),
@@ -75,6 +83,7 @@ class _Content:
 
     kind: str
     body: bytes
+    headers: tuple[str, ...] = _HEADERS
 
 
 class _Gone(Exception):
@@ -147,7 +156,7 @@ class LocalServer:
         Raises:
             PageMissing: If a file of the page cannot be read.
         """
-        self._files = _files()
+        self._files, self._editor = _files(), _editor_files()
         self._messages, self._gate, self._sign_in, self._lost = messages, Gate(sign_in), sign_in, lost
         self._port = PORT if port is None else port
         self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -266,7 +275,7 @@ class LocalServer:
             admitted = self._gate.admit(*_parsed(head))
             name = admitted.route.value
             body = _body(client, rest, admitted.length, deadline)
-            status, content = 200, self._result(client, admitted.route, body)
+            status, content = 200, self._editor_part(admitted.file) if name.startswith("editor") else self._result(client, admitted.route, body)
         except Refused as refusal:
             if refusal.slow:
                 self._stopping.wait(SLOW_SECONDS)
@@ -276,7 +285,7 @@ class LocalServer:
         except Exception as error:  # noqa: BLE001 - one broken request must not end the others
             _LOGGER.error("A request failed: %s.", describe(error))
             status, content = 500, _json({"error": "KYRON Web could not handle this. The log names the kind of error."})
-        _LOGGER.log(logging.DEBUG if name in (Route.UPDATES.value, Route.SYSTEM.value, Route.MISSIONS.value, Route.PICTURE.value) and status == 200 else logging.INFO,
+        _LOGGER.log(logging.DEBUG if name in (Route.UPDATES.value, Route.SYSTEM.value, Route.MISSIONS.value, Route.PICTURE.value, Route.EDITOR_FILE.value) and status == 200 else logging.INFO,
                     "Request: %s %d.", name, status)
         return status, content
 
@@ -306,6 +315,8 @@ class LocalServer:
             return self._galaxy(route, value)
         if route is Route.EXPERIENCE:
             return self._experience(value)
+        if route is Route.CODE:
+            return self._code(value)
         if route is Route.HEALTH:
             if value not in ("show", "check"):
                 raise Refused(400, "The content is not as expected.")
@@ -328,6 +339,19 @@ class LocalServer:
             raise Refused(400, "The message is empty or too long.") from None
         except ErenUnavailableError:
             raise Refused(503, "EREN takes no messages now.") from None
+
+    def _editor_part(self, file: str) -> _Content:
+        """Return the page of the editor, or one of its files if the name is exactly a known one."""
+        found = self._editor.get(file or EDITOR)
+        if found is None:
+            raise Refused(404, "There is nothing here.")
+        return found if file else _Content(found.kind, found.body, _editor_page_headers())
+
+    def _code(self, value: str) -> _Content:
+        try:
+            return _json(self._messages.code(value))
+        except ValueError:
+            raise Refused(400, "The content is not as expected.") from None
 
     def _galaxy(self, route: Route, value: str) -> _Content:
         """Look behind the Knowledge Galaxy, or open or make something there. ``value`` is a fixed place or a number, never a path."""
@@ -435,13 +459,32 @@ def _files() -> dict[Route, _Content]:
     return found
 
 
+def _editor_files() -> dict[str, _Content]:
+    """Read the editor's page and files, each under the address that asks for it."""
+    kinds, folder = {".js": "text/javascript", ".css": "text/css"}, STATIC / "editor"
+    try:
+        found = {EDITOR + path.relative_to(folder).as_posix(): _Content(kinds[path.suffix], path.read_bytes(), _EDITOR_FILE_HEADERS)
+                 for path in folder.rglob("*") if path.suffix in kinds}
+        return {EDITOR: _Content("text/html", (folder / "frame.html").read_bytes()), **found}
+    except OSError as error:
+        raise PageMissing("A part of KYRON Web's page is missing (the code editor).") from error
+
+
+def _editor_page_headers() -> tuple[str, ...]:
+    files = gate.ORIGIN + EDITOR
+    return (*_ALWAYS, "X-Frame-Options: SAMEORIGIN", "Cross-Origin-Resource-Policy: same-origin",
+            f"Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src {files} blob:; worker-src blob:; "
+            f"style-src {files} 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; "
+            "frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+
+
 def _json(content: dict[str, object]) -> _Content:
     return _Content("application/json", json.dumps(content).encode("ascii"))
 
 
 def _response(status: int, content: _Content) -> bytes:
     kind = content.kind if content.kind.startswith(("image/", "application/octet")) else f"{content.kind}; charset=utf-8"
-    lines = (f"HTTP/1.1 {status} {_WORDS[status]}", f"Content-Type: {kind}", *_HEADERS,
+    lines = (f"HTTP/1.1 {status} {_WORDS[status]}", f"Content-Type: {kind}", *content.headers,
              f"Content-Length: {len(content.body)}")
     return "\r\n".join(lines).encode("ascii") + b"\r\n\r\n" + content.body
 
