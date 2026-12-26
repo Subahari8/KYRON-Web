@@ -124,11 +124,12 @@ class WebFacade(ErenFacade):
     def submit(self, request: ErenRequest) -> int:
         """Queue ``request``. If it only says "stop", also end the present work now, without waiting for it."""
         stop = isinstance(request, ErenRequest) and is_stop(request.text)
+        aside = stop and self._downloads is not None and self._downloads.stop_automatic()  # it belongs to no message
         with self._lock:
             now = self._current
             if stop:
                 self._stopped_before = self._last_id + 1
-                self._stops.append((now is not None, self._pending))
+                self._stops.append((now is not None or aside, self._pending))
         try:
             number = super().submit(request)
         except Exception:

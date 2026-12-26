@@ -111,11 +111,11 @@ class Notifications:
                                "text": note.text, "read": note.read} for note in reversed(self._history.notes)],
                     "quiet": self._history.quiet_since is not None, "problem": NOT_SAVED if self._saving_fails else ""}
 
-    def add(self, level: str, source: str, text: str) -> None:
-        """Keep one notification. ``text`` must hold nothing private."""
+    def add(self, level: str, source: str, text: str, *, every_time: bool = False) -> None:
+        """Keep one notification. ``text`` must hold nothing private. ``every_time``: also if the same was just told."""
         with self._lock:
             now, notes = self._now(), self._history.notes
-            if any(note.text == text and note.source == source and now - note.time < AGAIN for note in notes):
+            if not every_time and any(note.text == text and note.source == source and now - note.time < AGAIN for note in notes):
                 return
             number = self._history.last + 1
             self._history = replace(self._history, last=number)
@@ -199,6 +199,19 @@ class Notifications:
         """A download is finished; ``waiting``: how many finished ones are in the folder now. No name is kept."""
         many = f" {waiting} finished files are in E:\\Downloads now." if waiting > 1 else ""
         self.add(INFORMATION, "Downloads", f"A download is ready.{many}")
+
+    def downloads_sorted(self, moved: int, stay: int) -> None:
+        """Downloads were sorted by themselves; ``stay``: how many of them could not be sorted. No name is kept."""
+        parts = [f"{moved} download{'s were' if moved > 1 else ' was'} sorted into your E workspace."] if moved else []
+        if stay:
+            parts.append(f"{stay} download{'s stay' if stay > 1 else ' stays'} in E:\\Downloads. Say \"organise my downloads\" to see why.")
+        if parts:
+            self.add(INFORMATION, "Downloads", " ".join(parts), every_time=True)
+
+    def download_setting_unusable(self) -> None:
+        """Whether downloads are sorted automatically could not be read."""
+        self.add(WARNING, "Downloads", "The setting for automatic sorting could not be used, so downloads are not sorted automatically. An unreadable "
+                 "file was kept, not deleted.")
 
     def download_unclear(self) -> None:
         """Defender did not clearly find a download clean."""

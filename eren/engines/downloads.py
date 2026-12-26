@@ -1,4 +1,5 @@
-"""Finished downloads: notice them, check them, and sort them after a clear yes (Web M5-E1).
+"""Finished downloads: notice them, check them, and sort them after a clear yes (Web M5-E1), or by themselves if the
+user has turned that on (Web M5-E3).
 
 The seventh engine file that uses ``integrations.windows`` (Owner decisions DL-1 to DL-6 of 2026-12-25).
 
@@ -8,6 +9,7 @@ The seventh engine file that uses ``integrations.windows`` (Owner decisions DL-1
   empty and has no temporary name. Its time says nothing: Neat Download Manager lets it stand still while the file grows.
 * **Sorted** is only what Defender finds nothing in, and whose content fits its ending. Everything else stays.
 * **Nothing is deleted, overwritten or opened.** Directly before the move it must still be the file that was checked.
+* The same checks count for both ways. What is sorted by itself is only what has just arrived, never what lay there.
 * **Privacy.** Names go into EREN's answer only. A mission holds a number, and nothing here logs a name.
 """
 
@@ -102,6 +104,9 @@ class _Move:
     mark: Mark
 
 
+Identity = tuple[int, int]  # of a file on its drive; it stays the same when the file is renamed
+
+
 class Downloads:
     """Watches, checks and moves."""
 
@@ -121,12 +126,20 @@ class Downloads:
         self._plans: dict[int, tuple[_Move, ...]] = {}  # never more than one
         self._done: tuple[_Move, ...] = ()  # of the last run, for "undo"
         self.report: tuple[tuple[str, str], ...] = ()  # name and problem, of the last run
+        self.moved = 0  # how many files the last run has moved
+        self._arrived: Callable[[frozenset[Identity]], bool] = lambda new: False
+        self._looked: Callable[[], None] = lambda: None
         self._ended = threading.Event()
         self._watcher = threading.Thread(target=self._watch, name=WATCH_NAME, daemon=True)
         self.executor = DownloadExecutor(self)
 
-    def begin(self) -> None:
-        """KYRON starts: watch the folder from now on."""
+    def begin(self, arrived: Callable[[frozenset[Identity]], bool] | None = None, looked: Callable[[], None] | None = None) -> None:
+        """KYRON starts: watch the folder from now on.
+
+        ``arrived`` gets what has just finished and returns whether it takes care of it; otherwise ``notify`` is called.
+        ``looked`` is called after every look. Both are called on the watcher's thread.
+        """
+        self._arrived, self._looked = arrived or self._arrived, looked or self._looked
         if not self._ended.is_set() and not self._watcher.is_alive():
             self._watcher.start()
 
@@ -208,17 +221,27 @@ class Downloads:
                                                          for one in seen.values())} | set(new)
         if new:
             _LOGGER.info("%d download(s) finished.", len(new))
-            self._notify(len(ready))
+            if not self._arrived(frozenset((mark.volume, mark.number) for mark in new)):
+                self._notify(len(ready))
+        self._looked()
+
+    def still(self, files: frozenset[Identity]) -> tuple[frozenset[Identity], frozenset[Identity]]:
+        """Return which of ``files`` are finished now, and which are in the folder at all."""
+        with self._lock:
+            seen = {(one.mark.volume, one.mark.number): (name, one) for name, one in self._seen.items()}
+        there = files & seen.keys()
+        return frozenset(one for one in there if self._finished(*seen[one])), there
 
     # -- checking ----------------------------------------------------------------------------------------------------
 
-    def propose(self) -> Proposal | None:
-        """Check every finished file and say what would be moved. Moves nothing. ``None`` without the folder."""
+    def propose(self, only: frozenset[Identity] | None = None) -> Proposal | None:
+        """Check every finished file, or ``only`` these, and say what would be moved. Moves nothing. ``None`` without the folder."""
+        self.moved = 0
         listing = self.look()
         if not listing.there or not _is_there(self._workspace):
             return None
         with self._lock:
-            seen = dict(self._seen)
+            seen = {name: one for name, one in self._seen.items() if only is None or (one.mark.volume, one.mark.number) in only}
         ready = [name for name, one in seen.items() if self._finished(name, one)]
         moves: list[_Move] = []
         shown: list[tuple[str, str]] = []
@@ -294,10 +317,10 @@ class Downloads:
 
     # -- moving, on the mission worker ----------------------------------------------------------------------------------
 
-    def forget(self) -> None:
-        """There was no yes: nothing is moved."""
+    def forget(self, number: int) -> None:
+        """There was no yes to this proposal: nothing of it is moved."""
         with self._lock:
-            self._plans = {}
+            self._plans.pop(number, None)
 
     def take(self, number: int) -> tuple[_Move, ...] | None:
         """Return the checked moves behind ``number``; they count once."""
@@ -321,7 +344,7 @@ class Downloads:
             if not self._windows.add_mark(move.target):
                 report.append((_shown(os.path.basename(move.target)), "it was moved, but Windows' mark could not be added"))
         with self._lock:
-            self._done, self.report = tuple(done), tuple(report)
+            self._done, self.report, self.moved = tuple(done), tuple(report), len(done)
         return len(done), left
 
     def undo(self, stopped: Callable[[], bool]) -> tuple[int, int]:
@@ -350,6 +373,11 @@ class Downloads:
         """Return how many files the last run has moved."""
         with self._lock:
             return len(self._done)
+
+    def last(self) -> tuple[tuple[str, str], ...]:
+        """Return the files of the last run, as name and category. Names are for EREN's answer only."""
+        with self._lock:
+            return tuple((_shown(os.path.basename(move.target)), os.path.basename(os.path.dirname(move.target))) for move in self._done)
 
     def _move(self, move: _Move) -> str:
         """Move one file, never over another one; return why not, or an empty text."""

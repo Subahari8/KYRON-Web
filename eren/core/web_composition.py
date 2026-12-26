@@ -28,6 +28,7 @@ from pathlib import Path
 from eren.ai.web import WebAIService, WebRuntime, create_web_ai
 from eren.conversation.continuity import BriefingDateStore
 from eren.conversation.handler import RequestHandler
+from eren.conversation.modes import GAMING
 from eren.core.facade import _LazyBrain
 from eren.core.web_apps import AppControl
 from eren.core.web_backups import ManagedBackups
@@ -59,6 +60,7 @@ from eren.files.service import FileDiscovery
 from eren.memory.user_memory import UserMemory
 from shared.configuration.experimental_paths import ExperimentalPaths
 from shared.configuration.original_guard import PathIsolationError, guard_is_active
+from shared.storage.downloads import DownloadSettingStore
 from shared.storage.file_index import FileIndex
 from shared.storage.games import GameListStore
 from shared.storage.notifications import NotificationStore
@@ -142,6 +144,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     applications = create_applications(_required(paths, planned, "apps_config"))
     sites = _required(paths, planned, "web_config")
     own_games = _required(paths, planned, "games_config")
+    sorting = _required(paths, planned, "downloads_config")
     protected = protected_files(paths)  # so that no crash and no recovery brings deleted data back
     paths.verify()
     runtime, chat = create_ai()
@@ -163,6 +166,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     manager = MissionManager(registry, MissionStore(missions, protected=protected["missions"]))
     apps = AppControl(applications, manager, sites)
     system = create_system()
+    modes = ModeControl(system, apps.answer, runtime, games=create_games(own_games, system), notes=centre)
     return WebFacade(
         RequestHandler(_LazyBrain()),
         missions=manager,
@@ -174,8 +178,9 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         power=PowerControl(power, windows, manager),
         steps=StepControl(),
         notifications=centre,
-        downloads=DownloadControl(downloads, manager, unclear=centre.download_unclear),
-        modes=ModeControl(system, apps.answer, runtime, games=create_games(own_games, system), notes=centre),
+        downloads=DownloadControl(downloads, manager, notes=centre, setting=DownloadSettingStore(sorting),
+                                  gaming=lambda: modes.mode == GAMING),
+        modes=modes,
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
         memory=UserMemory(memory, protected=protected["memory"], backups=ManagedBackups(paths)),
