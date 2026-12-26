@@ -1272,7 +1272,7 @@ def test_create_and_its_conversation_fit_every_size(create, site, width, height)
 
 # -- the workspace Develop ---------------------------------------------------------------------------
 
-PANELS = ["Project files", "Recent files", "Code snippets", "EREN", "Problems", "Tests", "Git"]  # since Web V1; the editor itself has no title
+PANELS = ["Project files", "Recent files", "Code snippets", "Output", "EREN", "Problems", "Tests", "Git"]  # since Web V1; the editor itself has no title
 
 
 @pytest.fixture
@@ -1320,17 +1320,17 @@ def test_the_header_of_develop_is_at_the_top_at_every_size(develop, width, heigh
     assert develop.run("(e => e.scrollHeight <= e.clientHeight)(document.getElementById('place-develop'))")
 
 
-def test_running_testing_and_debugging_cannot_be_used_yet(develop):
+def test_without_a_project_nothing_can_be_run_and_debugging_says_why_not(develop):
     names = "[...document.querySelectorAll('#runs button')].map(e => [e.innerText, e.disabled])"
-    assert develop.run(names) == [[name, True] for name in ("Run", "Test", "Debug")]
-    assert "next step" in develop.run("document.getElementById('runs').getAttribute('aria-label')")
+    assert develop.run(names) == [[name, True] for name in ("Run", "Test", "Debug")]  # without a project
+    assert "Python extension" in develop.run("document.querySelector('#runs .debug').title")  # why it is not possible
 
 
 def test_develop_says_honestly_what_it_cannot_do(develop):
     texts = {name: develop.text(name) for name in ("change", "problems", "testing", "git", "snippets")}
-    assert all("Coming soon" in text for text in texts.values()), texts
+    assert all("Coming soon" in texts[name] for name in ("change", "snippets")), texts  # running, testing and Git work since Web V2
     assert "without your yes" in texts["change"] and "Not checked" in texts["problems"] and "Not run" in texts["testing"]
-    assert "Not connected" in texts["git"]
+    assert "No project is open" in texts["git"]
     assert "No project is open" in develop.text("explorer") and "No file is open" in develop.text("editor")
     assert develop.run("['save-file', 'in-vscode', 'new-file'].every(e => document.getElementById(e).disabled)")
 
@@ -1351,7 +1351,7 @@ def test_develop_asks_the_server_only_for_projects_and_the_editor(develop, site)
     known = {"/api/sign-in", "/api/updates", "/api/missions", "/api/health", "/api/experience", "/app.js", "/style.css", "/logo.webp",
              "/api/code", "/editor/"}
     assert set(asked) - {"/favicon.ico"} <= known  # Brave itself looks for a favicon, in every workspace
-    assert site.eren.asked_code == ["show"]
+    assert site.eren.asked_code == ["show", "results"]
     script = (REPO_ROOT / "webui" / "static" / "app.js").read_text(encoding="utf-8")
     assert set(re.findall(r'ask\("([a-z-]+)"', script)) == {
         "sign-in", "updates", "message", "cancel", "apps", "system", "missions", "health", "experience", "speaks", "speaks-alerts",

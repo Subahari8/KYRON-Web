@@ -30,6 +30,7 @@ let shown = 0; // the number of the last event on the page
 let run = null; // the key of the run whose conversation is on the page
 let sending = false;
 let place = "home";
+let code_news = 0; // changes with everything about the user's code
 let code_seen = false; // whether the projects are on the page already
 let left_at = document.body; // where the keyboard was before the conversation took the place of the workspace
 let frame = 0;
@@ -264,6 +265,9 @@ function show(updates, known) { // known: the conversation so far, which is no n
   experience_seen = updates.experience;
   if (!known && updates.show !== show_seen && !document.hidden) show_in_galaxy(updates.place);
   show_seen = updates.show;
+  if (code_seen && updates.code !== code_news) ask_results(!known);
+  else if (!known && updates.code !== code_news && !document.hidden) ask_results(true); // EREN was asked before Develop was opened
+  code_news = updates.code;
   if (atEnd) page.scrollTop = page.scrollHeight;
 }
 
@@ -2115,6 +2119,7 @@ let folder_now = 0; // where a new file goes
 let folder_name = "";
 let frame_ready = false;
 let note_act = null;
+const run_told = new Set(); // so that a closed output does not come back by itself
 
 async function ask_code(what) { // returns the data; also when it could not be done, with the "problem"
   const mine = session;
@@ -2164,6 +2169,103 @@ async function open_code() { // when Develop is opened for the first time, and o
   code_seen = true;
   if (!part("code-frame").getAttribute("src")) part("code-frame").src = "/editor/"; // before the first file: it takes a moment
   show_projects(await ask_code("show"));
+  ask_results(false);
+}
+
+let shown_line = null; // the last wish of EREN to show a line, as a number
+let was_running = false;
+
+async function ask_results(live) { // live: something has just happened, and it is no old news for a new page
+  const data = await ask_code("results");
+  if (!data.run) return;
+  const {run, git, show} = data;
+  if (live && shown_line !== null && show.number !== shown_line && show.key || live && shown_line === null && show.number) {
+    if (place !== "develop") go("develop");
+    open_file(show.key, show.line);
+  }
+  shown_line = show.number;
+  show_run(run, live);
+  show_problems(run);
+  show_git(git);
+}
+
+const ENDED = {well: "ended well", error: "ended with an error", stopped: "stopped", "too long": "took too long and was stopped"};
+
+function show_run(run, live) {
+  if (live && run.running && !was_running) part("code-output").hidden = false;
+  if (live && !was_running && !run.running && run.what && run.ended && !run_told.has(run.what + run.name + run.seconds)) part("code-output").hidden = false; // it was over before the page heard of it
+  if (run.ended) run_told.add(run.what + run.name + run.seconds);
+  was_running = run.running;
+  const button = part("run-file");
+  button.querySelector("span").textContent = run.running ? "Stop" : "Run";
+  button.title = run.running ? "Stop your program" : "Run this Python file";
+  if (run.running) button.dataset.stop = "";
+  else delete button.dataset.stop;
+  code_ways();
+  if (!run.what) { // another project
+    part("code-output").hidden = true;
+    part("tests-said").textContent = "Not run yet.";
+    return;
+  }
+  part("output-name").textContent = run.what === "TEST" ? "Tests" : run.name;
+  part("output-state").dataset.ended = run.ended;
+  part("output-state").textContent = run.running ? "running for " + Math.round(run.seconds) + " seconds" : (run.what === "TEST" && run.tests.failed ? "found something" : ENDED[run.ended] || "") + " after " + Math.max(0.1, run.seconds).toFixed(1) + " seconds";
+  const page = part("output-text"), at_end = page.scrollHeight - page.scrollTop - page.clientHeight < 40;
+  page.textContent = run.output || (run.running ? "" : "It has written nothing.");
+  if (at_end) page.scrollTop = page.scrollHeight;
+  if (run.what === "TEST" && !run.running) {
+    const {passed = 0, failed = 0, skipped = 0} = run.tests;
+    part("tests-said").textContent = passed + failed + skipped ? passed + " passed, " + failed + " failed" + (skipped ? ", " + skipped + " left out" : "") : "No result. The output shows why.";
+  }
+}
+
+function show_problems(run) {
+  part("problems-said").textContent = run.running ? "Your program is running." : !run.checked ? "Not checked yet." : run.problems.length ? "" : "None found. Only running and testing shows whether it does the right thing.";
+  part("problems-said").hidden = !run.running && run.problems.length > 0;
+  part("problem-list").replaceChildren(...(run.running ? [] : run.problems).map(one => {
+    const line = document.createElement("li"), button = document.createElement("button"), where = document.createElement("b"), words = document.createElement("span");
+    button.type = "button";
+    where.textContent = one.name + (one.line ? ", line " + one.line : "");
+    words.textContent = one.text;
+    button.append(where, words);
+    button.disabled = !one.key;
+    button.addEventListener("click", () => open_file(one.key, one.line));
+    line.append(button);
+    return line;
+  }));
+}
+
+function show_git(git) {
+  part("git-said").textContent = !projects.length ? "No project is open." : !git.there ? "This project has no Git repository."
+    : "Branch " + git.branch + ". " + (git.count ? git.count + (git.count === 1 ? " change:" : " changes:") : "Nothing has changed.");
+  part("git-changes").replaceChildren(...(git.changes || []).map(one => {
+    const line = document.createElement("li"), way = document.createElement("span"), how = document.createElement("small");
+    way.textContent = way.title = one.way;
+    how.textContent = one.how;
+    line.append(way, how);
+    return line;
+  }));
+  const commits = git.commits || [];
+  part("commits-said").hidden = commits.length > 0;
+  part("commits").replaceChildren(...commits.map(words => {
+    const line = document.createElement("li");
+    line.textContent = line.title = words;
+    return line;
+  }));
+}
+
+async function start_code(what, number, agreed = false) { // "run" with a file, "test" with the project
+  const one = files_open.get(file_now);
+  if (one && one.dirty) {
+    code_note(one.name + " is not saved. Only the saved text is run.", "Save and go on", () => {
+      one.then = () => start_code(what, number, agreed);
+      save_file(file_now);
+    });
+    return;
+  }
+  const data = await ask_code(what + " " + number + (agreed ? " yes" : ""));
+  if (data.ask) code_note(data.ask, "Yes, run it", () => start_code(what, number, true));
+  else code_note(data.problem || "");
 }
 
 function show_projects(data) { // returns whether it worked
@@ -2196,6 +2298,7 @@ function show_projects(data) { // returns whether it worked
     return line;
   }));
   show_recent(data.recent);
+  if (code_seen && (now && now.key) !== before) ask_results(false);
   if (!now) part("tree").replaceChildren();
   else if (now.key !== before || !part("tree").childElementCount) show_tree();
   code_ways();
@@ -2266,6 +2369,7 @@ async function open_file(number, line = 0) {
   const known = files_open.get(number);
   if (known && known.dirty) { // what was typed here counts
     choose_file(number);
+    if (line) to_editor({do: "go", key: number, line});
     return;
   }
   const data = await ask_code("open " + number);
@@ -2294,7 +2398,10 @@ function keyboard_to_editor() { // only when the editor is ready: a frame that i
 function choose_file(number) {
   file_now = number;
   code_note("");
-  if (number !== null) to_editor({do: "show", key: number});
+  if (number !== null) {
+    to_editor({do: "show", key: number});
+    ask_code("now " + number); // so that "run it" means what the user looks at
+  }
   show_files();
 }
 
@@ -2331,6 +2438,9 @@ function code_ways() {
   part("code-place").textContent = now ? now.way + ", line " + line_now + (now.dirty ? ", not saved" : "") : "";
   part("save-file").disabled = !now || !now.dirty;
   part("in-vscode").disabled = !projects.length;
+  part("run-file").disabled = !was_running && !(now && /\.pyw?$/i.test(now.name));
+  part("run-tests").disabled = was_running || !projects.length;
+  part("check-code").disabled = was_running || !projects.length;
 }
 
 function close_file(number, sure) {
@@ -2373,6 +2483,7 @@ async function write_file(number, text, version) {
   one.mark = data.mark;
   to_editor({do: "saved", key: number, version});
   if (number === file_now) code_note("");
+  ask_results(false);
   if (one.again) {
     one.again = false;
     one.saving = true;
@@ -2394,6 +2505,9 @@ addEventListener("message", event => { // only from the editor's frame; what it 
   else if (said.is === "changed" && one) {
     one.dirty = said.dirty === true;
     show_files();
+    const {then} = one;
+    delete one.then;
+    if (then && !one.dirty) then(); // only the editor knows that everything typed is saved
   } else if (said.is === "opened") {
     if (said.key === file_now) keyboard_to_editor();
   } else if (said.is === "place" && said.key === file_now && Number.isInteger(said.line)) {
@@ -2421,6 +2535,12 @@ part("in-vscode").addEventListener("click", async () => {
   }
   const data = await ask_code("vscode " + (now ? file_now + " " + line_now : projects[0].key + " 0"));
   code_note(data.problem || "");
+});
+part("run-file").addEventListener("click", () => was_running ? ask_code("stop") : start_code("run", file_now));
+part("run-tests").addEventListener("click", () => start_code("test", projects[0].key));
+part("check-code").addEventListener("click", async () => code_note((await ask_code("check " + projects[0].key)).problem || ""));
+part("close-output").addEventListener("click", () => {
+  part("code-output").hidden = true;
 });
 part("wide").addEventListener("click", () => {
   part("wide").setAttribute("aria-pressed", document.body.classList.toggle("wide"));

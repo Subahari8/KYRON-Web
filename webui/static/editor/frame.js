@@ -63,6 +63,14 @@ require(["vs/editor/editor.main"], () => {
       if (old && old.dirty) tell({is: "changed", key, dirty: false});
       tell({is: "opened", key});
     },
+    go({key, line}) {
+      const file = files.get(key);
+      if (!file) return;
+      if (now !== key) show(key);
+      editor.setPosition({lineNumber: Math.min(Math.max(line, 1), file.model.getLineCount()), column: 1});
+      editor.revealLineInCenter(editor.getPosition().lineNumber);
+      tell({is: "opened", key});
+    },
     show({key}) {
       show(key);
       tell({is: "opened", key});

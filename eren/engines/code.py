@@ -14,21 +14,23 @@ renamed here. Paths, names and contents are never logged.
 from __future__ import annotations
 
 import hashlib
+import itertools
 import os
 import re
 import secrets
 import stat
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from shared.configuration.original_guard import PathIsolationError, original_locations, real_path
 from shared.storage.projects import MOST_PROJECTS, MOST_RECENT, Project, ProjectStore
 
-NEW_PROJECTS = Path(r"E:\Kyron WorkSpace D-E\Development")
+NEW_PROJECTS = Path(r"C:\Kyron WorkSpace D-C\Development")  # Owner decision of 2026-12-27
 MOST_BYTES = 1_000_000  # of one file
 MOST_LINES = 400  # shown for one folder
+MOST_SEARCHED = 10_000  # files and folders of one project
 _KYRON = (Path(r"C:\KYRON_WEB"), Path(__file__).resolve().parents[2])
 _APART = (Path(r"E:\KYRON_WEB_BACKUPS"), Path(r"E:\KYRON_RECOVERY_BACKUP_2026-12-20"))
 _SHARED = Path(r"E:\Shared Workspace")
@@ -100,7 +102,7 @@ class CodeProjects:
         try:
             given = Path(folder.strip().strip('"'))
             if not given.is_absolute():
-                raise CodeProblem("Please give the full path of the folder, for example E:\\Kyron WorkSpace D-E\\Development\\game.")
+                raise CodeProblem("Please give the full path of the folder, for example C:\\Kyron WorkSpace D-C\\Development\\game.")
             real = self._allowed(given)
             if not real.is_dir():
                 raise CodeProblem("There is no such folder.")
@@ -112,7 +114,7 @@ class CodeProjects:
         """Make a new, empty project below the folder for new projects; return its number."""
         name = _good_name(name)
         if not self._new.parent.is_dir():
-            raise CodeProblem("Your workspace on drive E is not there now.")
+            raise CodeProblem("Your workspace on drive C is not there now.")
         target = self._allowed(self._new / name)
         if len(self.projects()) >= MOST_PROJECTS:
             raise CodeProblem(_TOO_MANY)
@@ -231,6 +233,92 @@ class CodeProjects:
             raise CodeProblem(GONE)
         if not self._vscode(self._inside(folder, ""), path if way else None, line):
             raise CodeProblem("Visual Studio Code could not be started. Is it still installed?")
+
+    # -- for running (Web V2) ----------------------------------------------------------------------
+
+    def present(self) -> tuple[int, int]:
+        """Return the numbers of the present project and of the file used last in it; 0 for what there is not."""
+        now = self.projects()
+        if not now:
+            return 0, 0
+        return self.number(now[0].folder), self.number(now[0].folder, now[0].recent[0]) if now[0].recent else 0
+
+    def shown(self, key: int) -> None:
+        """The user looks at this file now."""
+        folder, way = self._known(key)
+        if way:
+            self._remember(folder, way)
+
+    def behind(self, key: int) -> tuple[Path, Path | None]:
+        """Return the project's folder and the file behind a number; ``None`` for the project itself."""
+        folder, way = self._known(key)
+        root = self._inside(folder, "")
+        path = self._inside(folder, way) if way else None
+        if path is not None and not path.is_file():
+            raise CodeProblem(GONE)
+        return root, path
+
+    def way(self, key: int) -> str:
+        """Return the way of a file below its project, for the user."""
+        return self._known(key)[1]
+
+    def may_run(self, key: int) -> bool:
+        """Whether the user has agreed that the code of this project is carried out."""
+        folder, _ = self._known(key)
+        return any(one.runs for one in self.projects() if one.folder == folder)
+
+    def agree(self, key: int) -> None:
+        """The user has said yes to that. It counts until the project is taken off the list."""
+        folder, _ = self._known(key)
+        with self._lock:
+            self._save(tuple(replace(one, runs=True) if one.folder == folder else one for one in self.projects()))
+
+    def number_of(self, folder: Path, path: Path) -> tuple[int, str]:
+        """Return number and name of a file if it belongs to the project, otherwise 0 and nothing."""
+        for one in self.projects():
+            try:
+                root = self._inside(one.folder, "")
+                if root == folder and (real := self._allowed(path)).is_relative_to(root) and real != root and real.is_file():
+                    way = str(real.relative_to(root))
+                    return self.number(one.folder, way), way
+            except CodeProblem:
+                continue
+        return 0, ""
+
+    def find(self, key: int, name: str) -> tuple[int, ...]:
+        """Return the files of a project with exactly this name, or this way."""
+        folder, _ = self._known(key)
+        wanted = name.lower().replace("/", "\\")
+        return tuple(self.number(folder, way) for way in self._ways(folder) if wanted in (way.lower(), way.lower().rpartition("\\")[2]))
+
+    def python_files(self, key: int, most: int) -> Iterator[tuple[int, str, str]]:
+        """Return number, way and text of the project's Python files, not more than ``most``."""
+        folder, _ = self._known(key)
+        for way in itertools.islice((way for way in self._ways(folder) if way.lower().endswith((".py", ".pyw"))), most):
+            try:
+                yield self.number(folder, way), way, _content(self._inside(folder, way)).decode("utf-8-sig")
+            except (CodeProblem, UnicodeDecodeError):
+                continue
+
+    def _ways(self, folder: str) -> Iterator[str]:
+        """Return the ways of all files, without the machinery and without links."""
+        waiting, seen = [""], 0
+        while waiting:
+            way = waiting.pop(0)
+            try:
+                with os.scandir(self._inside(folder, way)) as entries:
+                    found = sorted((entry for entry in entries if entry.name.lower() not in _HIDDEN and not _leads_away(entry)), key=lambda one: one.name.lower())
+            except (OSError, CodeProblem):
+                continue
+            for entry in found:
+                seen += 1
+                if seen > MOST_SEARCHED:
+                    return
+                inner = os.path.join(way, entry.name)
+                if entry.is_dir(follow_symlinks=False):
+                    waiting.append(inner)
+                else:
+                    yield inner
 
     # -- inside ------------------------------------------------------------------------------------
 

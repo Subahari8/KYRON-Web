@@ -63,6 +63,8 @@ ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender
                                "eren/engines/knowledge.py": {"integrations.windows.previews"},
                                # Web K2: Defender's scan, whether a file is in use, and the mark "from the internet" (Owner decision KN-1).
                                "eren/engines/keeper.py": {"integrations.windows.downloads"},
+                               # Web V2: a file or the tests of the user's own project, and its Git state (Owner decision CD-2).
+                               "eren/engines/code_runs.py": {"integrations.code.runner"},
                                # M9 (AI-010; ADR-011 D3 places the Ollama provider in eren/ai; AA-3): the local
                                # Ollama provider is the only EREN module that may use HTTP and sockets, and the AI
                                # configuration may parse its base URL. Nothing else in eren gains network access.

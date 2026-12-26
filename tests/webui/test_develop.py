@@ -12,6 +12,11 @@ import pytest
 
 from eren.core.web_code import CodeControl
 from eren.engines.code import CodeProjects
+from eren.engines.code_runs import CodeRuns
+from eren.execution.history import MissionStore
+from eren.execution.mission_manager import MissionManager
+from eren.execution.registry import ExecutorRegistry
+from integrations.code.runner import Runner, really_launch
 from shared.storage.projects import ProjectStore
 from tests.webui.test_page import MODE, REPO_ROOT, SIZES, Tab, boxes, brave, press, seen, site, size, tab, until, way  # noqa: F401
 from webui import gate
@@ -27,11 +32,21 @@ def work(site, tmp_path):  # noqa: F811
     (folder / "main.py").write_bytes(b"x = 1\r\n")
     (folder / "levels" / "one.txt").write_bytes(b"one\n")
     shown = []
-    site.eren.projects = CodeControl(CodeProjects(ProjectStore(tmp_path / "projects.json"), lambda *what: shown.append(what) or True,
-                                                  new_projects=tmp_path / "work" / "Development", refused=lambda: ()))
+    projects = CodeProjects(ProjectStore(tmp_path / "projects.json"), lambda *what: shown.append(what) or True,
+                            new_projects=tmp_path / "work" / "Development", refused=lambda: ())
+    site.runs = CodeRuns(projects, Runner(really_launch))
+    registry = ExecutorRegistry()
+    registry.add(site.runs)
+    missions = MissionManager(registry, MissionStore(tmp_path / "missions.json"))
+    missions.start()
+    site.eren.projects = CodeControl(projects, site.runs, missions)
+    site.eren.code_news = lambda: site.eren.projects.news
+    site.eren.projects.begin(lambda: site.messages.on_status(site.eren.status()))
     site.eren.projects.do(f"add {folder}")
     site.shown = shown
-    return folder
+    yield folder
+    site.eren.projects.close()
+    missions.stop()
 
 
 @pytest.fixture
@@ -355,3 +370,79 @@ def test_no_name_or_text_reaches_the_log(develop, work, caplog):
     assert until(lambda: b"private words" in (work / "main.py").read_bytes())
     assert "Request: code 200" in caplog.text
     assert not any(word in caplog.text for word in ("main.py", "private", "game", str(work), os.sep + "work"))
+
+
+# -- running, testing, problems and Git (Web V2) -------------------------------------------------------
+
+
+def click(tab, name: str) -> None:  # noqa: F811
+    tab.until(f"!document.getElementById('{name}').disabled")
+    tab.run(f"document.getElementById('{name}').click()")
+
+
+def test_the_first_run_asks_and_then_the_output_stands_below_the_code(develop, work, site):  # noqa: F811
+    (work / "main.py").write_text("print('வணக்கம் <b>EREN</b>')\n", encoding="utf-8")
+    assert develop.run("document.getElementById('run-file').disabled")  # nothing is open yet
+    opened(develop, "main.py")
+    click(develop, "run-file")
+    develop.until("document.getElementById('code-note').innerText.includes('never run this project')")
+    assert not seen(develop, "#code-output") and site.runs.state().what == ""
+    develop.run("document.getElementById('note-act').click()")
+    develop.until("document.getElementById('output-text').innerText.includes('<b>EREN</b>')")
+    develop.until("document.getElementById('output-state').innerText.includes('ended well')")
+    frame, output = boxes(develop, "#code-frame", "#code-output")
+    assert frame["bottom"] <= output["top"] + 1 and frame["height"] > 1.5 * output["height"]
+    develop.run("document.getElementById('close-output').click()")
+    develop.run("document.getElementById('check-code').click()")
+    time.sleep(0.5)
+    assert not seen(develop, "#code-output")  # closed is closed, until the next run
+
+
+def test_unsaved_text_is_saved_first_and_only_after_a_click(develop, work, site):  # noqa: F811
+    site.eren.projects._projects.agree(site.eren.projects._projects.present()[0])
+    opened(develop, "main.py")
+    write(develop, "print(x + 41)")
+    click(develop, "run-file")
+    develop.until("document.getElementById('code-note').innerText.includes('not saved')")
+    assert (work / "main.py").read_bytes() == b"x = 1\r\n" and site.runs.state().what == ""
+    develop.run("document.getElementById('note-act').click()")
+    develop.until("document.getElementById('output-text').innerText.trim() === '42'")
+    assert (work / "main.py").read_bytes() == b"x = 1\r\nprint(x + 41)"
+
+
+def test_an_endless_program_can_be_stopped_with_the_same_button(develop, work, site):  # noqa: F811
+    site.eren.projects._projects.agree(site.eren.projects._projects.present()[0])
+    (work / "main.py").write_text("import time\nfor n in range(1000):\n    print('round', n, flush=True)\n    time.sleep(0.05)\n")
+    opened(develop, "main.py")
+    click(develop, "run-file")
+    develop.until("document.getElementById('output-text').innerText.includes('round 5')")
+    assert develop.text("run-file") == "Stop" and develop.run("document.getElementById('run-tests').disabled")
+    develop.run("document.getElementById('run-file').click()")
+    develop.until("document.getElementById('output-state').innerText.includes('stopped')")
+    develop.until("document.getElementById('run-file').innerText.trim() === 'Run'")
+    assert not site.runs.running
+
+
+def test_a_failed_test_leads_to_its_line(develop, work, site):  # noqa: F811
+    site.eren.projects._projects.agree(site.eren.projects._projects.present()[0])
+    (work / "levels" / "test_it.py").write_text("def test_good():\n    pass\n\ndef test_bad():\n    assert 1 == 2\n")
+    click(develop, "run-tests")
+    develop.until("document.getElementById('tests-said').innerText === '1 passed, 1 failed'")
+    assert "test_it.py, line 5" in develop.text("problem-list")
+    develop.run("document.querySelector('#problem-list button').click()")
+    develop.until("document.getElementById('code-place').innerText.includes('test_it.py, line 5')")
+
+
+def test_eren_shows_a_line_that_was_asked_for_in_the_conversation(develop, work, site):  # noqa: F811
+    (work / "main.py").write_text("a = 1\n" * 90)
+    way(develop, "home")
+    assert "line 70" in site.eren.projects.answer("open main.py at line 70").message
+    develop.until("document.body.dataset.place === 'develop' && document.getElementById('code-place').innerText.includes('main.py, line 70')")
+
+
+def test_checking_and_git_tell_only_what_is_true(develop, work, site):  # noqa: F811
+    develop.until("document.getElementById('git-said').innerText.includes('no Git repository')")
+    (work / "bad.py").write_text("if x\n")
+    click(develop, "check-code")
+    develop.until("document.getElementById('problem-list').innerText.includes('bad.py, line 1')")
+    assert develop.text("tests-said") == "Not run yet." and "none to show" in develop.text("commits-said")

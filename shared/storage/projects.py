@@ -24,6 +24,7 @@ class Project:
 
     folder: str
     recent: tuple[str, ...] = ()  # ways below the folder, the newest first
+    runs: bool = False  # whether the user has agreed that its code is carried out
 
 
 class ProjectStore:
@@ -68,9 +69,9 @@ def parse(content: bytes) -> tuple[Project, ...]:
         raise ValueError("another format")
     found = []
     for one in data["projects"]:
-        folder, recent = one["folder"], one["recent"]
-        if not isinstance(folder, str) or not folder or not isinstance(recent, list) or len(recent) > MOST_RECENT or not all(
+        folder, recent, runs = one["folder"], one["recent"], one.get("runs", False)  # since Web V2
+        if not isinstance(folder, str) or not folder or type(runs) is not bool or not isinstance(recent, list) or len(recent) > MOST_RECENT or not all(
                 isinstance(way, str) and way for way in recent):
             raise ValueError("not a project")
-        found.append(Project(folder, tuple(recent)))
+        found.append(Project(folder, tuple(recent), runs))
     return tuple(found)

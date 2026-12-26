@@ -127,7 +127,7 @@ def test_eren_is_composed_without_touching_a_file_or_starting_a_thread(guarded, 
 def test_every_store_has_its_own_explicit_runtime_path(guarded, paths):
     assert paths_held(create_web_facade(paths)) == {
         paths.memory, paths.missions, paths.briefing, paths.forgotten, paths.backup_config, paths.notifications, paths.knowledge, paths.experience, paths.projects,
-        Path(r"E:\Kyron WorkSpace D-E\Development"),  # where the user's own new code projects go (Web V1); nothing of KYRON is kept there
+        Path(r"C:\Kyron WorkSpace D-C\Development"),  # where the user's own new code projects go (Web V1); nothing of KYRON is kept there
         paths.experience.with_suffix(".json"),  # the first file of Web E1, taken over once
         paths.apps_config, paths.web_config, paths.games_config, paths.downloads_config, paths.voice_config, paths.alerts_config,  # Web M5-A, M5-F2, M5-E3, VO2, VO3
         paths.backups / "forgotten.json", paths.backups / "forgotten.unfinished",
@@ -250,6 +250,36 @@ def test_no_default_is_ever_asked_for(guarded, paths, original, monkeypatch):
     finally:
         eren.stop()
     assert unchanged(original)
+
+
+def test_a_yes_for_running_code_reaches_only_that_question(guarded, paths, tmp_path, monkeypatch):
+    """Web V2, through the whole of EREN. In automated tests no program starts, and EREN says so."""
+    game = tmp_path / "game"
+    game.mkdir()
+    (game / "main.py").write_text("print(1)", encoding="utf-8")
+    real = web_composition.CodeProjects
+    monkeypatch.setattr(web_composition, "CodeProjects", lambda store, vscode: real(store, vscode, refused=lambda: ()))
+    eren = create_web_facade(paths)
+    eren.start()
+    try:
+        assert "No code project" in ask(eren, "run it").message
+        eren.code(f"add {game}")
+        before = eren.code_news()
+        assert "Shall I?" in ask(eren, "run it").message
+        ask(eren, "show my notifications")
+        assert "start" not in ask(eren, "yes").message.lower()  # another message has ended the question
+        assert "Shall I?" in ask(eren, "run it").message
+        assert "did not let me start Python" in ask(eren, "yes").message
+        dropped = []
+        monkeypatch.setattr(eren._windows, "drop_question", lambda **_: dropped.append("windows"))
+        monkeypatch.setattr(eren._power, "drop_question", lambda **_: dropped.append("power"))
+        ask(eren, "check my code")
+        assert dropped == ["power", "windows"]  # an older question of another part is over
+        assert "main.py, line 1" in ask(eren, "open main.py at line 1").message and eren.code_news() > before
+        several = ask(eren, "open main.py at line 1 and then check my code").message
+        assert "no mistake in the writing" in several, several
+    finally:
+        eren.stop()
 
 
 def test_the_source_never_names_the_default_composition():

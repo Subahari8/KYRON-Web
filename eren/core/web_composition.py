@@ -55,6 +55,7 @@ from eren.engines.downloads import Downloads
 from eren.engines.files import SystemFiles
 from eren.engines.keeper import Keeper
 from eren.engines.code import CodeProjects
+from eren.engines.code_runs import CodeRuns
 from eren.engines.knowledge import SystemKnowledge
 from eren.engines.games import GameWatch
 from eren.engines.power import SystemPower
@@ -215,6 +216,9 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     registry.add(typing.executor)
     power = create_power()
     registry.add(power.executor)
+    projects = create_code(code, applications)
+    code_runs = CodeRuns(projects)
+    registry.add(code_runs)
     centre = Notifications(NotificationStore(notifications))
     downloads = create_downloads(centre.download_ready)
     registry.add(downloads.executor)
@@ -236,7 +240,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         workspace_files=file_control,
         knowledge=KnowledgeControl(galaxy, workspace_files, manager, words_of=own_space.words_of),
         keeper=own_space,
-        code=CodeControl(create_code(code, applications)),
+        code=CodeControl(projects, code_runs, manager),
         experience=ExperienceControl(experience, learner=learner, research=Research(experience, chat, lambda: modes.mode == GAMING), open_web=apps.open_web,
                                      show=own_space.show_star),
         typing=TypingControl(typing, manager),

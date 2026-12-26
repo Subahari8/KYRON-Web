@@ -176,10 +176,10 @@
           <h1 id="h-develop">Develop</h1>
           <button type="button" id="choose-project" class="quiet"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><span id="project-now">Choose a project</span></button>
           <p id="code-place"></p>
-          <div id="runs" role="group" aria-label="Run and test: coming in the next step">
-            <button type="button" class="run" disabled title="Comes in the next step"><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>Run</button>
-            <button type="button" class="test" disabled title="Comes in the next step"><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg>Test</button>
-            <button type="button" class="debug" disabled title="Comes in the next step"><svg class="icon" aria-hidden="true"><use href="#i-debug"/></svg>Debug</button>
+          <div id="runs" role="group" aria-label="Run and test">
+            <button type="button" class="run" id="run-file" disabled title="Run this Python file"><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg><span>Run</span></button>
+            <button type="button" class="test" id="run-tests" disabled title="Run the tests of this project"><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg>Test</button>
+            <button type="button" class="debug" disabled title="Not possible yet: Visual Studio Code would need Microsoft's Python extension"><svg class="icon" aria-hidden="true"><use href="#i-debug"/></svg>Debug</button>
           </div>
           <div id="code-ways">
             <button type="button" id="save-file" class="quiet" disabled><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Save</button>
@@ -213,6 +213,10 @@
             <div id="code-note" role="status" hidden><p></p><button type="button" id="note-act" class="quiet"></button><button type="button" id="note-no" class="quiet">Close</button></div>
             <div class="empty" id="no-file"><svg class="icon" aria-hidden="true"><use href="#i-develop"/></svg><p>No file is open.</p><p>Choose one on the left. It opens here, over the whole height.</p></div>
             <iframe id="code-frame" title="Code editor" sandbox="allow-scripts" hidden></iframe>
+            <div id="code-output" hidden>
+              <header><h2 id="output-name">Output</h2><span id="output-state" role="status"></span><button type="button" id="close-output" class="small" title="Close the output" aria-label="Close the output"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></header>
+              <pre id="output-text" tabindex="0" aria-label="What the program has written"></pre>
+            </div>
             <p id="too-small">The editor needs a larger window.</p>
           </section>
           <div id="code-tools">
@@ -221,16 +225,18 @@
               <p>What EREN wants to change will be shown here, before and after. Nothing changes without your yes.</p>
             </section>
             <section id="problems">
-              <header><h2>Problems</h2><span class="soon">Coming soon</span></header>
-              <p>Not checked yet.</p>
+              <header><h2>Problems</h2><button type="button" id="check-code" class="small" disabled title="Look for mistakes in the writing of all Python files">Check</button></header>
+              <p id="problems-said">Not checked yet.</p>
+              <ul id="problem-list"></ul>
             </section>
             <section id="testing">
-              <header><h2>Tests</h2><span class="soon">Coming soon</span></header>
-              <p>Not run yet.</p>
+              <header><h2>Tests</h2></header>
+              <p id="tests-said">Not run yet.</p>
             </section>
             <section id="git">
-              <header><h2>Git</h2><span class="soon">Coming soon</span></header>
-              <p>Not connected yet.</p>
+              <header><h2>Git</h2></header>
+              <p id="git-said">No project is open.</p>
+              <ul id="git-changes"></ul>
             </section>
           </div>
         </div>
@@ -557,7 +563,7 @@
     <div id="missions-develop" hidden>
       <section><svg class="icon" aria-hidden="true"><use href="#i-develop"/></svg><h3>Active project</h3><p id="project-side">No project is open.</p></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><h3>Progress</h3><div class="share"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><p>There is nothing to measure yet.</p><i class="bar" aria-hidden="true"></i></div></section>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-git"/></svg><h3>Recent commits</h3><p>Git is not connected.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-git"/></svg><h3>Recent commits</h3><p id="commits-said">There are none to show.</p><ul id="commits" class="items"></ul></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg><h3>Development tools</h3><p>The editor is built in. Visual Studio Code opens with its button.</p></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><h3>Next steps</h3><p>They will follow from your missions.</p></section>
     </div>
@@ -642,7 +648,7 @@
   <p>EREN and this editor work only in the folders you choose here. KYRON's own folders can never be chosen.</p>
   <p id="projects-problem" role="status"></p>
   <ul id="project-list"></ul>
-  <form id="new-project"><label for="new-name">Make a new project in your workspace on drive E</label><div><input id="new-name" type="text" maxlength="100" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false" placeholder="Its name"><button type="submit">Make</button></div></form>
+  <form id="new-project"><label for="new-name">Make a new project in your workspace on drive C</label><div><input id="new-name" type="text" maxlength="100" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false" placeholder="Its name"><button type="submit">Make</button></div></form>
   <form id="add-project"><label for="add-folder">Or use a folder that is there already</label><div><input id="add-folder" type="text" maxlength="250" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false" placeholder="Its full path, for example E:\Work\game"><button type="submit">Add</button></div></form>
 </dialog>
 <dialog id="name-file" aria-labelledby="h-name-file">

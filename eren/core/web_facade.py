@@ -85,6 +85,7 @@ MODE_RESULT_KIND = "mode"  # and about modes and measurements
 EXPERIENCE_RESULT_KIND = "experience"  # and about what EREN has learned
 CARD_RESULT_KIND = "card"  # a card for a similar problem, before the answer itself
 NOTES_RESULT_KIND = "notifications"  # and about notifications and Quiet Mode
+CODE_RESULT_KIND = "code"  # and about the user's code projects
 CONTROL_RESULT_KIND = "control"  # and about stop, what EREN can do, and what it cannot
 STOP_SECONDS = 2.0  # for work that has only just begun and cannot be stopped in its first moment
 STOPPED = "I stopped what I was doing."
@@ -268,6 +269,10 @@ class WebFacade(ErenFacade):
         """Do what the user does on the page with a code project. Raises ``ValueError`` if ``what`` is not understood."""
         return self._code.do(what) if self._code is not None else dict(web_code.NOT_NOW)
 
+    def code_news(self) -> int:
+        """Return a number that changes with everything about the code projects that a page should show."""
+        return self._code.news if self._code is not None else 0
+
     def place_to_show(self) -> tuple[int, str]:
         """Return a number that changes when EREN wants to show something in the galaxy, and the place."""
         return self._keeper.shown if self._keeper is not None else (0, "")
@@ -404,6 +409,8 @@ class WebFacade(ErenFacade):
             self._notes.knowledge_unusable()
         if self._experience is not None and not self._experience.experience.begin(self._notify_status) and self._notes is not None:
             self._notes.experience_unusable()
+        if self._code is not None:
+            self._code.begin(self._notify_status)
         if self._downloads is not None:
             self._downloads.begin(self._keeper.notice if self._keeper is not None else lambda: None)
         if self._modes is not None:
@@ -450,7 +457,7 @@ class WebFacade(ErenFacade):
         steps = now and self._steps is not None and self._steps.cancel()  # and the part that does the present step
         if now and any(part is not None and part.cancel() for part in (
                 self._apps, self._power, self._modes, self._downloads, self._typing, self._workspace_files, self._sound, self._windows,
-                self._health, self._keeper, self._experience)):
+                self._health, self._keeper, self._experience, self._code)):
             return True
         return steps
 
@@ -462,6 +469,8 @@ class WebFacade(ErenFacade):
             self._knowledge.close()
         if self._keeper is not None:
             self._keeper.close()
+        if self._code is not None:
+            self._code.close()
         if self._voice is not None:
             self._voice.close()
         if self._alerts is not None:
@@ -588,7 +597,7 @@ class WebFacade(ErenFacade):
             self._kind, self._name = EXPERIENCE_RESULT_KIND, "experience"
             if self._steps is not None:
                 self._steps.drop()
-            for part in (self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows):
+            for part in (self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows, self._code):
                 if part is not None and not (part is self._apps and answer.reason == "question: enable"):  # that one was asked just now
                     part.drop_question()
         return answer
@@ -629,8 +638,15 @@ class WebFacade(ErenFacade):
     def _by_parts(self, text: str) -> AppAnswer | None:
         """Give ``text`` to the part that understands it: applications, power, notifications, modes, downloads,
         typing, files, sound, windows."""
+        self._kind, self._name = CODE_RESULT_KIND, "code"
+        answer: AppAnswer | None = self._code.answer(text) if self._code is not None else None
+        if answer is not None:
+            for part in (self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows):
+                if part is not None:
+                    part.drop_question()
+            return answer
         self._kind, self._name = APP_RESULT_KIND, "application"
-        answer: AppAnswer | None = self._apps.answer(text) if self._apps is not None else None
+        answer = self._apps.answer(text) if self._apps is not None else None
         if self._power is not None:
             if answer is not None:
                 self._power.drop_question()

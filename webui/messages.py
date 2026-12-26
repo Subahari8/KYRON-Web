@@ -84,6 +84,7 @@ class Updates:
     experience: int = 0  # changes with every change of what EREN has learned
     show: int = 0  # changes when EREN wants to show something in the galaxy
     place: str = ""  # and what
+    code: int = 0  # changes with everything about the user's code projects
 
 
 class Messages:
@@ -100,7 +101,7 @@ class Messages:
         self._mode = "normal"
         self._news = News()
         self._alert = 0
-        self._missions = self._health = self._experience = 0
+        self._missions = self._health = self._experience = self._code = 0
         self._place: tuple[int, str] = (0, "")
         self._model = ModelStatus()
         self._closing = False
@@ -258,7 +259,7 @@ class Messages:
                            getattr(self._eren, "voice_problem", lambda: "Voice is not available.")(),
                            getattr(self._eren, "speaks", lambda: False)(),
                            getattr(self._eren, "speaking_problem", lambda: "Voice is not available.")(),
-                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions, self._health, self._experience, *self._place)
+                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions, self._health, self._experience, *self._place, self._code)
 
     def close(self) -> None:
         """Free all waiting pages at once and take no more messages; may be called again."""
@@ -276,9 +277,9 @@ class Messages:
             mode = getattr(self._eren, "mode", lambda: "normal")()
             alert = getattr(self._eren, "alert", int)()
             now = (status.state, step, mode, alert, getattr(self._eren, "health_news", int)(), getattr(self._eren, "experience_news", int)(),
-                   getattr(self._eren, "place_to_show", lambda: (0, ""))())
-            if now != (self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place) and self._state is not FacadeState.STOPPED:
-                self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place = now
+                   getattr(self._eren, "place_to_show", lambda: (0, ""))(), getattr(self._eren, "code_news", int)())
+            if now != (self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place, self._code) and self._state is not FacadeState.STOPPED:
+                self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place, self._code = now
                 self._latest += 1
                 self._changed.notify_all()
 
