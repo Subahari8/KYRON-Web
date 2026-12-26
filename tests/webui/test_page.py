@@ -624,6 +624,7 @@ def test_home_leads_to_the_knowledge_galaxy(tab):
 def test_the_conversation_goes_along_into_every_workspace(tab, site):
     tab.write("a begun text 3", "")  # the number is text, not a way to another workspace
     assert places(tab)[0] == ["home"]
+    press(tab, "Escape")
     way(tab, "projects")
     assert tab.run("document.getElementById('text').value") == "a begun text 3" and not tab.run(MODE)
     press(tab, "k", ctrlKey=True)
@@ -633,10 +634,15 @@ def test_the_conversation_goes_along_into_every_workspace(tab, site):
     assert until(lambda: site.eren.requests == ["a begun text 3"])
     tab.until("document.getElementById('talk').innerText.includes('a begun text 3')")
     way(tab, "create")
+    assert tab.run(MODE) and tab.text("h-talk") == "EREN in Create"  # the dock goes along (Owner, 2026-12-27)
     site.messages.on_result(result(1, "the answer"))
+    tab.shows("the answer")
+    assert not tab.run(NEW)
+    tab.run("document.getElementById('back').click()")
+    site.messages.on_result(result(2, "another answer"))
     tab.until(NEW)
     tab.run("document.getElementById('news').click()")
-    assert tab.run(MODE) and "the answer" in tab.text("talk") and not tab.run(NEW)
+    assert tab.run(MODE) and "another answer" in tab.text("talk") and not tab.run(NEW)
 
 
 MODE = "document.getElementById('lines').getClientRects().length > 0"  # the conversation is in the middle of the window
@@ -650,6 +656,7 @@ def test_only_an_answer_after_a_reload_is_announced_as_new(tab, site):
     site.messages.on_result(result(1, "an old answer"))
     tab.shows("an old answer")
     way(tab, "learn")
+    tab.run("document.getElementById('back').click()")
     tab.ask("Page.reload")
     tab.until("document.readyState === 'complete' && document.querySelectorAll('#talk li').length === 1 && "
               "document.getElementById('core').innerText === 'Core: Ready'")
@@ -693,9 +700,10 @@ def test_the_conversation_does_not_open_over_a_workspace_chosen_meanwhile(tab, s
     way(tab, then)
     confirm.set()
     tab.until("document.getElementById('text').value === ''")  # confirmed
-    assert places(tab)[0] == [then] and not tab.run(OPEN)
+    assert places(tab)[0] == [then] and tab.run(OPEN) == (then != "home")  # the dock stands beside it, never over it
+    assert tab.run("getComputedStyle(document.getElementById('stage')).visibility") == "visible"
     site.messages.on_result(result(1, "the answer"))
-    tab.until(NEW)  # so the answer is not missed
+    tab.until(NEW if then == "home" else "document.getElementById('talk').innerText.includes('the answer')")  # so the answer is not missed
 
 
 @pytest.mark.parametrize("name, says, not_any_more", [
@@ -907,9 +915,15 @@ def test_the_conversation_is_hidden_until_ctrl_k_and_after_it(tab, site, name):
         assert all(seen(tab, part) for part in AROUND)
         press(tab, "k", ctrlKey=True)
         assert tab.run(MODE) and seen(tab, "#text") and seen(tab, "#back")
-        assert tab.run("document.activeElement.id") == "text" and tab.text("back").lower() == f"back to {name}"
-        assert tab.run(WORKSPACE + ".every(e => getComputedStyle(e).visibility === 'hidden')")  # replaced, not covered
-        assert all(seen(tab, part) for part in AROUND) and places(tab)[0] == [name]
+        assert tab.run("document.activeElement.id") == "text" and tab.text("back") == ("Back to Home" if name == "home" else "Close")
+        around = [part for part in AROUND if name == "home" or part != "#missions h2"]  # the dock takes the place of Mission Center
+        assert all(seen(tab, part) for part in around) and places(tab)[0] == [name]
+        if name == "home":
+            assert tab.run(WORKSPACE + ".every(e => getComputedStyle(e).visibility === 'hidden')")  # replaced, not covered
+        else:
+            stage, dock = boxes(tab, "#stage", "#conversation")
+            assert stage["right"] <= dock["left"] + 1 and stage["width"] > 1300 and dock["width"] > 300  # both, and nothing is covered
+            assert tab.run(WORKSPACE + ".some(e => getComputedStyle(e).visibility === 'visible')")
         press(tab, "k", ctrlKey=True)
     tab.ask("Page.reload")
     tab.until("document.readyState === 'complete' && document.getElementById('core').innerText === 'Core: Ready'")
@@ -926,12 +940,15 @@ def test_ctrl_k_brings_every_workspace_back_as_it_was(tab, name):
     tab.run(f"document.querySelector('.go[data-place={name}]').focus()")
     state = ("JSON.stringify([document.activeElement.dataset.place, document.querySelector('#stage > :not([hidden])')"
              ".scrollTop, " + WORKSPACE + ".map(e => [e.id, e.getBoundingClientRect(), e.innerText])])")
+    if name == "system":
+        tab.until("document.querySelector('#rings small').textContent !== 'Not measured'")  # it goes on measuring beside the dock
     before = tab.run(state)
     assert name != "create" or json.loads(before)[1] == 40  # Develop fits without scrolling since Web V1
     press(tab, "k", ctrlKey=True)
     assert tab.run(MODE)
     press(tab, "k", ctrlKey=True)
-    assert not tab.run(MODE) and tab.run(state) == before
+    after = tab.run(state)
+    assert not tab.run(MODE) and after == before, [pair for pair in zip(json.loads(before)[2], json.loads(after)[2]) if pair[0] != pair[1]][:3]
 
 
 SIZES = [(1920, 1080), (1366, 768), (1280, 720), (1024, 768), (768, 1024), (390, 844), (360, 560)]
@@ -1166,14 +1183,12 @@ def test_create_invents_nothing(create):
                                            f"e => e.querySelector('h2').textContent === {json.dumps(title)}).innerText")
 
 
-def test_ctrl_k_replaces_create_by_the_conversation_and_brings_it_back(create, site):
+def test_ctrl_k_opens_the_dock_beside_create_and_closes_it(create, site):
     site.messages.on_result(result(1, "an earlier answer"))
     create.until("document.querySelectorAll('#talk li').length === 1")
     assert seen(create, "#place-create h1") and not create.run(MODE)
     press(create, "k", ctrlKey=True)
-    assert create.run(MODE) and seen(create, "#talk li") and not seen(create, "#place-create h1")
-    hidden = "[...document.querySelectorAll('#place-create, #place-create *')]"
-    assert create.run(hidden + ".every(e => getComputedStyle(e).visibility === 'hidden')")  # it does not shine through
+    assert create.run(MODE) and seen(create, "#talk li") and seen(create, "#place-create h1")  # beside each other
     assert create.run("document.activeElement.id") == "text" and places(create)[1:] == [["create"], "#/create"]
     create.write("from Create")
     assert until(lambda: site.eren.requests == ["from Create"])
@@ -1216,14 +1231,14 @@ def test_navigation_missions_and_status_stay_visible_in_both_modes(create):
     for _ in range(2):
         for part in ("#side .go[data-place=home]", "#side .go[data-place=system]", "#missions h2", "#core", "#model",
                      "#notice"):
-            assert seen(create, part), part
+            assert seen(create, part) or (part == "#missions h2" and create.run(MODE)), part  # there the dock stands
         press(create, "k", ctrlKey=True)
     press(create, "k", ctrlKey=True)
     assert create.run(MODE)
     way(create, "learn")  # the navigation also works from the conversation
-    assert places(create)[0] == ["learn"] and not create.run(MODE) and seen(create, "#h-learn")
+    assert places(create)[0] == ["learn"] and create.run(MODE) and seen(create, "#h-learn")
     way(create, "create")
-    assert seen(create, "#place-create h1") and not create.run(MODE)
+    assert seen(create, "#place-create h1") and create.run(MODE)
 
 
 def test_the_quick_actions_only_lead_to_what_is_there(create):
@@ -1263,7 +1278,7 @@ def test_create_and_its_conversation_fit_every_size(create, site, width, height)
                           "return !r.width || r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })")
         press(create, "k", ctrlKey=True)
     press(create, "k", ctrlKey=True)
-    assert seen(create, "#back") and (width > 1240 or seen(create, "#show-missions"))
+    assert seen(create, "#back")
     cut = create.run("(() => { const a = document.getElementById('back').getBoundingClientRect(), "
                      "b = document.getElementById('show-missions').getBoundingClientRect(); "
                      "return b.width > 0 && a.right > b.left && a.bottom > b.top; })()")
@@ -1393,7 +1408,7 @@ def test_mission_center_fits_create_and_develop_and_shows_the_missions_elsewhere
             assert develop.run(titles) == {"home": missions, "create": creation, **ASIDES}[name], name
 
 
-def test_ctrl_k_replaces_develop_by_the_conversation_and_brings_it_back_as_it_was(develop, site):
+def test_ctrl_k_opens_the_dock_beside_develop_and_leaves_it_as_it_was(develop, site):
     size(develop, 1280, 620)
     develop.run("document.querySelector('#side-tabs [data-side=tools]').click()")
     develop.run("document.getElementById('choose-project').focus({preventScroll: true})")
@@ -1406,9 +1421,7 @@ def test_ctrl_k_replaces_develop_by_the_conversation_and_brings_it_back_as_it_wa
             "{key: 'k', ctrlKey: true, bubbles: true}))")
     develop.run(keys)
     assert develop.run(MODE) and develop.run("document.activeElement.id") == "text"
-    assert develop.text("back") == "Back to Develop" and develop.run(state)[2:] == before[2:]
-    assert develop.run("[...document.querySelectorAll('#place-develop, #place-develop *')]"
-                       ".every(e => getComputedStyle(e).visibility === 'hidden')")
+    assert develop.text("back") == "Close" and develop.run(state)[1:] == before[1:] and seen(develop, "#h-develop")
     develop.run(keys)
     assert not develop.run(MODE) and develop.run(state) == before
 
@@ -1428,17 +1441,15 @@ def test_navigation_missions_and_status_stay_visible_around_develop(develop, sit
     for _ in range(2):
         for part in ("#side .go[data-place=home]", "#side .go[data-place=system]", "#missions h2", "#core", "#model",
                      "#notice"):
-            assert seen(develop, part), part
+            assert seen(develop, part) or (part == "#missions h2" and develop.run(MODE)), part  # there the dock stands
         press(develop, "k", ctrlKey=True)
     press(develop, "k", ctrlKey=True)
     develop.write("from Develop")
     assert until(lambda: site.eren.requests == ["from Develop"])
     site.messages.on_result(result(1, "the answer"))
     develop.shows("the answer")
-    way(develop, "create")  # the same conversation, and Create still has its own way back
-    assert not develop.run(MODE) and seen(develop, "#h-create")
-    press(develop, "k", ctrlKey=True)
-    assert develop.run(MODE) and develop.text("back") == "Back to Create" and "the answer" in develop.text("talk")
+    way(develop, "create")  # the same conversation, beside Create
+    assert seen(develop, "#h-create") and develop.run(MODE) and develop.text("h-talk") == "EREN in Create" and "the answer" in develop.text("talk")
     way(develop, "home")
     assert not develop.run(MODE) and seen(develop, "#name")
     develop.talk()
@@ -1462,7 +1473,8 @@ def test_develop_and_its_conversation_fit_every_size(develop, width, height):
                or b["bottom"] <= a["top"] + 1 for a in panels for b in panels if a is not b)
     press(develop, "k", ctrlKey=True)
     assert develop.run(MODE) and seen(develop, "#back") and seen(develop, "#text")
-    assert width > 1240 or seen(develop, "#show-missions")
+    if width > 720:
+        assert seen(develop, "#h-develop")  # the workspace stays in sight
 
 
 # -- the headers of Record, Projects and System --------------------------------------------------------
@@ -1866,7 +1878,7 @@ def test_the_galaxy_still_works_under_the_panel(learn):
     tops = learn.run("[...document.querySelectorAll('#folder-items button')].map(e => e.getBoundingClientRect().top)")
     assert len(set(tops)) == len(COLLECTIONS)  # one below the other
     press(learn, "k", ctrlKey=True)
-    assert learn.run(MODE) and not seen(learn, "#folder")
+    assert learn.run(MODE) and seen(learn, "#folder")  # the galaxy stays in sight beside the dock
     press(learn, "k", ctrlKey=True)
     assert seen(learn, "#folder-name")
     way(learn, "home")

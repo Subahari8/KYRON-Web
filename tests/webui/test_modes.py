@@ -9,7 +9,7 @@ import pytest
 from eren.core.contracts import FacadeState, FacadeStatus
 from eren.core.web_notifications import CRITICAL, WARNING
 from eren.engines.system import SystemValues
-from tests.webui.test_page import brave, seen, site, size, tab, way  # noqa: F401 - fixtures
+from tests.webui.test_page import brave, seen, site, size, tab, until, way  # noqa: F401 - fixtures
 from tests.webui.test_server import place  # noqa: F401 - the fixture
 
 VALUES = SystemValues(12, 41, 50, 0, 8.0, 16.0, 5.0, 6.0, 61)
@@ -71,7 +71,11 @@ def test_real_values_only_while_the_system_page_is_open(tab, site):  # noqa: F81
     tab.until("document.querySelector('#rings small').textContent === '12%'")
     assert tab.run(RINGS) == [["CPU", "12%", "12 100"], ["GPU", "41%", "41 100"], ["RAM", "50%", "50 100"], ["Disk", "0%", "0 100"]]
     assert "Coming soon" not in tab.run("document.getElementById('rings').closest('section').textContent")
-    tab.talk()
+    tab.talk()  # the dock stands beside it, so the values are still in sight
+    looks = site.eren.looks
+    look_again(tab)
+    assert until(lambda: site.eren.looks > looks)
+    way(tab, "learn")
     looks = site.eren.looks
     look_again(tab)
     assert site.eren.looks == looks

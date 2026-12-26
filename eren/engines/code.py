@@ -31,6 +31,11 @@ NEW_PROJECTS = Path(r"C:\Kyron WorkSpace D-C\Development")  # Owner decision of 
 MOST_BYTES = 1_000_000  # of one file
 MOST_LINES = 400  # shown for one folder
 MOST_SEARCHED = 10_000  # files and folders of one project
+EREN_PROGRAMS = "EREN programs"  # the project for code from the conversation
+_ENDINGS = {"python": "py", "py": "py", "": "py", "javascript": "js", "js": "js", "html": "html", "css": "css", "json": "json", "java": "java", "c": "c", "cpp": "cpp", "c++": "cpp",
+            "csharp": "cs", "c#": "cs", "bash": "sh", "sh": "sh", "powershell": "ps1", "sql": "sql", "markdown": "md"}
+_EMPTY_WORDS = frozenset("a an the me my i you please can could would write make create build code codes program script file python html javascript simple small new for of to in with and that "
+                         "which eren hey hi want need some using it is do generate give show".split())
 _KYRON = (Path(r"C:\KYRON_WEB"), Path(__file__).resolve().parents[2])
 _APART = (Path(r"E:\KYRON_WEB_BACKUPS"), Path(r"E:\KYRON_RECOVERY_BACKUP_2026-12-20"))
 _SHARED = Path(r"E:\Shared Workspace")
@@ -233,6 +238,43 @@ class CodeProjects:
             raise CodeProblem(GONE)
         if not self._vscode(self._inside(folder, ""), path if way else None, line):
             raise CodeProblem("Visual Studio Code could not be started. Is it still installed?")
+
+    def wrote(self, request: str, kind: str, text: str) -> int:
+        """Keep code that EREN has written as a new file in the C workspace; return its number. Nothing is written over.
+
+        The user has agreed to run what was there before, not this: the next run asks again.
+        """
+        if _NOT_TEXT.search(text) or not text.strip() or len(text.encode("utf-8")) > MOST_BYTES:
+            raise CodeProblem("This code cannot be kept as a file.")
+        now = self.projects()
+        if not now or not _under(Path(now[0].folder), self._new):  # every code project belongs into the C workspace
+            folder = self._new / EREN_PROGRAMS
+            if folder.is_dir():
+                self.add(str(folder))
+            else:
+                self.make(EREN_PROGRAMS)
+        project = self.projects()[0].folder
+        ending = _ENDINGS.get(kind, "txt")
+        words = [word for word in re.findall(r"[a-z0-9]+", request.lower()) if word not in _EMPTY_WORDS][:4]
+        name = "_".join(words)[:40] or "program"
+        if name[0].isdigit():
+            name = f"program_{name}"
+        for number in range(1, 1000):
+            path = self._inside(project, "") / f"{name}{'' if number == 1 else f'_{number}'}.{ending}"
+            try:
+                with open(path, "x", encoding="utf-8", newline="\n") as file:
+                    file.write(text.rstrip("\n") + "\n")
+                break
+            except FileExistsError:
+                continue
+            except OSError:
+                raise CodeProblem("Windows did not let KYRON make this file.") from None
+        else:
+            raise CodeProblem("There are too many files with this name already.")
+        with self._lock:
+            self._save(tuple(replace(one, runs=False) if one.folder == project else one for one in self.projects()))
+        self._remember(project, path.name)
+        return self.number(project, path.name)
 
     # -- for running (Web V2) ----------------------------------------------------------------------
 

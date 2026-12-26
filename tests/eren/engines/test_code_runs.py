@@ -75,7 +75,7 @@ def world(tmp_path):
 
 def test_the_first_time_needs_a_yes_and_it_is_kept(world):
     asked = world.say("run it")
-    assert "never run this project" in asked.message and world.started == []
+    assert "not been allowed to run" in asked.message and world.started == []
     assert world.say("no").reason == "declined" and world.started == [] and world.say("yes") is None
     world.say("run it")
     done = world.say("yes please")
@@ -99,7 +99,7 @@ def test_an_agreement_ends_when_the_project_leaves_the_list(world):
     world.agreed()
     world.projects.forget(world.key)
     world.projects.add(str(world.folder))
-    assert "never run" in world.say("run it").message
+    assert "not been allowed" in world.say("run it").message
 
 
 def test_an_error_is_told_with_its_place_and_a_fixed_name_for_learning(world):

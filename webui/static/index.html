@@ -73,7 +73,7 @@
 <div id="kyron">
   <nav id="side" aria-label="Workspaces">
     <div class="brand">
-      <svg class="mark" viewBox="318 144 634 632" role="img" aria-label="KYRON"><defs><linearGradient id="k" gradientUnits="userSpaceOnUse" x1="340" y1="0" x2="930" y2="0"><stop stop-color="#1FB2FF"/><stop offset=".42" stop-color="#5B6BFF"/><stop offset="1" stop-color="#C74DFF"/></linearGradient></defs><g fill="none" stroke="url(#k)" stroke-width="30" stroke-linejoin="miter"><path d="M340 166H543V754H340z"/><path d="M718 166H914L640 460 922 754H733L543 556V348z"/><path d="M838 292A252 252 0 0 1 846 640" stroke-width="22"/></g></svg>
+      <svg class="mark" viewBox="318 144 634 632" role="img" aria-label="KYRON"><defs><linearGradient id="k" gradientUnits="userSpaceOnUse" x1="340" y1="0" x2="930" y2="0"><stop stop-color="#1FB2FF"/><stop offset=".42" stop-color="#5B6BFF"/><stop offset="1" stop-color="#C74DFF"/></linearGradient></defs><g id="k-mark" fill="none" stroke="url(#k)" stroke-width="30" stroke-linejoin="miter"><path d="M340 166H543V754H340z"/><path d="M718 166H914L640 460 922 754H733L543 556V348z"/><path d="M838 292A252 252 0 0 1 846 640" stroke-width="22"/></g></svg>
       <svg class="word" viewBox="146 826 994 128" aria-hidden="true"><defs><linearGradient id="w" gradientUnits="userSpaceOnUse" x1="148" y1="0" x2="1137" y2="0"><stop stop-color="#38C6FA"/><stop offset=".45" stop-color="#8E9BE0"/><stop offset="1" stop-color="#E35CF0"/></linearGradient></defs><g fill="url(#w)"><path d="M148 828h25v124h-25zM268 828h37l-83 61 83 63h-37l-81-63zM335 828h37l55 50 55-50h36l-78 70v54h-26v-54zM555 878h25v74h-25zM555 828H688Q716 828 716 856V870Q716 898 688 898H676L718 952H682L622 898V876H680Q692 876 692 866V860Q692 851 680 851H555zM980 828h32l101 92v-92h24v124h-24L1004 861v91h-24z"/><path fill-rule="evenodd" d="M798 828H899Q935 828 935 862V918Q935 952 899 952H798Q762 952 762 918V862Q762 828 798 828zM802 852Q786 852 786 868V912Q786 928 802 928H895Q911 928 911 912V868Q911 852 895 852z"/></g><circle cx="846" cy="889" r="14" fill="#FFF"/></svg>
     </div>
     <ul>
@@ -86,6 +86,11 @@
       <li><button type="button" class="go" data-place="system"><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg><span>System</span></button></li>
       <li><button type="button" id="bell" class="bell" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span>Notifications</span><b id="unread" hidden></b></button></li>
     </ul>
+    <button type="button" id="eren-panel" aria-expanded="false" aria-controls="conversation" title="Talk to EREN (Ctrl+K)">
+      <span class="face"><svg viewBox="318 144 634 632" aria-hidden="true"><use href="#k-mark"/></svg></span>
+      <span class="who"><b>EREN</b><small>AI assistant</small></span>
+      <span class="how"><small>Status</small><span class="is"><i aria-hidden="true"></i><b id="eren-state">Offline</b></span><svg class="pulse" viewBox="0 0 60 24" aria-hidden="true"><path d="M2 11v2M7 9v6M12 10v4M17 6v12M22 9v6M27 3v18M32 7v10M37 5v14M42 9v6M47 7v10M52 10v4M57 11v2"/></svg></span>
+    </button>
   </nav>
 
   <main>
@@ -525,6 +530,7 @@
         <p id="nothing">Nothing has been said yet.</p>
         <p id="busy" role="status" hidden><span>EREN is working on an answer.</span> <button type="button" id="halt" class="quiet">Stop</button></p>
       </div>
+      <div id="ways" role="group" aria-label="What EREN can do here"></div>
       <form id="form">
         <label class="unseen" for="text">Message to EREN</label>
         <button type="button" id="mic" aria-label="Hold to talk" aria-pressed="false" disabled><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg></button>

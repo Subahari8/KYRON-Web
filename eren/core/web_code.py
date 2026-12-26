@@ -28,6 +28,7 @@ from eren.planning.plan import Action, Plan, Step
 
 _NUMBER = r"([1-9][0-9]{0,8})"
 _SAVE = re.compile(_NUMBER + r" ([0-9a-f]{64})\n(.*)", re.DOTALL)
+_WROTE = re.compile(r"([^\n]{0,200})\n([a-z0-9+#.-]{0,20})\n(.+)", re.DOTALL)
 _NAMED = re.compile(_NUMBER + r" (.{1,200})")
 _LINE = re.compile(_NUMBER + r" ([0-9]{1,7})")
 _AGREED = re.compile(_NUMBER + r"( yes)?")
@@ -37,7 +38,7 @@ NOT_NOW: dict[str, object] = {"problem": "This is not possible now.", "projects"
 
 QUESTION_SECONDS = 120.0
 MOST_TOLD = 8  # problems or changes in one answer
-ASK = "I have never run this project. That carries out its code, with your rights on this computer. Shall I?"
+ASK = "This program has not been allowed to run yet. It would run with your rights on this computer, and KYRON cannot lock it in yet. Shall I run it?"
 ASK_ANSWER = ASK + " Please answer yes or no."
 NO_PROJECT = "No code project is open. Please choose one in Develop first."
 NO_FILE = "I do not know which file to run. Please open it in Develop, or say \"run\" and its name."
@@ -288,6 +289,9 @@ class CodeControl:
         if word == "new" and rest:
             projects.make(rest)
             return self._state()
+        if word == "wrote" and (match := _WROTE.fullmatch(rest)):
+            key = projects.wrote(match[1], match[2], match[3])
+            return {**self._state(), "key": key, "name": projects.way(key)}
         if word == "save" and (match := _SAVE.fullmatch(rest)):
             return {"mark": projects.save(int(match[1]), match[2], match[3])}
         if word == "file" and (match := _NAMED.fullmatch(rest)):

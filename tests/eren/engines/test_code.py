@@ -234,3 +234,37 @@ def test_the_page_speaks_in_fixed_words(world):
     for wrong in ("", "show all", "open", "open x", "open 0", "delete 5", "run 5", f"save {file} x\ny", "folder 1 2", "vscode 5"):
         with pytest.raises(ValueError):
             page.do(wrong)
+
+
+# -- code that EREN has written (dock, 2026-12-27) --------------------------------------------------
+
+
+def test_code_from_the_conversation_becomes_a_new_file_in_the_c_workspace(world):
+    page = CodeControl(world)
+    page.do(f"add {world.project}")  # the present project lies elsewhere
+    first = page.do("wrote Please write code for a calculator\npython\nprint(1)")
+    assert first["name"] == "calculator.py" and first["projects"][0]["name"] == "EREN programs"
+    folder = world.root / "work" / "Development" / "EREN programs"
+    assert (folder / "calculator.py").read_bytes() == b"print(1)\n"
+    second = page.do("wrote write code for a calculator\n\nprint(2)\n\n")
+    assert second["name"] == "calculator_2.py" and (folder / "calculator.py").read_bytes() == b"print(1)\n"  # nothing is written over
+    assert page.do("wrote ..\\..\\evil: con\nhtml\n<p>")["name"] == "evil_con.html" and page.do("wrote வணக்கம்\n?\nx".replace("?", "odd"))["name"] == "program.txt"
+    assert page.do("wrote 3 dice\npy\nx")["name"] == "program_3_dice.py"
+    assert sorted(os.listdir(world.project)) == [".git", "levels", "main.py"]
+    chosen = world.make("My game")
+    world.use(chosen)
+    assert page.do("wrote a ship\npy\nx = 1")["projects"][0]["name"] == "My game"  # it lies in the C workspace, so it is used
+
+
+def test_new_code_has_to_be_agreed_to_again(world):
+    key = world.make("game")
+    world.agree(key)
+    assert world.may_run(key)
+    world.wrote("a ship", "py", "x = 1")
+    assert not world.may_run(key)
+
+
+@pytest.mark.parametrize("text", ["", "  \n", "a\x00b", "x" * (code.MOST_BYTES + 1)], ids=["empty", "blank", "zero", "large"])
+def test_what_is_no_code_makes_no_file(world, text):
+    refused(world.wrote, "a thing", "py", text)
+    assert world.projects() == ()

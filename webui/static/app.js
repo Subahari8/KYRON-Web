@@ -30,6 +30,7 @@ let shown = 0; // the number of the last event on the page
 let run = null; // the key of the run whose conversation is on the page
 let sending = false;
 let place = "home";
+let docked = false; // whether the conversation stands beside the workspaces
 let code_news = 0; // changes with everything about the user's code
 let code_seen = false; // whether the projects are on the page already
 let left_at = document.body; // where the keyboard was before the conversation took the place of the workspace
@@ -63,6 +64,7 @@ function core(name) {
   const look = LOOK[name] || "unknown";
   part("core").querySelector("b").textContent = part("system-core").textContent = name;
   part("state").textContent = look === "unknown" ? "Not connected" : name;
+  part("eren-state").textContent = {ready: "Online", working: "Working"}[look] || "Offline";
   if (look === "unknown" || look === "stopped") mode_is("");
   if (document.body.dataset.core === look) return;
   document.body.dataset.core = look;
@@ -72,6 +74,7 @@ function core(name) {
 function allow(yes) {
   part("text").disabled = !yes;
   part("send").disabled = !yes || sending;
+  for (const button of part("ways").children) button.disabled = !yes;
   if (!yes) drop("");
   mic_is();
   aloud_is();
@@ -222,6 +225,7 @@ function show(updates, known) { // known: the conversation so far, which is no n
     if (event.number <= shown) continue;
     shown = event.number;
     const question = event.kind === "answer" && last_line !== event.request ? texts.get(event.request) : undefined;
+    const texts_before = texts.get(event.request) || "";
     if (event.kind === "message") {
       waiting.add(event.request);
       texts.set(event.request, event.text);
@@ -235,7 +239,8 @@ function show(updates, known) { // known: the conversation so far, which is no n
     const words = document.createElement("span");
     line.className = event.kind === "message" ? "message" : "answer";
     who.textContent = event.kind === "message" ? "You" : "EREN";
-    words.textContent = event.text;
+    if (event.kind === "message") words.textContent = event.text;
+    else words.append(...with_code(event, texts_before, known));
     line.append(who);
     if (question !== undefined) {
       const to = document.createElement("q");
@@ -269,6 +274,52 @@ function show(updates, known) { // known: the conversation so far, which is no n
   else if (!known && updates.code !== code_news && !document.hidden) ask_results(true); // EREN was asked before Develop was opened
   code_news = updates.code;
   if (atEnd) page.scrollTop = page.scrollHeight;
+}
+
+const CODE = /```([A-Za-z0-9+#.-]*)[^\n]*\n([\s\S]*?)(?:```|$)/g;
+const CODE_NAMES = {py: "Python", python: "Python", js: "JavaScript", javascript: "JavaScript", html: "HTML", css: "CSS", json: "JSON"};
+
+function with_code(event, question, known) { // an answer as text, and what is code in it as one line with a button
+  const parts = [], text = event.text;
+  let at = 0, longest = null;
+  for (const found of text.matchAll(CODE)) {
+    const code = found[2].replace(/\n$/, ""), lines = code.split("\n").length;
+    if (lines < 3) continue; // a single command stays a part of the sentence
+    parts.push(text.slice(at, found.index).trim());
+    at = found.index + found[0].length;
+    const box = document.createElement("div"), more = document.createElement("details"), title = document.createElement("summary"), page = document.createElement("pre"), button = document.createElement("button");
+    box.className = "code";
+    title.textContent = lines + " lines of " + (CODE_NAMES[found[1].toLowerCase()] || "code");
+    page.textContent = code;
+    more.append(title, page);
+    button.type = "button";
+    button.textContent = "Put it into Develop";
+    const put = () => code_to_develop(box, button, question, found[1].toLowerCase(), code);
+    button.addEventListener("click", put);
+    box.append(more, button);
+    parts.push(box);
+    if (!longest || lines > longest.lines) longest = {lines, put};
+  }
+  parts.push(at ? text.slice(at).trim() : text);
+  if (longest && !known && place === "develop" && own.has(event.request)) longest.put(); // asked for in Develop, so it belongs there
+  return parts;
+}
+
+async function code_to_develop(box, button, question, kind, code) { // always a new file; nothing is written over and nothing is run
+  button.disabled = true;
+  const data = await ask_code("wrote " + question.replace(/\s+/g, " ").slice(0, 200) + "\n" + kind + "\n" + code);
+  const told = document.createElement("p");
+  told.textContent = data.problem || "It is in Develop as " + data.name + ". Press Run there to try it.";
+  box.append(told);
+  button.disabled = !data.problem;
+  if (data.problem) return;
+  button.remove();
+  code_seen = true;
+  if (!part("code-frame").getAttribute("src")) part("code-frame").src = "/editor/";
+  show_projects(data);
+  show_tree();
+  if (place !== "develop") go("develop");
+  open_file(data.key);
 }
 
 async function send(words) { // "words" from a button; otherwise what is written in the field, which only then is emptied
@@ -601,7 +652,10 @@ function show_place(name) {
   for (const way of document.querySelectorAll(".go")) {
     if (way.dataset.place === name) way.setAttribute("aria-current", "page");
     else way.removeAttribute("aria-current");
-    if (way.dataset.place === name) part("back").textContent = "Back to " + way.textContent.trim();
+    if (way.dataset.place === name) {
+      part("back").textContent = name === "home" ? "Back to Home" : "Close";
+      part("h-talk").textContent = name === "home" ? "Conversation with EREN" : "EREN in " + way.textContent.trim();
+    }
   }
   const about = part("missions-" + name) ? name : "now"; // what Mission Center tells about
   for (const set of document.querySelectorAll("#missions > div")) set.hidden = set.id !== "missions-" + about;
@@ -610,7 +664,9 @@ function show_place(name) {
   part("missions").querySelector("h2").textContent = part("show-missions").textContent = title;
   part("missions").setAttribute("aria-label", title);
   left_at = document.activeElement; // the keyboard stays at what led here
-  talk(false);
+  document.body.classList.toggle("open", docked && name !== "home"); // the dock goes along; Home has its own large field
+  part("eren-panel").setAttribute("aria-expanded", docked && name !== "home");
+  show_ways();
   open_missions(false);
   draw();
   measure();
@@ -639,6 +695,8 @@ function talk(yes) { // the one conversation takes the place of the workspace, w
   if (yes === was) return;
   if (yes) left_at = document.activeElement;
   document.body.classList.toggle("open", yes);
+  docked = yes;
+  part("eren-panel").setAttribute("aria-expanded", yes);
   if (yes) {
     part("news").hidden = true;
     part("talk").scrollTop = part("talk").scrollHeight;
@@ -649,6 +707,23 @@ function talk(yes) { // the one conversation takes the place of the workspace, w
     document.activeElement.blur();
     left_at.focus({preventScroll: true});
   }
+}
+
+const SENTENCES = { // what EREN really can do in a workspace, as sentences that it understands
+  create: ["Show recent videos", "Show recent images", "Open OpenShot"], develop: ["Run it", "Run the tests", "What is wrong here?"],
+  record: ["Open OBS", "Show recent videos"], learn: ["Show my references", "What have you learned?"], projects: ["Show recent files", "Open my C workspace"],
+  system: ["Check your health", "How busy is my computer?", "Show my windows"],
+};
+
+function show_ways() {
+  part("ways").replaceChildren(...(SENTENCES[place] || []).map(words => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = words;
+    button.disabled = part("text").disabled;
+    button.addEventListener("click", () => send(words));
+    return button;
+  }));
 }
 
 function announce() {
@@ -1446,6 +1521,7 @@ part("flip").addEventListener("click", () => {
 part("tools").querySelector("button").addEventListener("click", () => part("text").focus()); // "Type"
 part("news").addEventListener("click", () => talk(true));
 part("back").addEventListener("click", () => talk(false));
+part("eren-panel").addEventListener("click", () => talk(!document.body.classList.contains("open")));
 for (const way of document.querySelectorAll("[data-go]")) way.addEventListener("click", () => {
   if (way.dataset.go !== "conversation") go(way.dataset.go);
   else talk(true);
@@ -1552,7 +1628,7 @@ const MEASURE_SECONDS = 5;
 let measuring = false;
 
 async function measure() {
-  const looks = () => place === "system" && !document.hidden && !document.body.classList.contains("open");
+  const looks = () => place === "system" && !document.hidden;
   if (measuring || key === null || !looks()) return;
   measuring = true;
   const mine = session;

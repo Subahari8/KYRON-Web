@@ -385,7 +385,7 @@ def test_the_first_run_asks_and_then_the_output_stands_below_the_code(develop, w
     assert develop.run("document.getElementById('run-file').disabled")  # nothing is open yet
     opened(develop, "main.py")
     click(develop, "run-file")
-    develop.until("document.getElementById('code-note').innerText.includes('never run this project')")
+    develop.until("document.getElementById('code-note').innerText.includes('not been allowed to run')")
     assert not seen(develop, "#code-output") and site.runs.state().what == ""
     develop.run("document.getElementById('note-act').click()")
     develop.until("document.getElementById('output-text').innerText.includes('<b>EREN</b>')")

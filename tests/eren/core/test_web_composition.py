@@ -265,10 +265,10 @@ def test_a_yes_for_running_code_reaches_only_that_question(guarded, paths, tmp_p
         assert "No code project" in ask(eren, "run it").message
         eren.code(f"add {game}")
         before = eren.code_news()
-        assert "Shall I?" in ask(eren, "run it").message
+        assert "Shall I run it?" in ask(eren, "run it").message
         ask(eren, "show my notifications")
         assert "start" not in ask(eren, "yes").message.lower()  # another message has ended the question
-        assert "Shall I?" in ask(eren, "run it").message
+        assert "Shall I run it?" in ask(eren, "run it").message
         assert "did not let me start Python" in ask(eren, "yes").message
         dropped = []
         monkeypatch.setattr(eren._windows, "drop_question", lambda **_: dropped.append("windows"))
