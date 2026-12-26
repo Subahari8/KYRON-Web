@@ -107,7 +107,7 @@ def test_the_first_failure_ends_the_rest(made):
     assert answer.status is ResultStatus.UNSUPPORTED and "1 later step was not started." not in answer.message  # nothing to list
     made.space.add("c/plan.txt")
     answer = made.say("show recent files, mute, open notepad and type hello")
-    assert "Step 2: " in answer.message and "read something else afterwards" in answer.message and answer.message.endswith("2 later steps were not started.")
+    assert "Step 2: " in answer.message and "read something else afterwards" in answer.message and "2 later steps were not started." in answer.message
     assert answer.status is ResultStatus.ERROR and made.programs.started == [] and texts(made) == []
 
 

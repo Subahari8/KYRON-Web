@@ -17,6 +17,7 @@ Reworked from KYRON ``services/execution/executor_registry.py``,
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol
@@ -61,6 +62,7 @@ class ActionResult:
     message: str
     partial: PartialChanges
     applied: tuple[str, ...] = ()
+    problem: str = ""  # a fixed name for what went wrong, if EREN can learn from it (Web L2); never a text of the user
 
     def is_allowed(self) -> bool:
         """Return whether the outcome/partial pair is allowed (r9 §4.8 B-11)."""
@@ -124,9 +126,10 @@ def not_capable_message(engine: str, action: str) -> str:
 class ExecutorRegistry:
     """Map engine names to executors; one executor per engine (r9 R-10)."""
 
-    def __init__(self) -> None:
-        """Create an empty registry."""
+    def __init__(self, watch: Callable[[Executor], Executor] | None = None) -> None:
+        """Create an empty registry. ``watch`` puts something around every executor, so that nothing can be done past it (Web L2)."""
         self._executors: dict[str, Executor] = {}
+        self._watch = watch
 
     def add(self, executor: Executor) -> None:
         """Add ``executor`` under its engine name.
@@ -137,7 +140,7 @@ class ExecutorRegistry:
         engine = executor.metadata.engine
         if engine in self._executors:
             raise ValueError(f"Engine '{engine}' already has an executor.")
-        self._executors[engine] = executor
+        self._executors[engine] = executor if self._watch is None else self._watch(executor)
 
     def executor_for(self, engine: str) -> Executor | None:
         """Return the executor for ``engine``, or ``None``."""

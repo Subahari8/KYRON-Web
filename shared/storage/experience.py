@@ -1,8 +1,10 @@
-"""What EREN has learned (Web L1): one SQLite file with cards and what happened to them.
+"""What EREN has learned (Web L1, L2): one SQLite file with cards, what happened to them, and how long actions took.
 
 A card holds the user's own words, so it belongs to KYRON's private data. A file that cannot be used never stops KYRON: it is
 kept beside the new one, and the memory starts empty. Every value is checked when it is read. The file of Web E1, which was JSON,
 is taken over once. Nothing is logged here. Standard library only.
+
+A measurement holds only fixed names, numbers and times: never a file, a window or a text.
 """
 
 from __future__ import annotations
@@ -12,19 +14,20 @@ import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
-from dataclasses import dataclass, fields
+from dataclasses import astuple, dataclass, fields
 from pathlib import Path
 
-FORMAT = 1  # ``user_version`` of the file
+FORMAT = 2  # ``user_version`` of the file
 MOST_CARDS = 500
 MOST_WORDS = 300  # characters of one text
 MOST_SOLUTION = 1000
 MOST_EVENTS = 40  # of one card, the newest ones
-WORDS, PROBLEM = "words", "problem"  # the user's own sentence; something that went wrong and what helps
-KINDS = frozenset({WORDS, PROBLEM})
+WORDS, PROBLEM, OWN = "words", "problem", "own"  # the user's sentence; a problem that the user has told; one that EREN has met itself
+KINDS = frozenset({WORDS, PROBLEM, OWN})
 VERIFIED, UNVERIFIED, OUTDATED, REJECTED = "verified", "unverified", "outdated", "rejected"
+UNRESOLVED = "unresolved"  # nothing has helped yet
 DECLINED = "declined"  # the user did not want it, so it is not asked again; never shown
-STATES = frozenset({VERIFIED, UNVERIFIED, OUTDATED, REJECTED, DECLINED})
+STATES = frozenset({VERIFIED, UNVERIFIED, OUTDATED, REJECTED, UNRESOLVED, DECLINED})
 MADE, WORKED, FAILED, CORRECTED, USED, ATTEMPT = "made", "worked", "failed", "corrected", "used", "attempt"
 MARKED_OUTDATED, MARKED_REJECTED = "marked outdated", "marked rejected"
 EVENTS = frozenset({MADE, WORKED, FAILED, CORRECTED, USED, ATTEMPT, MARKED_OUTDATED, MARKED_REJECTED})
@@ -39,6 +42,16 @@ CREATE TABLE IF NOT EXISTS cards (number INTEGER PRIMARY KEY, kind TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS events (card INTEGER NOT NULL, position INTEGER NOT NULL, moment REAL NOT NULL, what TEXT NOT NULL, note TEXT NOT NULL,
     PRIMARY KEY (card, position));
 """
+_SECOND = """
+ALTER TABLE cards ADD COLUMN key TEXT NOT NULL DEFAULT '';
+ALTER TABLE cards ADD COLUMN remedy TEXT NOT NULL DEFAULT '';
+ALTER TABLE cards ADD COLUMN version TEXT NOT NULL DEFAULT '';
+ALTER TABLE cards ADD COLUMN seconds REAL NOT NULL DEFAULT 0;
+CREATE TABLE actions (moment REAL NOT NULL, key TEXT NOT NULL, outcome TEXT NOT NULL, problem TEXT NOT NULL, helped TEXT NOT NULL,
+    seconds REAL NOT NULL, version TEXT NOT NULL);
+CREATE INDEX actions_by_key ON actions (key, moment);
+"""  # Web L2
+KEPT_SECONDS = 90 * 86400.0  # of measurements
 
 
 @dataclass(frozen=True)
@@ -67,6 +80,23 @@ class Card:
     worked: int = 0
     failed: int = 0
     events: tuple[Event, ...] = ()
+    key: str = ""  # of a problem that EREN has met itself: which action, of what, and what went wrong
+    remedy: str = ""  # the fixed name of the step that helped
+    version: str = ""  # of the program
+    seconds: float = 0.0  # how long it took when it worked
+
+
+@dataclass(frozen=True)
+class Measured:
+    """How one action ended. ``key``: which action, and of which approved program."""
+
+    when: float
+    key: str
+    outcome: str
+    problem: str = ""
+    helped: str = ""  # the fixed name of the step that helped, or an empty text
+    seconds: float = 0.0
+    version: str = ""
 
 
 _NAMES = tuple(field.name for field in fields(Card) if field.name != "events")
@@ -110,6 +140,26 @@ class ExperienceStore:
         except _Damaged as error:
             raise OSError("The experience file is damaged.") from error
 
+    def measure(self, one: Measured) -> None:
+        """Keep one measurement, and forget those that are too old. Raises ``OSError`` if that fails."""
+        try:
+            with self._connect() as connection, connection:
+                connection.execute("INSERT INTO actions (moment, key, outcome, problem, helped, seconds, version) VALUES (?, ?, ?, ?, ?, ?, ?)", astuple(one))
+                connection.execute("DELETE FROM actions WHERE moment < ?", (one.when - KEPT_SECONDS,))
+        except _Damaged as error:
+            raise OSError("The experience file is damaged.") from error
+
+    def measured(self, key: str, since: float) -> tuple[Measured, ...]:
+        """Return the measurements for ``key`` since then, the oldest first. Raises ``OSError`` if that fails."""
+        if not self._path.exists():
+            return ()
+        try:
+            with self._connect() as connection:
+                return tuple(Measured(*row) for row in connection.execute(
+                    "SELECT moment, key, outcome, problem, helped, seconds, version FROM actions WHERE key = ? AND moment >= ? ORDER BY moment, rowid", (key, since)))
+        except _Damaged as error:
+            raise OSError("The experience file is damaged.") from error
+
     # -- the parts ---------------------------------------------------------------------------------------------
 
     @contextmanager
@@ -118,11 +168,11 @@ class ExperienceStore:
         try:
             with closing(sqlite3.connect(self._path, timeout=5.0)) as connection:
                 version = connection.execute("PRAGMA user_version").fetchone()[0]
-                if version not in (0, FORMAT) or (version == 0 and connection.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()[0]):
+                if version not in (0, 1, FORMAT) or (version == 0 and connection.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()[0]):
                     raise _Damaged
                 connection.execute("PRAGMA secure_delete = ON")  # a deleted card must not stay in the free space of the file
-                if version == 0:
-                    connection.executescript(f"BEGIN; {_SCHEMA} PRAGMA user_version = {FORMAT}; COMMIT;")
+                if version < FORMAT:  # all or nothing
+                    connection.executescript(f"BEGIN; {'' if version else _SCHEMA} {_SECOND} PRAGMA user_version = {FORMAT}; COMMIT;")
                 yield connection
         except sqlite3.Error as error:
             code = getattr(error, "sqlite_errorcode", sqlite3.SQLITE_CORRUPT) & 0xFF
@@ -166,11 +216,13 @@ def check(card: Card) -> None:
     """Raise ``ValueError`` if anything in ``card`` is not as it must be."""
     if card.kind not in KINDS or card.state not in STATES or card.category not in CATEGORIES:
         raise ValueError("not a card")
-    if not all(type(number) is int and number >= 0 for number in (card.number, card.worked, card.failed)) or not all(map(_is_time, (card.made, card.changed))):
+    if not all(type(number) is int and number >= 0 for number in (card.number, card.worked, card.failed)) or not all(map(_is_time, (card.made, card.changed, card.seconds))):
         raise ValueError("not a card")
-    if not all(isinstance(text, str) for text in (card.said, card.solution, card.cause, card.about)) or not card.said:
+    if not all(isinstance(text, str) for text in (card.said, card.solution, card.cause, card.about, card.key, card.remedy, card.version)) or not card.said:
         raise ValueError("not a card")
-    if max(map(len, (card.said, card.cause, card.about))) > MOST_WORDS or len(card.solution) > MOST_SOLUTION or len(card.events) > MOST_EVENTS:
+    if (card.kind == OWN) != bool(card.key):
+        raise ValueError("not a card")
+    if max(map(len, (card.said, card.cause, card.about, card.key, card.remedy, card.version))) > MOST_WORDS or len(card.solution) > MOST_SOLUTION or len(card.events) > MOST_EVENTS:
         raise ValueError("not a card")
     if not all(_is_time(event.when) and event.what in EVENTS and isinstance(event.note, str) and len(event.note) <= MOST_WORDS for event in card.events):
         raise ValueError("not a card")

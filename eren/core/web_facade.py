@@ -540,6 +540,8 @@ class WebFacade(ErenFacade):
             return ErenResult(request_id=request_id, status=ResultStatus.ERROR, kind=self._kind,
                               message=ERROR_MESSAGE, reason=type(error).__name__, error=type(error).__name__)
         if answer is None:
+            if self._steps is not None:
+                self._steps.talked()
             self._recall(request_id, request.text)
             return super()._answer(request_id, request)
         with self._lock:
@@ -556,14 +558,20 @@ class WebFacade(ErenFacade):
             return
         line, self._note = known
         _LOGGER.info("EREN request %d: a card fits (experience).", request_id)
-        super()._notify_result(ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=CARD_RESULT_KIND, message=line, reason="experience: card"))
+        card = ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=CARD_RESULT_KIND, message=line, reason="experience: card")
+        super()._notify_result(card)
 
     def _command(self, text: str) -> AppAnswer | None:
         """Do ``text`` if it is one or several of EREN's commands, or answers a question."""
         answer = self._steps.answer(text, self._by_parts, self._notify_status) if self._steps else None
         if answer is not None and self._steps is not None and self._steps.had_several:
             self._kind, self._name = STEPS_RESULT_KIND, "steps"
-        return answer if answer is not None else self._by_parts(text)
+        if answer is not None:
+            return answer
+        answer = self._by_parts(text)
+        if answer is not None and self._steps is not None:
+            self._steps.failed(text, answer)
+        return answer
 
     def _about_experience(self, text: str) -> AppAnswer | None:
         """Answer what is about EREN's experience; every question of another part is then over."""

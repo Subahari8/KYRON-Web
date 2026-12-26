@@ -39,6 +39,7 @@ class FakeWindows:
         self.plain_request_works = True  # often it does not, and only minimising and restoring helps
         self.shows_late = 0  # looks at the windows before the new one appears
         self.front = 0
+        self.versions: dict[str, str] = {}  # by the name of the file
         self.next = 100
 
     def install(self, name: str) -> Path | None:
@@ -71,6 +72,9 @@ class FakeWindows:
 
     def has_package(self, family: str) -> bool:
         return family in self.packages
+
+    def version(self, path: Path) -> str:
+        return self.versions.get(path.name, "")
 
     def spawn(self, path: Path, arguments: list[str]) -> Process:
         return self._start(str(path), path, "", arguments)

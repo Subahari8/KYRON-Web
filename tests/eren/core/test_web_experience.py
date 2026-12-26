@@ -176,7 +176,7 @@ def test_a_card_that_was_changed_outside_can_do_nothing_forbidden(made):
 
 @pytest.mark.parametrize("said", ["speak to me", "help", "what was interrupted", "what is my name", "forget my name", "rename the file", "restart"])
 def test_what_eren_understands_later_counts_more_than_a_card(made, said):
-    made.eren._experience.experience._cards = (Card(1, "words", said, "open brave", "verified", 1.0, 1.0),)
+    made.eren._experience.experience._cards = (Card(1, "words", said, "open brave", category="Your words", state="verified"),)
     made.say(said)
     assert not made.programs.started and made.eren.experience()["cards"][0]["history"] == []
 

@@ -45,6 +45,7 @@ ENDED_SECONDS = 5.0  # after an early end with an error, a window may still come
 MESSAGE_SECONDS = 3.0  # a message that stays so long is not just passing by
 FRONT_SECONDS = 0.5
 POLL_SECONDS = 0.1
+LOOK_SECONDS = 0.5  # while looking again; a slow program needs no haste
 TEST_LOCK = "KYRON_TEST_NO_PROGRAMS"  # set by the tests, also for their child processes; it can only forbid
 
 
@@ -273,6 +274,36 @@ class Programs:
         windows = self.windows(name)
         return self._to_front(windows[0]) if windows else None
 
+    def look_again(self, name: str, seconds: float, stop: threading.Event | None = None) -> LaunchResult:
+        """Wait up to ``seconds`` more for a main window of ``name``, which was started before. Starts nothing (Web L2).
+
+        It gives up earlier if the program does not run any more.
+        """
+        program, stop = PROGRAMS[name], stop or threading.Event()
+        path = self._find(program)[1]
+        end, gone_since = self._clock() + seconds, None
+        while True:
+            if stop.is_set():
+                return self._done(name, LaunchResult(Launch.CANCELLED))
+            if self._closing.is_set():
+                return self._done(name, LaunchResult(Launch.ABANDONED))
+            if main := self._open_windows(program, path):
+                in_front = self._to_front(main[0])
+                return self._done(name, LaunchResult(Launch.CANCELLED) if stop.is_set() else LaunchResult(Launch.WINDOW, in_front=in_front))
+            now = self._clock()
+            if self.running(name) is not Running.NO or self._windows_of(program, path):
+                gone_since = None
+            elif gone_since is None:
+                gone_since = now
+            if now >= end or (gone_since is not None and now - gone_since >= ENDED_SECONDS):
+                return self._done(name, LaunchResult(Launch.NO_WINDOW))
+            self._sleep(LOOK_SECONDS)
+
+    def version(self, name: str) -> str:
+        """Return the version of the program file, or an empty text, for example for an application of the Microsoft Store."""
+        path = self._find(PROGRAMS[name])[1]
+        return self._windows.version(path) if path is not None else ""
+
     # -- the parts -------------------------------------------------------------------------------------
 
     def _wait(self, program: Program, path: Path | None, before: set[int], process: Process,
@@ -453,6 +484,17 @@ class WindowsApi:
         _kernel32.GetPackagesByPackageFamily(family, ctypes.byref(count), None, ctypes.byref(length), None)
         return count.value > 0
 
+    def version(self, path: Path) -> str:
+        """Return the version that a program file states, for example ``31.0.2.0``, or an empty text."""
+        size = _versions.GetFileVersionInfoSizeW(str(path), None)
+        data = ctypes.create_string_buffer(size) if size else None
+        value, length = ctypes.c_void_p(), wintypes.UINT()
+        if data is None or not _versions.GetFileVersionInfoW(str(path), 0, size, data) or not _versions.VerQueryValueW(
+                data, "\\", ctypes.byref(value), ctypes.byref(length)) or length.value < 16:
+            return ""
+        high, low = ctypes.cast(value, ctypes.POINTER(wintypes.DWORD))[2:4]  # after the signature and the version of the structure
+        return ".".join(str(part) for part in (high >> 16, high & 0xFFFF, low >> 16, low & 0xFFFF))
+
     def spawn(self, path: Path, arguments: list[str]) -> Process:
         """Start the program file ``path``, never through a shell."""
         _refuse_in_tests()
@@ -597,6 +639,12 @@ class _Value(ctypes.Structure):
 _LOOK = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 _kernel32, _user32 = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.WinDLL("user32", use_last_error=True)
 _shell32, _ole32, _dwmapi = ctypes.WinDLL("shell32"), ctypes.WinDLL("ole32"), ctypes.WinDLL("dwmapi")
+_versions = ctypes.WinDLL("version")
+_versions.GetFileVersionInfoSizeW.argtypes, _versions.GetFileVersionInfoSizeW.restype = (wintypes.LPCWSTR, ctypes.c_void_p), wintypes.DWORD
+_versions.GetFileVersionInfoW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p)
+_versions.GetFileVersionInfoW.restype = wintypes.BOOL
+_versions.VerQueryValueW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR, ctypes.c_void_p, ctypes.c_void_p)
+_versions.VerQueryValueW.restype = wintypes.BOOL
 _POINTER = ctypes.c_void_p
 for _library, _name, _arguments, _result in (
         (_kernel32, "OpenProcess", (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD), wintypes.HANDLE),

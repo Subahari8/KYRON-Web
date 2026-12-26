@@ -35,7 +35,7 @@ def test_another_program_is_another_problem():
     assert fit("Export fails in Lumen, codec missing", "export fails in blender, codec missing") == 0 < fit("Export fails in Lumen, codec missing", "export fails, codec missing")
 
 
-@pytest.mark.parametrize("text, is_one", [("the export crashed", True), ("no sound in my video", True), ("TypeError in line 5", True), ("what a nice day", False), ("open the door", False), ("I know nothing about it", False)])
+@pytest.mark.parametrize("text, is_one", [("the export crashed", True), ("no sound in my video", True), ("Lumen makes no captions", True), ("no thanks", False), ("no, that is fine", False), ("no idea", False), ("TypeError in line 5", True), ("what a nice day", False), ("open the door", False), ("I know nothing about it", False)])
 def test_what_sounds_like_a_problem(text, is_one):
     assert sounds_like_a_problem(text) is is_one
 
@@ -73,3 +73,8 @@ def test_a_problem_with_one_important_word():
 
 def test_one_word_of_several_is_not_enough():
     assert fit("Volume slider missing", "volume is wrong") == 0 == fit("Push rejected", "someone rejected my cake")
+
+
+def test_every_problem_is_found_by_its_own_words():
+    for problem in (*ALL, "Lumen makes no captions", "OBS has no microphone", "No picture in the preview", "The render has no colours"):
+        assert fit(problem, problem) > 0, problem

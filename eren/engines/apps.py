@@ -21,7 +21,8 @@ import json
 import logging
 import os
 import threading
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
@@ -35,6 +36,7 @@ from eren.execution.registry import (
     outcome_unknown,
     refused,
 )
+from eren.learning.operations import Operation, Step
 from eren.planning.plan import Action
 import integrations.windows.programs as windows
 from shared.storage.safe_file import write_safely
@@ -70,6 +72,12 @@ NO_WINDOW_NOW = ("{name} is running already, but I see no main window of it. It 
 UNCLEAR = ("A program with the file name of {name} is running, but Windows does not tell me which one it is. So that nothing "
            "is started twice, I opened nothing.")
 
+
+# what EREN can learn from: fixed names for problems. A stop by the user, a program that is OFF or missing are none.
+NO_WINDOW, ONLY_MESSAGE, ENDED, NOT_STARTED = "no window", "only a message", "ended", "not started"
+HIDDEN, NOT_FRONT = "runs without a window", "not in front"
+_PROBLEMS = {windows.Launch.NO_WINDOW: NO_WINDOW, windows.Launch.MESSAGE: ONLY_MESSAGE, windows.Launch.ENDED: ENDED}
+LOOK_LONGER_SECONDS, LOOK_HIDDEN_SECONDS, MOST_LOOK_SECONDS = 45.0, 20.0, 90.0
 
 # -- the settings --------------------------------------------------------------------------------------------
 
@@ -246,21 +254,42 @@ class AppExecutor:
                 return refused(f"{name} has no open window any more, so nothing was done.")
             if in_front:
                 return completed(f"{name} is in front now.")
-            return ActionResult(ActionOutcome.FAILED, NOT_IN_FRONT.format(name=name), PartialChanges.NO)
+            return ActionResult(ActionOutcome.FAILED, NOT_IN_FRONT.format(name=name), PartialChanges.NO, problem=NOT_FRONT)
         if action.action == OPEN:
             running = self._programs.running(app)
             if running is windows.Running.WINDOW:
                 return refused(f"{name} has been opened meanwhile, so I did not start it a second time.")
             if running is not windows.Running.NO and not self._programs.shows_itself_again(app):
-                return refused((UNCLEAR if running is windows.Running.UNCLEAR else NO_WINDOW_NOW).format(name=name))
+                if running is windows.Running.UNCLEAR:
+                    return refused(UNCLEAR.format(name=name))
+                return replace(refused(NO_WINDOW_NOW.format(name=name)), problem=HIDDEN)
         return told(name, self._programs.start(app, another=action.action == OPEN_ANOTHER, stop=stop))
+
+    def operation(self, action: Action) -> Operation | None:
+        """Describe ``action``, so that EREN can learn from it. Every step here only looks or asks for the front: none starts a program."""
+        app = dict(action.details).get("app")
+        if not isinstance(app, str) or app not in APPS:
+            return None
+        name, stop = APPS[app], self._stop
+
+        def look(least: float) -> Callable[[float], ActionResult]:
+            return lambda known: told(name, self._programs.look_again(app, min(max(least, known * 1.5), MOST_LOOK_SECONDS), stop), again=True)
+        longer = Step("look longer", "look longer for its window", look(LOOK_LONGER_SECONDS), cause="The window came only after {seconds} seconds")
+        hidden = Step("look longer", "look longer for its window", look(LOOK_HIDDEN_SECONDS), cause="It was still starting; the window came after {seconds} seconds")
+        problems = {NO_WINDOW: f"{name} shows no window after it was started", ONLY_MESSAGE: f"{name} shows only a message or start window",
+                    ENDED: f"{name} ends with an error right after it was started", NOT_STARTED: f"Windows cannot start {name}",
+                    HIDDEN: f"{name} runs, but shows no window", NOT_FRONT: f"The window of {name} does not come to the front"}
+        steps = {} if action.action == OPEN_ANOTHER else {  # there an older window would look like the new one
+            NO_WINDOW: (longer,), ONLY_MESSAGE: (longer,), HIDDEN: (hidden,),
+            NOT_FRONT: (Step("once more", "ask for the front once more", lambda _: self.execute(action), lasting=False),)}
+        return Operation(app, name, {"blender": "Blender", "openshot": "Video editing"}.get(app, "Windows"), problems, steps, version=lambda: self._programs.version(app))
 
     def shutdown(self) -> None:
         """Nothing to stop: KYRON never closes an application."""
 
 
-def told(name: str, result: windows.LaunchResult) -> ActionResult:
-    """Say what was seen after a start, and nothing more."""
+def told(name: str, result: windows.LaunchResult, *, again: bool = False) -> ActionResult:
+    """Say what was seen after a start, and nothing more. ``again``: only looked again, a window of a program that was started before."""
     kind, seen = result.kind, windows.Launch
     if kind is seen.WINDOW:
         return completed(f"{name} is open.{'' if result.in_front else BEHIND}")
@@ -277,8 +306,10 @@ def told(name: str, result: windows.LaunchResult) -> ActionResult:
                         "closed nothing.",
         seen.ABANDONED: f"KYRON is stopping, so I did not wait for {name}.",
     }
+    if again and kind is seen.NO_WINDOW:
+        return replace(outcome_unknown(f"I still see no window of {name}. Please have a look: it may need even longer, or not run any more."), problem=NO_WINDOW)
     if kind in unknown:
-        return outcome_unknown(unknown[kind])
+        return replace(outcome_unknown(unknown[kind]), problem=_PROBLEMS.get(kind, ""))
     not_done = {
         seen.NOT_STARTED: f"You stopped me before I opened {name}, so nothing was opened.",
         seen.MISSING: _obstacle(name, windows.Presence.MISSING),
@@ -290,7 +321,7 @@ def told(name: str, result: windows.LaunchResult) -> ActionResult:
     if kind in not_done:
         return refused(not_done[kind])
     reason = ctypes.FormatError(result.code).strip() if result.code else "no reason given"
-    return refused(f"Windows could not start {name}: {reason} (error {result.code}).")
+    return replace(refused(f"Windows could not start {name}: {reason} (error {result.code})."), problem=NOT_STARTED)
 
 
 def _obstacle(name: str, presence: windows.Presence) -> str:
@@ -331,7 +362,8 @@ class Now(Enum):
 
     CLOSED = "closed"  # or it runs without a window and shows itself when it is started again
     OPEN = "open"
-    NOT_VISIBLE = "not visible"  # it runs, or perhaps runs, and must not be started a second time
+    HIDDEN = "hidden"  # it runs without a window, perhaps it is still starting; it must not be started a second time
+    NOT_VISIBLE = "not visible"  # perhaps it runs
 
 
 class Applications:
@@ -393,8 +425,9 @@ class Applications:
             return Now.OPEN, ""
         if running is windows.Running.NO or self._programs.shows_itself_again(app):
             return Now.CLOSED, ""
-        text = UNCLEAR if running is windows.Running.UNCLEAR else NO_WINDOW_NOW
-        return Now.NOT_VISIBLE, text.format(name=APPS[app])
+        if running is windows.Running.UNCLEAR:
+            return Now.NOT_VISIBLE, UNCLEAR.format(name=APPS[app])
+        return Now.HIDDEN, NO_WINDOW_NOW.format(name=APPS[app])
 
     def can_open_another(self, app: str) -> bool:
         """Whether ``app`` can reliably open another window while one is open."""

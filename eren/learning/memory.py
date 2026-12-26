@@ -9,6 +9,7 @@ Nothing here understands a sentence or carries anything out.
 
 from __future__ import annotations
 
+import contextlib
 import threading
 import time
 from collections.abc import Callable
@@ -22,12 +23,14 @@ from shared.storage.experience import (
     MOST_EVENTS,
     OUTDATED,
     REJECTED,
+    UNRESOLVED,
     UNVERIFIED,
     VERIFIED,
     WORKED,
     Card,
     Event,
     ExperienceStore,
+    Measured,
 )
 
 FULL = "I cannot keep more cards. Please delete some in Learn, under Flashcards."
@@ -110,12 +113,25 @@ class Memory:
                     raise ValueError("no evidence")
                 card = replace(card, state=VERIFIED, worked=card.worked + 1)
             elif what == FAILED:
-                card = replace(card, state=card.state if card.state in (OUTDATED, REJECTED) else UNVERIFIED, failed=card.failed + 1)
+                card = replace(card, state=card.state if card.state in (OUTDATED, REJECTED, UNRESOLVED) else UNVERIFIED, failed=card.failed + 1)
             return self.put(card, (what, note))
 
     def attempts(self, card: Card) -> tuple[str, ...]:
         """Return what was tried and did not help."""
         return tuple(dict.fromkeys(event.note for event in card.events if event.what == ATTEMPT and event.note))
+
+    def measure(self, key: str, outcome: str, problem: str = "", helped: str = "", seconds: float = 0.0, version: str = "") -> None:
+        """Keep how an action has ended. If that fails, nothing is lost but the measurement."""
+        if self._usable:
+            with contextlib.suppress(OSError):
+                self._store.measure(Measured(self._now(), key, outcome, problem, helped, seconds, version))
+
+    def measured(self, key: str, seconds: float) -> tuple[Measured, ...]:
+        """Return how ``key`` has ended in the last ``seconds``."""
+        try:
+            return self._store.measured(key, self._now() - seconds) if self._usable else ()
+        except OSError:
+            return ()
 
     def delete(self, number: int) -> str:
         """Delete a card; return what to tell."""

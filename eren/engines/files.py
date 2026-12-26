@@ -21,10 +21,11 @@ import os
 import re
 import threading
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from eren.execution.registry import ActionResult, ExecutorMetadata, completed, outcome_unknown, refused
 from eren.files.finder import Finder, Found, Query, Workspace
+from eren.learning.operations import Operation, Step
 from eren.planning.plan import Action
 from integrations.windows.files import Did, Files, Opener
 
@@ -33,6 +34,7 @@ _LOGGER = logging.getLogger(__name__)
 ENGINE = "FILES"
 OPEN_FILE, OPEN_FOLDER = "OPEN_FILE", "OPEN_FOLDER"
 MAX_KEYS = 5000  # the galaxy shows up to 500 at once
+NOT_SEEN = "not seen"  # the fixed name of the problem, for EREN's memory
 THE_FILE, THE_FOLDER = "The file", "The folder"  # how every text begins; the core puts the name there, in the answer only
 
 ASKS = frozenset({".docx", ".xlsx", ".pptx", ".html", ".htm", ".svg"})
@@ -82,6 +84,7 @@ class FileExecutor:
     def __init__(self, files: SystemFiles) -> None:
         self._files = files
         self._agreed: dict[int, str] = {}
+        self._last = THE_FILE, ""  # how the last text begins, and the program
         self._stop = threading.Event()
         self._closing = threading.Event()
 
@@ -140,7 +143,21 @@ class FileExecutor:
             assert opener is not None
             did = self._files.windows.open_file(found.record.path, opener, stopped)
         _LOGGER.info("File action %s: %s.", action.action, did.value)
+        self._last = name, verdict.program
         return told(name, verdict.program, did)
+
+    def operation(self, action: Action) -> Operation | None:
+        """Describe ``action``, so that EREN can learn from it. Which file it is stays unknown there. Nothing is opened a second time."""
+        what = {OPEN_FILE: "A file", OPEN_FOLDER: "A folder"}.get(action.action)
+        if what is None:
+            return None
+        look = Step("look again", "look again for its window", lambda _: self._look_again(action), cause="The window came only after {seconds} seconds")
+        return Operation("", "", "Files", {NOT_SEEN: f"{what} was handed to its program, but no window shows it"}, {NOT_SEEN: (look,)})
+
+    def _look_again(self, action: Action) -> ActionResult:
+        did = self._files.windows.look_again(self.stopped)
+        _LOGGER.info("File action %s, looked again: %s.", action.action, did.value)
+        return told(*self._last, did)
 
     def shutdown(self) -> None:
         """Nothing to stop."""
@@ -156,8 +173,8 @@ def told(name: str, program: str, did: Did) -> ActionResult:
         return outcome_unknown(f"{name} is not open yet: Windows is asking which program to use. Please choose there. If the "
                                "question has disappeared, please ask me again.")
     if did is Did.HANDED:
-        return outcome_unknown(f"{name} was handed to Windows for {program}, but I could not confirm that it is open. Please "
-                               "have a look.")
+        return replace(outcome_unknown(f"{name} was handed to Windows for {program}, but I could not confirm that it is open. Please "
+                                       "have a look."), problem=NOT_SEEN)
     if did is Did.STOPPED_LATER:
         return outcome_unknown(f"{name} had been handed to {program} already when you stopped me, so it may still open.")
     return refused(f"{name} " + {

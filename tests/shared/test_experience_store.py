@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from shared.storage.experience import MOST_CARDS, MOST_EVENTS, MOST_SOLUTION, MOST_WORDS, Card, Event, ExperienceStore, parse_first_format
+from shared.storage import experience
+from shared.storage.experience import MOST_CARDS, MOST_EVENTS, MOST_SOLUTION, MOST_WORDS, Card, Event, ExperienceStore, Measured, parse_first_format
 
 ONE = Card(1, "words", "work time \u00fc", "open brave", "", "Brave", "Your words", "verified", 5.0, 6.5, 2, 1, (Event(5.0, "made"), Event(6.5, "worked", "seen")))
 TWO = Card(4, "problem", "no sound", "line 1\nline 2", "a cause", "", "Sound", "rejected", 1.0, 1.0)
@@ -43,7 +44,7 @@ def spoil(path: Path, *commands: str) -> None:
     "UPDATE cards SET kind = 'x'", "UPDATE cards SET state = 'x'", "UPDATE cards SET category = 'x'", "UPDATE cards SET said = ''", f"UPDATE cards SET said = '{'x' * (MOST_WORDS + 1)}'",
     f"UPDATE cards SET solution = '{'x' * (MOST_SOLUTION + 1)}'", "UPDATE cards SET worked = -1", "UPDATE cards SET worked = 'many'", "UPDATE cards SET made = 'now'", "UPDATE cards SET changed = 1e300",
     "UPDATE cards SET cause = x'00ff'", "UPDATE events SET what = 'x'", "UPDATE events SET moment = -1", "UPDATE events SET card = 9", f"UPDATE events SET note = '{'x' * (MOST_WORDS + 1)}'",
-    "DROP TABLE events", "ALTER TABLE cards DROP COLUMN cause", "PRAGMA user_version = 2", "PRAGMA user_version = 0"])
+    "DROP TABLE events", "ALTER TABLE cards DROP COLUMN cause", "PRAGMA user_version = 3", "UPDATE cards SET key = 'x'", "UPDATE cards SET seconds = 'long'", "PRAGMA user_version = 0"])
 def test_what_is_wrong_is_kept_beside_and_never_used(tmp_path: Path, command: str):
     path = tmp_path / "experience.sqlite3"
     ExperienceStore(path).save((ONE,))
@@ -121,3 +122,27 @@ def test_a_first_file_that_is_wrong_is_kept_beside(tmp_path: Path, content: byte
 def test_an_empty_first_file_needs_nothing(tmp_path: Path):
     (tmp_path / "e.json").write_bytes(b'{"format": 1, "cards": []}')
     assert ExperienceStore(tmp_path / "e.sqlite3").load() == ((), False)
+
+
+# -- the first database (Web L1) ------------------------------------------------------------------------------------------
+
+
+def test_the_first_database_is_extended_and_keeps_everything(tmp_path: Path):
+    path = tmp_path / "e.sqlite3"
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.executescript(f"BEGIN; {experience._SCHEMA} PRAGMA user_version = 1; COMMIT;")
+        connection.execute("INSERT INTO cards VALUES (3, 'problem', 'no sound', 'restart', '', '', 'Sound', 'verified', 1.0, 2.0, 1, 0)")
+        connection.execute("INSERT INTO events VALUES (3, 0, 1.0, 'made', '')")
+    store = ExperienceStore(path)
+    (card,), set_aside = store.load()
+    assert not set_aside and (card.said, card.key, card.seconds, len(card.events)) == ("no sound", "", 0, 1)
+    store.measure(Measured(5.0, "APPS|OPEN|brave", "completed"))
+    assert store.measured("APPS|OPEN|brave", 0) == (Measured(5.0, "APPS|OPEN|brave", "completed"),) and store.load() == ((card,), False)
+
+
+def test_old_measurements_go(tmp_path: Path):
+    store = ExperienceStore(tmp_path / "e.sqlite3")
+    assert store.measured("a", 0) == () and not (tmp_path / "e.sqlite3").exists()
+    for when in (0.0, 10.0, experience.KEPT_SECONDS + 5):
+        store.measure(Measured(when, "a", "completed"))
+    assert [one.when for one in store.measured("a", 0)] == [10.0, experience.KEPT_SECONDS + 5]

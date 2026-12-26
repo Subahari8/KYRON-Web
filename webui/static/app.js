@@ -1813,7 +1813,7 @@ function show_lesson() {
   list_lessons();
   const one = lessons.find(card => card.number === lesson);
   if (!one || adding) return;
-  const problem = one.kind === "problem";
+  const problem = one.kind !== "words";
   part("lesson-title").textContent = one.title;
   part("lesson-state").textContent = one.label;
   part("lesson-state").dataset.state = one.state;

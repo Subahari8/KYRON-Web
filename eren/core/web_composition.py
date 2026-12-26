@@ -64,6 +64,8 @@ from eren.execution.mission_manager import MissionManager
 from eren.execution.registry import ExecutorRegistry
 from eren.files.folders import FolderStore
 from eren.files.service import FileDiscovery
+from eren.learning.extract import Learner
+from eren.learning.monitor import Monitor
 from eren.memory.user_memory import UserMemory
 from eren.voice.alerts import Alerts
 from eren.voice.listening import Listening
@@ -185,7 +187,9 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     protected = protected_files(paths)  # so that no crash and no recovery brings deleted data back
     paths.verify()
     runtime, chat = create_ai()
-    registry = ExecutorRegistry()
+    experience = Experience(ExperienceStore(learned))
+    learner = Learner(experience)
+    registry = ExecutorRegistry(watch=Monitor(learner).watch)
     registry.add(applications.executor)
     windows = create_windows()
     registry.add(windows.executor)
@@ -222,7 +226,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         workspace_files=file_control,
         knowledge=KnowledgeControl(galaxy, workspace_files, manager, words_of=own_space.words_of),
         keeper=own_space,
-        experience=ExperienceControl(Experience(ExperienceStore(learned)), show=own_space.show_star),
+        experience=ExperienceControl(experience, learner=learner, show=own_space.show_star),
         typing=TypingControl(typing, manager),
         power=PowerControl(power, windows, manager),
         steps=StepControl(),

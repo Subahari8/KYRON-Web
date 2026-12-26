@@ -30,6 +30,10 @@ _INTERRUPTED = _whole(r"(?:what|which work) (?:was|has been|got|did you) interru
                       r"(?:show|list)(?: me)? (?:the )?interrupted work|what happened (?:before|during|in|at) the (?:crash|restart)")
 _HEALTH = _whole(r"(?:check|test) (?:your health|yourself|kyron|eren|your ?self)|(?:do|run|start|make) (?:a |the |your )?(?:health|self) ?check|"
                  r"(?:health|self) ?check|are you (?:healthy|working (?:correctly|properly))|is (?:kyron|eren) (?:healthy|working (?:correctly|properly))")
+_REST = r"(?: with)? (?:the |my )?(?:rest|(?:other |remaining |next |last )?steps?)"
+_AGAIN = _whole(rf"(?:try|do) (?:it |that |this )?again|retry(?: it| that)?|(?:go on|continue|carry on|resume){_REST}|resume")
+_SKIP = _whole(r"skip (?:it|this|that|this step|that step|the step)(?: and (?:go on|continue))?|(?:go on|continue) without (?:it|that|this)")
+_GO_ON = _whole(r"go on|continue|carry on")
 _VOICE_ON = _whole(r"speak to me|(?:speak|say|read) your answers(?: (?:aloud|out loud))?|(?:turn|switch) (?:on your voice|your voice on)|"
                    r"(?:your )?voice on")
 _VOICE_OFF = _whole(r"(?:stop speaking|do not speak|don'?t speak) to me(?: any ?more)?|(?:stop speaking|stop reading) your answers|"
@@ -106,6 +110,13 @@ def voice_wish(text: str) -> str | None:
 def health_wanted(text: str) -> bool:
     """Whether ``text`` asks KYRON to look at itself."""
     return _HEALTH.fullmatch(_plain(text)) is not None
+
+
+def resume_wish(text: str) -> str:
+    """Return ``again`` (from the step that failed), ``skip`` (from the next one), ``perhaps`` (as ``again``, but it can also mean a
+    conversation), or an empty text."""
+    sentence = _plain(text)
+    return next((what for what, pattern in (("again", _AGAIN), ("skip", _SKIP), ("perhaps", _GO_ON)) if pattern.fullmatch(sentence)), "")
 
 
 def interrupted_wanted(text: str) -> bool:

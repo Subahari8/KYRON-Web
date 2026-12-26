@@ -68,6 +68,7 @@ class Files:
         self._windows = windows if windows is not None else WindowsFiles()
         self._desk = desk if desk is not None else Desk()
         self._clock, self._sleep = clock, sleep
+        self._last: tuple[str, Opener, dict[Identity, str], Identity | None] | None = None  # what was opened last; in memory only
 
     def opener(self, extension: str) -> Opener | None:
         """Return the program for files with this ``extension`` (".pdf"), or ``None`` if Windows has none."""
@@ -93,8 +94,18 @@ class Files:
             return Did.REFUSED
         except OSError as error:
             return {_NO_PROGRAM: Did.NO_PROGRAM, _CANCELLED: Did.CANCELLED}.get(error.winerror or 0, Did.REFUSED)
+        self._last = name, opener, before, front.identity if front is not None else None
+        return self._look(stopped)
+
+    def look_again(self, stopped: Callable[[], bool]) -> Did:
+        """Look for the window of what was opened last, as long as before. Opens nothing (Web L2)."""
+        return self._look(stopped) if self._last is not None else Did.HANDED
+
+    def _look(self, stopped: Callable[[], bool]) -> Did:
+        assert self._last is not None
+        name, opener, before, front = self._last
         began = self._clock()
-        while not self._shown(name, opener, before, front.identity if front is not None else None):
+        while not self._shown(name, opener, before, front):
             if stopped():
                 return Did.STOPPED_LATER
             if self._windows.asks():

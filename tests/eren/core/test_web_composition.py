@@ -507,7 +507,7 @@ def test_a_real_guarded_run_uses_nothing_but_the_runtime_folder(tmp_path, origin
     assert unchanged(original)
     files = {p.relative_to(tmp_path / "runtime").as_posix() for p in (tmp_path / "runtime").rglob("*") if p.is_file()}
     assert files == {"config/web.json", "config/apps.json", "data/user_memory.json", "data/missions.json", "data/briefing.json", "data/files/folders.json",
-                     "data/files/index.sqlite3", "backups/user_memory.json", "backups/missions.json",
+                     "data/files/index.sqlite3", "data/experience.sqlite3", "backups/user_memory.json", "backups/missions.json",
                      "backups/folders.json"}
 
 

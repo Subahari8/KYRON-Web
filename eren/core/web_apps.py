@@ -50,7 +50,7 @@ from eren.planning.plan import Action, Plan, Step
 _LOGGER = logging.getLogger(__name__)
 
 QUESTION_SECONDS = 120.0
-MISSION_SECONDS = 90.0  # longer than any start waits for its window
+MISSION_SECONDS = 240.0  # longer than any start waits for its window, also if EREN looks longer (Web L2)
 
 RECORDING = (" In OpenShot choose View, then Recording View, and press Record when you are ready. I cannot press it for "
              "you, so nothing is being recorded yet.")

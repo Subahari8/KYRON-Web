@@ -3,6 +3,9 @@
 Every step is a request of its own: it goes the same way as if the user had written it alone, with all its checks and
 questions. Nothing is started unless every step is understood. The first step that does not succeed ends the rest.
 
+Steps that are left after one that failed are kept for a while: "go on" begins again with the one that failed, "skip it" with the next
+one. A step that was done is never done again (Web L2).
+
 If a step asks something, the remaining steps wait for the answer to exactly this question. Any other message drops them.
 The steps are kept in memory only; nothing here logs a text.
 """
@@ -11,11 +14,12 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from eren.conversation import apps, downloads, files, knowledge, mistakes, modes, notifications, power, sound, typing, windows
-from eren.conversation.control import HELP, corrected, divide, health_wanted, help_wanted, hint, impossible, opens
+from eren.conversation.control import HELP, corrected, divide, health_wanted, help_wanted, hint, impossible, opens, resume_wish
 from eren.core.contracts import ResultStatus
 from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer
 from eren.engines.web import DEFAULT_SITES, WebAction, parse
@@ -30,6 +34,9 @@ NOT_UNDERSTOOD = "I do not understand this step: \"{step}\". " + NOTHING
 NOT_POSSIBLE = "This step is not possible: \"{step}\". {why} " + NOTHING
 MEANT = "Did you mean: {command}? Please answer yes or no."
 DECLINED = "All right, nothing was done."
+KEPT_SECONDS = 1800.0
+HOW_TO_GO_ON = "Say \"go on\" to try again from step {number}, or \"skip it\" to go on without it."
+NOTHING_LEFT = "There is no step after that one."
 _NO_RESULT = "I found nothing for this step."
 _VERB = re.compile(r"(?:open|close|start|launch|type|write|enter|put|find|search|show|list|delete|remove|rename|copy|move|save|"
                    r"send|remind|take|play|mute|unmute|set|turn|increase|decrease|shut|restart|sleep|minimi[sz]e|maximi[sz]e|"
@@ -91,11 +98,23 @@ def swallows(text: str) -> bool:
     return wish is not None and _NEXT.search(wish.name) is not None
 
 
+@dataclass(frozen=True)
+class _Kept:
+    """What was left when a step failed: ``steps[at]`` did not succeed."""
+
+    steps: tuple[str, ...]
+    at: int
+    since: float
+
+
 class StepControl:
     """Runs several steps. ``answer`` is called on EREN's request worker only."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, clock: Callable[[], float] = time.monotonic) -> None:
         """Nothing is planned yet."""
+        self._clock = clock
+        self._kept: _Kept | None = None
+        self._talked = False  # with the AI model since then, so that a plain "go on" means that conversation
         self._rest: _Rest | None = None
         self._hint = ""
         self._guard = threading.Lock()
@@ -130,6 +149,11 @@ class StepControl:
             return AppAnswer(ResultStatus.COMPLETED, DECLINED, "declined")
         if command and YES.fullmatch(plain):
             return self._several(command, do, changed) or do(command)
+        if rest is None and (kept := self._to_resume(plain)) is not None:
+            if not kept.steps:
+                return AppAnswer(ResultStatus.COMPLETED, NOTHING_LEFT, "nothing left")
+            self.had_several = True
+            return self._go_on(kept.steps, kept.at, (), do, changed, None)
         if rest is not None and not judge(text):
             reply = do(text)
             if reply is None:
@@ -140,7 +164,16 @@ class StepControl:
 
     def drop(self) -> None:
         """The user has said stop: no step waits for an answer any more."""
-        self._rest, self._hint = None, ""
+        self._rest, self._hint, self._kept = None, "", None
+
+    def talked(self) -> None:
+        """The user has written something for the AI model."""
+        self._talked = True
+
+    def failed(self, text: str, answer: AppAnswer) -> None:
+        """``text`` was one command alone, and this came of it: "try again" means it."""
+        if answer.status is ResultStatus.ERROR and judge(text) == "yes":
+            self._keep((text,), 0)
 
     def last(self, text: str) -> AppAnswer | None:
         """Answer what no part understands but the AI model would answer wrongly, or return ``None``."""
@@ -158,6 +191,19 @@ class StepControl:
         return AppAnswer(ResultStatus.COMPLETED, MEANT.format(command=command), "question: hint")
 
     # -- the parts ---------------------------------------------------------------------------------------------
+
+    def _keep(self, steps: tuple[str, ...], at: int) -> None:
+        self._kept, self._talked = _Kept(steps, at, self._clock()), False
+
+    def _to_resume(self, text: str) -> _Kept | None:
+        """Return the steps that ``text`` wants to be done now, without any if it was the last one that is skipped."""
+        wish, kept = resume_wish(text), self._kept
+        if not wish or kept is None or self._clock() - kept.since >= KEPT_SECONDS or (wish == "perhaps" and self._talked):
+            return None
+        self._kept = None
+        if wish == "skip":
+            return _Kept(kept.steps if kept.at + 1 < len(kept.steps) else (), kept.at + 1, kept.since)
+        return kept
 
     def _several(self, text: str, do: Do, changed: Callable[[], None]) -> AppAnswer | None:
         whole = judge(text)
@@ -225,6 +271,9 @@ class StepControl:
                 if reply.status is not ResultStatus.COMPLETED or reply.reason in ("declined", "stopped") or (
                         self._stopped.is_set()):
                     end = f"{left} later step{'s were' if left > 1 else ' was'} not started." if left else ""
+                    if left and not self._stopped.is_set() and reply.reason != "stopped":
+                        self._keep(steps, at)
+                        end += " " + HOW_TO_GO_ON.format(number=at + 1)
                     status = reply.status if reply.status is not ResultStatus.COMPLETED or not left else (
                         ResultStatus.UNSUPPORTED)
                     return AppAnswer(status, "\n".join(filter(None, (*report, end))), "ended early" if left else reply.reason)

@@ -1,7 +1,7 @@
 """Find out whether two texts describe the same problem (Web L1): fixed rules, no model, always the same result.
 
-Only important words count. The names of errors, and codes such as ``0x80070005``, count most. A text must sound like a problem at
-all, and if both texts name programs, one of them must be the same.
+Only important words count. The names of errors, and codes such as ``0x80070005``, count most. A text must sound like a problem, or
+have nearly all important words, and if both texts name programs, one of them must be the same.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ making use using used want need never only also very really about into over thin
 """.split())
 _SIGNS = re.compile(r"\b(?:not|cannot|can'?t|won'?t|don'?t|doesn'?t|didn'?t|isn'?t|never|no longer|error\w*|exception|fail\w*|crash\w*|problems?|issues?|bugs?|wrong|"
                     r"missing|broken|broke|frozen|freez\w+|stuck|hang\w*|stops?|stopped|slow|laggy|lags?|black|blank|empty|lost|denied|refused|rejected|invalid|corrupt\w*|"
-                    r"unable|out of sync|too (?:loud|quiet|big|small|slow|long)|no (?:sound|audio|picture|video|window|access|transcript|internet|connection))\b", re.IGNORECASE)
+                    r"unable|out of sync|too (?:loud|quiet|big|small|slow|long)|no (?!thanks|thank|problem|idea|one|matter|way|doubt|need|longer|more|worries|and|but|i|it|that|this|not)[a-z]{3,})\b", re.IGNORECASE)
 _SAME = {"found": "find", "ran": "run", "froze": "freeze", "frozen": "freeze", "broken": "break", "broke": "break", "lost": "lose", "subtitle": "caption", "subtitles": "caption",
          "audio": "sound", "picture": "image", "folder": "directory", "laggy": "lag", "began": "begin", "written": "write", "wrote": "write", "gone": "missing", "disappeared": "missing",
          "movie": "video", "clip": "video", "clips": "video", "reel": "video", "short": "video", "shorts": "video", "freez": "freeze", "missed": "missing", "denied": "deny"}
@@ -39,6 +39,7 @@ _PROGRAM = re.compile(r"\b(?:" + "|".join(sorted(map(re.escape, _PROGRAMS), key=
 STRONG = 3.0
 ENOUGH = 2.0
 SHARE = 0.5
+NEARLY_ALL = 0.8
 SHORT = 3  # important words
 
 _CATEGORY = (("Blender", re.compile(r"\bblender\b", re.IGNORECASE)),
@@ -105,8 +106,6 @@ def sounds_like_a_problem(text: str) -> bool:
 
 def fit(problem: str, text: str) -> float:
     """Return how well ``text`` describes ``problem``: 0 if not clearly the same one, otherwise more than 0."""
-    if not sounds_like_a_problem(text):
-        return 0.0
     known, new = important(problem), important(text)
     here, there = programs_in(problem), programs_in(text)
     if here and there and not set(here) & set(there):
@@ -118,6 +117,8 @@ def fit(problem: str, text: str) -> float:
     if shared < min(ENOUGH, whole) or not beside or (whole < ENOUGH and len(new) > SHORT):  # "no sound": then the message must be as short
         return 0.0
     share = shared / whole
+    if not sounds_like_a_problem(text) and (share < NEARLY_ALL or shared <= ENOUGH):  # nearly the same words need no other sign
+        return 0.0
     return shared + share if share >= SHARE else 0.0
 
 

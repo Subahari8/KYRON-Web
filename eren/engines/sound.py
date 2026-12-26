@@ -22,6 +22,7 @@ from eren.execution.registry import (
     completed,
     refused,
 )
+from eren.learning.operations import Operation, Step
 from eren.planning.plan import Action
 from integrations.windows.sound import Did, Heard, Sound, State
 
@@ -30,6 +31,8 @@ _LOGGER = logging.getLogger(__name__)
 ENGINE = "SOUND"
 SET_VOLUME, CHANGE_VOLUME, MUTE, UNMUTE = "SET_VOLUME", "CHANGE_VOLUME", "MUTE", "UNMUTE"
 
+UNCONFIRMED, REFUSED = "unconfirmed", "refused"  # fixed names of problems, for EREN's memory
+_ACTS = {SET_VOLUME: "volume", CHANGE_VOLUME: "volume", MUTE: "mute state", UNMUTE: "mute state"}
 NO_DEVICE = "Windows reports no playback device now, so nothing was changed."
 LOST = "The playback device disappeared or changed in the middle, so I cannot say what you hear now. Please ask me again."
 
@@ -90,6 +93,15 @@ class SoundExecutor:
         _LOGGER.info("Sound action %s: %s.", action.action, heard.did.value)
         return told(action.action, heard)
 
+    def operation(self, action: Action) -> Operation | None:
+        """Describe ``action``, so that EREN can learn from it. "Louder by 10" is never repeated: it could happen twice."""
+        if action.action not in _ACTS:
+            return None
+        again = Step("once more", "set the same value once more", lambda _: self.execute(action), lasting=False)
+        what = _ACTS[action.action]
+        return Operation("", "", "Sound", {UNCONFIRMED: f"The {what} reads differently after it was set", REFUSED: f"Windows refuses to change the {what}"},
+                         {} if action.action == CHANGE_VOLUME else {UNCONFIRMED: (again,)})
+
     def shutdown(self) -> None:
         """Nothing to stop."""
 
@@ -103,7 +115,7 @@ def told(what: str, heard: Heard) -> ActionResult:
         return completed(f"That was so already.{state}")
     if heard.did is Did.UNCONFIRMED:
         return ActionResult(ActionOutcome.FAILED, f"Windows took the request, but I read something else afterwards.{state}",
-                            PartialChanges.UNKNOWN)
+                            PartialChanges.UNKNOWN, problem=UNCONFIRMED)
     if heard.did is Did.LOST:
         return ActionResult(ActionOutcome.OUTCOME_UNKNOWN, LOST, PartialChanges.UNKNOWN)
     if heard.did is Did.STOPPED:
@@ -111,7 +123,7 @@ def told(what: str, heard: Heard) -> ActionResult:
     if heard.did is Did.NO_DEVICE:
         return refused(NO_DEVICE)
     return ActionResult(ActionOutcome.FAILED, "Windows refused the request and gave an error. Please look at the volume "
-                        "control in the taskbar.", PartialChanges.UNKNOWN)
+                        "control in the taskbar.", PartialChanges.UNKNOWN, problem=REFUSED)
 
 
 def describe(state: State) -> str:

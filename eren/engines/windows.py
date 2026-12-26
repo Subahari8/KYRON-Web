@@ -33,6 +33,7 @@ from eren.execution.registry import (
     outcome_unknown,
     refused,
 )
+from eren.learning.operations import Operation, Step
 from eren.planning.plan import Action
 from integrations.windows.desk import Desk, Did, Facts, Identity
 
@@ -124,10 +125,21 @@ class WindowExecutor:
         _LOGGER.info("Window action %s: %s.", action.action, did.value)
         return told(action.action, did)
 
+    def operation(self, action: Action) -> Operation | None:
+        """Describe ``action``, so that EREN can learn from it. Which window it is stays unknown there. Closing is never repeated."""
+        if action.action not in _ACTS:
+            return None
+        what = _ACTS[action.action]
+        again = Step("once more", "ask Windows once more", lambda _: self.execute(action), lasting=False)
+        return Operation("", "", "Windows", {NOT_FRONT: "A window does not come to the front", UNCHANGED: f"A window is not {what}, although Windows took the request"},
+                         {NOT_FRONT: (again,), UNCHANGED: (again,)})
+
     def shutdown(self) -> None:
         """Nothing to stop."""
 
 
+NOT_FRONT, UNCHANGED = "not in front", "unchanged"  # fixed names of problems, for EREN's memory
+_ACTS = {MINIMISE: "minimised", MAXIMISE: "maximised", RESTORE: "restored", SWITCH: "in front"}
 _NOW = {MINIMISE: "is minimised", MAXIMISE: "is maximised", RESTORE: "is restored", SWITCH: "is in front", CLOSE: "is closed"}
 _SO = {**_NOW, RESTORE: "has its normal size"}
 
@@ -150,7 +162,7 @@ def told(what: str, did: Did) -> ActionResult:
     if did is Did.UNCHANGED:
         text = ("could not be brought to the front: Windows did not allow it. Please click its button in the taskbar."
                 if what == SWITCH else "did not change, although Windows took the request.")
-        return ActionResult(ActionOutcome.FAILED, f"{THE_WINDOW} {text}", PartialChanges.NO)
+        return ActionResult(ActionOutcome.FAILED, f"{THE_WINDOW} {text}", PartialChanges.NO, problem=NOT_FRONT if what == SWITCH else UNCHANGED)
     return refused(f"{THE_WINDOW} " + {
         Did.UNSUPPORTED: "cannot be " + {MINIMISE: "minimised", MAXIMISE: "maximised"}.get(what, "changed so")
                          + ", so nothing was done.",
