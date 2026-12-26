@@ -79,6 +79,7 @@ class Updates:
     speaking: str = ""  # why it cannot, or empty
     speaks_alerts: bool = False  # whether EREN says alerts aloud
     alert: int = 0  # the newest one that one page may speak
+    missions: int = 0  # changes with every change of a mission; the page then asks for the list
 
 
 class Messages:
@@ -95,10 +96,12 @@ class Messages:
         self._mode = "normal"
         self._news = News()
         self._alert = 0
+        self._missions = 0
         self._model = ModelStatus()
         self._closing = False
         eren.add_observer(self)
         eren.add_ai_observer(self)
+        eren.add_mission_observer(self)
         centre = self._centre()
         if centre is not None:
             centre.add_listener(self.on_notes)
@@ -136,6 +139,10 @@ class Messages:
     def set_app(self, app: str, on: bool) -> None:
         """Turn one application ON or OFF for EREN. Nothing is opened. Raises as ``WebFacade.set_app``."""
         self._eren.set_app(app, on)
+
+    def missions(self) -> dict[str, object]:
+        """Return what Mission Center shows (``eren.core.web_mission_view``)."""
+        return self._eren.mission_list()
 
     def system(self) -> dict[str, object]:
         """Return how busy the computer is now (``SystemValues``); what cannot be read is ``None``."""
@@ -203,7 +210,7 @@ class Messages:
                            getattr(self._eren, "voice_problem", lambda: "Voice is not available.")(),
                            getattr(self._eren, "speaks", lambda: False)(),
                            getattr(self._eren, "speaking_problem", lambda: "Voice is not available.")(),
-                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert)
+                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions)
 
     def close(self) -> None:
         """Free all waiting pages at once and take no more messages; may be called again."""
@@ -232,6 +239,14 @@ class Messages:
             news = self._eren.news()
             if news != self._news and not self._closing:
                 self._news = news
+                self._latest += 1
+                self._changed.notify_all()
+
+    def on_missions(self, _view: object) -> None:
+        """Only note that something has changed; from the thread of the missions."""
+        with self._changed:
+            if not self._closing:
+                self._missions += 1
                 self._latest += 1
                 self._changed.notify_all()
 

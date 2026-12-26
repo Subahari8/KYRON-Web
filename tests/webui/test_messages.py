@@ -66,6 +66,17 @@ class FakeEren:
     def add_ai_observer(self, observer) -> None:
         self.model_observers.append(observer)
 
+    def add_mission_observer(self, observer) -> None:
+        self.__dict__.setdefault("mission_observers", []).append(observer)
+
+    def mission_list(self) -> dict:
+        return getattr(self, "missions", {"now": None, "waiting": [], "ended": []})
+
+    def report_missions(self, **missions) -> None:
+        self.missions = {"now": None, "waiting": [], "ended": [], **missions}
+        for observer in self.mission_observers:
+            observer.on_missions(None)
+
     def report_model(self, state: RuntimeState, *, external: bool = False) -> None:
         self.model = RuntimeStatus(state, "invented:1b", external)
         for observer in self.model_observers:

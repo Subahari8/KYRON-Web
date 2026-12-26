@@ -123,6 +123,7 @@ async function begin() {
     part("pops").replaceChildren();
     shown = 0;
     told = 0;
+    popped = 0;
     run = key;
   }
   say("");
@@ -247,6 +248,9 @@ function show(updates, known) { // known: the conversation so far, which is no n
   }
   busy(updates.state === "processing", updates.step);
   news_of(updates.news, known);
+  steps_are(updates.step);
+  if (known || updates.missions !== missions_seen) ask_missions();
+  missions_seen = updates.missions;
   if (atEnd) page.scrollTop = page.scrollHeight;
 }
 
@@ -585,6 +589,7 @@ function show_place(name) {
   const about = part("missions-" + name) ? name : "now"; // what Mission Center tells about
   for (const set of document.querySelectorAll("#missions > div")) set.hidden = set.id !== "missions-" + about;
   const title = name === "learn" ? "Learning" : "Mission Center";
+  part("missions").querySelector(".soon").hidden = about === "now"; // the others are not connected yet
   part("missions").querySelector("h2").textContent = part("show-missions").textContent = title;
   part("missions").setAttribute("aria-label", title);
   left_at = document.activeElement; // the keyboard stays at what led here
@@ -1307,12 +1312,108 @@ function show_values(values) {
 setInterval(measure, MEASURE_SECONDS * 1000);
 document.addEventListener("visibilitychange", measure);
 
+// -- missions: the last ones at the side of Home, and all that KYRON has kept in a panel of their own ---------------------
+
+const RESULT = {done: "Done", failed: "Failed", stopped: "Stopped", unknown: "Not certain", running: "Running", waiting: "Waiting"};
+const FEED = 10;
+let missions = {now: null, waiting: [], ended: []};
+let missions_seen = 0; // the page asks again only when something has changed
+let missions_asked = 0;
+let mission_kind = "all";
+
+function steps_are(step) { // "Step 2 of 3", or nothing
+  const [, at, all] = /^Step (\d+) of (\d+)$/.exec(step) || [0, 0, 0];
+  part("mission-step").textContent = step ? step + "." : "No steps now.";
+  part("mission-progress").textContent = step ? (at - 1) + " of " + all + " steps are done." : "Nothing to measure now.";
+  part("mission-share").setAttribute("stroke-dasharray", (step ? Math.round((at - 1) / all * 100) : 0) + " 100");
+}
+
+function moment(seconds) {
+  const when = new Date(seconds * 1000);
+  const today = when.toDateString() === new Date().toDateString();
+  return when.toLocaleString("en-GB", {...(today ? {} : {day: "2-digit", month: "short"}), hour: "2-digit", minute: "2-digit"});
+}
+
+function show_missions() {
+  part("mission-now").textContent = missions.now ? missions.now.what + "." : "Nothing is running.";
+  part("mission-next").textContent = missions.waiting.length ? missions.waiting.map(one => one.what).join(", ") + "." : "Nothing is waiting.";
+  part("feed").replaceChildren(...missions.ended.slice(0, FEED).map(one => mission_line(one, false)));
+  part("no-missions").textContent = "Nothing has been done yet.";
+  part("no-missions").hidden = missions.ended.length > 0;
+  part("feed").hidden = !missions.ended.length;
+  const kind = one => one.result === "unknown" ? "failed" : one.result;
+  const lines = missions.ended.filter(one => mission_kind === "all" || kind(one) === mission_kind).map(one => mission_line(one, true));
+  part("mission-list").replaceChildren(...lines);
+  part("none-like-that").hidden = lines.length > 0;
+  for (const button of part("mission-kinds").children) button.setAttribute("aria-pressed", button.dataset.kind === mission_kind);
+}
+
+function mission_line(one, all) { // all: with everything that is known about it
+  const line = document.createElement("li");
+  const result = document.createElement("b");
+  const time = document.createElement("small");
+  const what = document.createElement("span");
+  line.dataset.result = one.result;
+  result.textContent = RESULT[one.result] || "Not certain";
+  time.textContent = moment(one.began);
+  what.textContent = one.what;
+  line.append(result, time, what);
+  if (all) {
+    const more = [];
+    if (one.took !== null) more.push(one.took < 1 ? "Took less than a second." : "Took " + Math.round(one.took) + (Math.round(one.took) === 1 ? " second." : " seconds."));
+    if (one.steps.length > 1) one.steps.forEach((step, at) => more.push("Step " + (at + 1) + ": " + (RESULT[step] || "Not certain").toLowerCase() + "."));
+    if (one.reason) more.push(one.reason);
+    const details = document.createElement("p");
+    details.textContent = more.join(" ");
+    line.append(details);
+  }
+  return line;
+}
+
+async function ask_missions() {
+  const mine = session;
+  const number = missions_asked += 1;
+  let problem = "No connection to KYRON.";
+  try {
+    const reply = await ask("missions", {show: "all"});
+    if (mine !== session || number !== missions_asked) return; // a newer question has the newer answer
+    if (reply.status === 200) {
+      missions = reply.data;
+      part("missions-problem").textContent = "";
+      show_missions();
+      return;
+    }
+    if (reply.status === 401) {
+      part("all-missions").close();
+      end(SESSION_ENDED);
+      return;
+    }
+    problem = reply.data.error;
+  } catch {
+    // the text above says it
+  }
+  if (mine === session) part("missions-problem").textContent = problem;
+}
+
+part("more-missions").addEventListener("click", () => {
+  part("all-missions").showModal();
+  if (key === null) part("missions-problem").textContent = "Not signed in. Press Enter in KYRON's window for a new link.";
+  else ask_missions();
+});
+part("close-all-missions").addEventListener("click", () => part("all-missions").close());
+for (const button of part("mission-kinds").children) button.addEventListener("click", () => {
+  mission_kind = button.dataset.kind;
+  show_missions();
+});
+
 // -- notifications: KYRON keeps them; the page shows the list, the number of unread ones, and short pop-ups --------------
 
 const LEVEL = {critical: "Critical", warning: "Warning", information: "Information"};
 const POP_SECONDS = 8; // a critical one stays until the user closes it
 let alerts = {notes: [], quiet: false, problem: ""};
 let alert_kind = "all";
+let popping = Promise.resolve();
+let popped = 0; // the newest one that has popped up
 
 function news_of(news, first) { // first: the page has just come, so only what is critical is worth a pop-up
   part("unread").textContent = news.unread > 99 ? "99+" : news.unread;
@@ -1321,7 +1422,7 @@ function news_of(news, first) { // first: the page has just come, so only what i
   part("bell").classList.toggle("still", news.quiet);
   const since = told;
   told = Math.max(told, news.newest);
-  if (told > since) pop_new(since, first);
+  if (told > since) popping = popping.then(() => pop_new(since, first)); // one after the other, so that none comes twice
   else if (part("alerts").open) ask_alerts("notes", {show: "all"});
 }
 
@@ -1329,8 +1430,11 @@ async function pop_new(since, first) {
   const now = await ask_alerts("notes", {show: "all"});
   if (now === null) return;
   for (const note of now.notes.slice().reverse()) {
-    if (note.number <= since || note.read) continue;
-    if (note.level === "critical" || (note.level === "warning" && !now.quiet && mode !== "gaming" && !first)) pop(note);
+    if (note.number <= Math.max(since, popped) || note.read) continue;
+    if (note.level === "critical" || (note.level === "warning" && !now.quiet && mode !== "gaming" && !first)) {
+      popped = note.number;
+      pop(note);
+    }
   }
 }
 

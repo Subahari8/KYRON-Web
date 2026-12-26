@@ -38,6 +38,7 @@ from eren.ai.web import WebAIService
 from eren.conversation.coding import is_coding_request
 from eren.conversation.control import is_stop, voice_wish
 from eren.conversation.handler import NOT_UNDERSTOOD_MESSAGE, Outcome, OutcomeKind
+from eren.core import web_mission_view
 from eren.core.contracts import ErenRequest, ErenResult, FacadeState, FacadeStatus, ResultStatus
 from eren.core.facade import ERROR_MESSAGE, ErenFacade
 from eren.core.web_answers import Answers, Question
@@ -54,6 +55,8 @@ from eren.core.web_typing import TypingControl
 from eren.core.web_windows import WindowControl
 from eren.engines.apps import AppsView, SettingsProblem  # noqa: F401 - the page's server needs the second one
 from eren.engines.system import SystemValues
+from eren.execution.history import HISTORY_LIMIT
+from eren.execution.models import MissionsView
 from eren.memory.commands import CommandKind, MemoryCommand
 from eren.planning.plan import is_mission_request
 from eren.voice.listening import Heard, Listening
@@ -205,6 +208,10 @@ class WebFacade(ErenFacade):
         """Keep the recovery report of this start as notifications."""
         if self._notes is not None:
             self._notes.recovered(lines)
+
+    def mission_list(self) -> dict[str, object]:
+        """Return the present mission, what waits and all that is kept of what has ended, as Mission Center may show it."""
+        return web_mission_view.shown(self._missions.view(HISTORY_LIMIT) if self._missions is not None else MissionsView())
 
     def mode(self) -> str:
         """Return the present mode: ``normal``, ``gaming`` or ``creation``."""

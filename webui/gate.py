@@ -57,6 +57,7 @@ class Route(Enum):
     NOTES_CLEAR = "notes-clear"
     NOTES_CLEAR_CRITICAL = "notes-clear-critical"
     QUIET = "quiet"
+    MISSIONS = "missions"
     SYSTEM = "system"
     VOICE = "voice"
     SPEAKS = "speaks"
@@ -82,6 +83,7 @@ _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path 
     "/api/notes-clear": ("POST", Route.NOTES_CLEAR),
     "/api/notes-clear-critical": ("POST", Route.NOTES_CLEAR_CRITICAL),
     "/api/quiet": ("POST", Route.QUIET),
+    "/api/missions": ("POST", Route.MISSIONS),
     "/api/system": ("POST", Route.SYSTEM),
     "/api/voice": ("POST", Route.VOICE),
     "/api/speaks": ("POST", Route.SPEAKS),
@@ -93,7 +95,7 @@ _FIELDS: dict[Route, tuple[str, type]] = {
     Route.CANCEL: ("request", int), Route.APPS: ("show", str), Route.APP_ON: ("app", str), Route.APP_OFF: ("app", str),
     Route.APPS_RESET: ("everything", str), Route.NOTES: ("show", str), Route.NOTES_READ: ("up_to", int),
     Route.NOTES_CLEAR: ("up_to", int), Route.NOTES_CLEAR_CRITICAL: ("up_to", int), Route.QUIET: ("mode", str),
-    Route.SYSTEM: ("show", str), Route.SPEAKS: ("mode", str), Route.SPEAK: ("piece", str),
+    Route.MISSIONS: ("show", str), Route.SYSTEM: ("show", str), Route.SPEAKS: ("mode", str), Route.SPEAK: ("piece", str),
     Route.SPEAKS_ALERTS: ("mode", str)}
 
 

@@ -540,13 +540,13 @@
   </main>
 
   <aside id="missions" aria-label="Mission Center">
-    <header><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg><h2>Mission Center</h2><span class="soon">Coming soon</span><button type="button" id="close-missions">Close</button></header>
+    <header><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg><h2>Mission Center</h2><span class="soon" hidden>Coming soon</span><button type="button" id="close-missions">Close</button></header>
     <div id="missions-now">
-      <section><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg><h3>Current mission</h3><p>The mission EREN is working on.</p></section>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg><h3>Current task</h3><p>The step it is at right now.</p></section>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><h3>Progress</h3><div class="share"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><p>How many steps are done.</p><i class="bar" aria-hidden="true"></i></div></section>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><h3>Next actions</h3><p>The steps that follow.</p></section>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-feed"/></svg><h3>Activity feed</h3><p>What was finished, stopped or refused.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg><h3>Current mission</h3><p id="mission-now">Not known yet.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg><h3>Current task</h3><p id="mission-step">Not known yet.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><h3>Progress</h3><div class="share"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle class="share-done" id="mission-share" cx="30" cy="30" r="25" pathLength="100" stroke-dasharray="0 100"/></svg><p id="mission-progress">Not known yet.</p><i class="bar" aria-hidden="true"></i></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><h3>Next actions</h3><p id="mission-next">Not known yet.</p></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-feed"/></svg><h3>Activity feed</h3><p id="no-missions">Not known yet.</p><ol id="feed" tabindex="0" aria-label="The last missions"></ol><button type="button" id="more-missions" class="turn">See more</button></section>
     </div>
     <div id="missions-create" hidden>
       <section><svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg><h3>Active project</h3><p>No project is open.</p></section>
@@ -620,6 +620,16 @@
     <button type="button" id="read-alerts">Mark all as read</button><button type="button" id="clear-alerts">Clear</button><button type="button" id="clear-critical">Clear critical</button>
   </div>
   <div id="sure" role="alert" hidden><p>Really remove all critical notifications? This cannot be undone.</p><button type="button" id="sure-yes">Remove them</button> <button type="button" id="sure-no">Keep them</button></div>
+</dialog>
+<dialog id="all-missions" aria-labelledby="h-all-missions">
+  <header><h2 id="h-all-missions">Missions</h2><button type="button" id="close-all-missions" class="quiet">Close</button></header>
+  <p>What EREN has done for you: the last 50 at most. File names, window titles and typed text are never shown here.</p>
+  <p id="missions-problem" role="status"></p>
+  <div id="mission-kinds" role="group" aria-label="Show">
+    <button type="button" data-kind="all" aria-pressed="true">All</button><button type="button" data-kind="done" aria-pressed="false">Done</button><button type="button" data-kind="failed" aria-pressed="false">Failed</button><button type="button" data-kind="stopped" aria-pressed="false">Stopped</button>
+  </div>
+  <ul id="mission-list"></ul>
+  <p id="none-like-that" hidden>Nothing here.</p>
 </dialog>
 <div id="pops"></div>
 <noscript>KYRON needs JavaScript from this computer. Nothing is loaded from the internet.</noscript>

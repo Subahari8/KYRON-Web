@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pytest
 
 from eren.core.web_notifications import CRITICAL, INFORMATION, WARNING
-from tests.webui.test_page import brave, seen, site, size, tab, way  # noqa: F401 - fixtures
+from tests.webui.test_page import brave, seen, site, size, tab, until, way  # noqa: F401 - fixtures
 from tests.webui.test_server import Place, place  # noqa: F401 - the fixture
 from tests.webui.test_shutdown import in_console
 from tests.webui.test_startup import runtime  # noqa: F401 - the fixture
@@ -196,3 +197,22 @@ command()
     assert result.returncode == 0, result.stdout + result.stderr
     saved = json.loads((runtime / "data" / "notifications.json").read_text(encoding="utf-8"))["notes"]
     assert [(note["level"], note["source"]) for note in saved] == [("warning", "Recovery")] and "not closed properly" in saved[0]["text"]
+
+
+def test_two_at_almost_the_same_time_pop_up_once_each_and_in_order(tab, site):  # noqa: F811
+    centre = site.eren.notifications()
+    real, asked = centre.view, []
+
+    def slow() -> dict:  # the first answer comes last, and knows both already
+        asked.append(1)
+        if len(asked) == 1:
+            until(lambda: centre.news().newest == 2, 5)
+            time.sleep(0.6)
+        return real()
+    centre.view = slow
+    centre.add(WARNING, "a", "one")
+    assert until(lambda: asked, 5)
+    centre.add(CRITICAL, "a", "two")
+    tab.until("document.querySelectorAll('#pops > div').length >= 2")
+    tab.run("new Promise(done => setTimeout(done, 900))")
+    assert tab.run("[...document.querySelectorAll('#pops > div span')].map(e => e.textContent)") == ["one", "two"]
