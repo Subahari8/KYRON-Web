@@ -382,8 +382,8 @@
         <div id="flashcards" role="tabpanel" aria-labelledby="tab-flashcards" hidden>
           <div class="row r-cards">
             <section id="library">
-              <header><h2>EREN's experience</h2></header>
-              <p class="teach">Teach me your words. Say or write for example: When I say "work time", open brave and open notepad.</p><dl class="rows"><div><dt>Verified experience</dt><dd>None yet</dd></div><div><dt>Unverified notes</dt><dd>None yet</dd></div></dl><p class="rule"><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg>Only a solution that was checked counts as experience. A failed attempt never does.</p>
+              <header><h2>EREN's experience</h2><button type="button" class="add-card">Add card</button></header>
+              <p class="teach">I learn from your words and problems. Say or write for example: When I say "work time", open brave. Or: Remember this problem: No sound. Solution: choose the device.</p><dl class="rows"><div><dt>Verified experience</dt><dd>None yet</dd></div><div><dt>Unverified notes</dt><dd>None yet</dd></div></dl><p class="rule"><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg>Only a solution that was checked counts as experience. A failed attempt never does.</p>
             </section>
             <section id="example">
               <header><h2>Example</h2><span class="real">Your example, not a real experience</span></header>
@@ -395,9 +395,11 @@
             </section>
           </div>
           <div id="experience" hidden>
+            <dl id="learned-totals"><div><dt>Cards</dt><dd></dd></div><div><dt>Verified</dt><dd></dd></div><div><dt>Workflows</dt><dd></dd></div><div><dt>To review</dt><dd></dd></div></dl>
             <section id="learned">
-              <header><h2>EREN's experience</h2><span id="learned-count"></span></header>
-              <p class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><label class="unseen" for="learned-find">Search experience</label><input id="learned-find" type="search" maxlength="80" placeholder="Search experience" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false"><label class="unseen" for="learned-state">Which cards</label><select id="learned-state" autocomplete="off"><option value="">All</option><option value="verified">Verified</option><option value="unverified">Not verified</option></select></p>
+              <header><h2>EREN's experience</h2><button type="button" class="add-card">Add card</button></header>
+              <p class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><label class="unseen" for="learned-find">Search experience</label><input id="learned-find" type="search" maxlength="80" placeholder="Search experience" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false"></p>
+              <p id="learned-filters"><label class="unseen" for="learned-category">Category</label><select id="learned-category" autocomplete="off"></select><label class="unseen" for="learned-state">State</label><select id="learned-state" autocomplete="off"><option value="">All states</option><option value="verified">Verified</option><option value="unverified">Not verified</option><option value="outdated">Outdated</option><option value="rejected">Rejected</option></select></p>
               <ul id="learned-list"></ul>
               <p id="learned-none" hidden>No card fits.</p>
               <p class="rule"><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg>Only what has worked counts as verified.</p>
@@ -405,9 +407,15 @@
             <section id="lesson" aria-labelledby="lesson-title">
               <header><button type="button" id="lesson-back">All cards</button><h2 id="lesson-title"></h2><span id="lesson-state"></span></header>
               <div id="lesson-card"><p id="lesson-front"></p><dl class="rows" id="lesson-rows" hidden></dl></div>
-              <form id="lesson-form" hidden><label for="lesson-does">What I shall do</label><input id="lesson-does" maxlength="300" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false"><button type="submit">Save</button><button type="button" id="lesson-cancel">Cancel</button></form>
+              <form id="lesson-form" hidden>
+                <label for="lesson-problem">Problem</label><input id="lesson-problem" maxlength="300" placeholder="For example: Lumen makes no captions" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false">
+                <label for="lesson-cause">Cause (if you know it)</label><input id="lesson-cause" maxlength="300" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false">
+                <label for="lesson-solution">Solution</label><textarea id="lesson-solution" rows="3" maxlength="1000" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false"></textarea>
+                <label for="lesson-category">Category</label><select id="lesson-category" autocomplete="off"></select>
+                <span><button type="submit">Save</button><button type="button" id="lesson-cancel">Cancel</button></span>
+              </form>
               <p id="lesson-told" role="status"></p>
-              <div id="lesson-ways"><button type="button" id="lesson-flip">Show the back</button><button type="button" id="lesson-correct">Correct</button><button type="button" id="lesson-delete">Delete</button><button type="button" id="lesson-yes" hidden>Yes, delete it</button><button type="button" id="lesson-no" hidden>No, keep it</button></div>
+              <div id="lesson-ways"><button type="button" id="lesson-flip">Show the back</button><button type="button" id="lesson-worked">It worked</button><button type="button" id="lesson-failed">It did not help</button><button type="button" id="lesson-correct">Correct</button><button type="button" id="lesson-outdated">Outdated</button><button type="button" id="lesson-rejected">Reject</button><button type="button" id="lesson-delete">Delete</button><button type="button" id="lesson-yes" hidden>Yes, delete it</button><button type="button" id="lesson-no" hidden>No, keep it</button></div>
               <h3>History</h3>
               <ul id="lesson-history"></ul>
             </section>

@@ -127,6 +127,7 @@ def test_eren_is_composed_without_touching_a_file_or_starting_a_thread(guarded, 
 def test_every_store_has_its_own_explicit_runtime_path(guarded, paths):
     assert paths_held(create_web_facade(paths)) == {
         paths.memory, paths.missions, paths.briefing, paths.forgotten, paths.backup_config, paths.notifications, paths.knowledge, paths.experience,
+        paths.experience.with_suffix(".json"),  # the first file of Web E1, taken over once
         paths.apps_config, paths.web_config, paths.games_config, paths.downloads_config, paths.voice_config, paths.alerts_config,  # Web M5-A, M5-F2, M5-E3, VO2, VO3
         paths.backups / "forgotten.json", paths.backups / "forgotten.unfinished",
         paths.runtime.parent / "protection" / "backup-key.sealed",  # beside the runtime folder (M3)

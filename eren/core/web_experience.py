@@ -1,21 +1,26 @@
-"""EREN's experience (Web E1): what it has learned, and how that is used.
+"""EREN's experience (Web E1 and L1): what it has learned, and how that is used.
 
 **The user's own words.** A sentence that EREN does not understand can stand for commands that EREN has. The user teaches it, or
 EREN asks after a sentence was not understood and the next command worked.
-
-What keeps it safe:
 
 * Only commands that EREN has can be learned (``steps_of``). It is checked when it is learned and again at every use, and the command
   then goes the same way as if the user had written it, with all its questions.
 * A sentence that EREN understands itself can never be learned, and one that it understands later counts no more (``is_built_in``).
 * Shutdown, sleep, typing a text, removing and renaming files, and numbers of a list cannot be learned.
 
-A card is verified once its commands have worked. The user's words are never logged.
+**Problems of any kind.** The user tells what went wrong and what helped. If a later message describes a similar problem
+(``eren.learning.matching``), EREN shows the card, and the AI model gets it as a note.
+
+* A solution is only text. It is never carried out, whatever it says.
+* It is verified only when the user says that it worked. What the AI model says never counts.
+* What looks like a password or key is not saved.
+
+The user's words are never logged.
 """
 
 from __future__ import annotations
 
-import threading
+import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -36,20 +41,28 @@ from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer
 from eren.core.web_steps import MOST_STEPS, is_step, judge, swallows
 from eren.engines.apps import APPS
 from eren.memory.commands import parse as parse_memory_command
+from eren.learning import matching
+from eren.learning.memory import DELETED, FULL, GONE, NOT_SAVED, UNREADABLE, Memory
 from shared.storage.experience import (
+    ATTEMPT,
+    CATEGORIES,
     CORRECTED,
     DECLINED,
     FAILED,
     MADE,
-    MOST_CARDS,
-    MOST_HISTORY,
+    MARKED_OUTDATED,
+    MARKED_REJECTED,
+    MOST_SOLUTION,
     MOST_WORDS,
+    OUTDATED,
+    PROBLEM,
+    REJECTED,
     UNVERIFIED,
+    USED,
     VERIFIED,
     WORDS,
     WORKED,
     Card,
-    ExperienceStore,
 )
 
 QUESTION_SECONDS = 60.0
@@ -66,9 +79,6 @@ BUILT_IN = "\"{said}\" has a meaning for me already, and I keep that one. Please
 LENGTH = f"The words must have {LEAST_SAID} to {MOST_SAID} characters. Nothing was learned."
 NOT_ALLOWED = ("I can learn only commands that I have, at most {most} of them. I cannot learn shutdown, sleep, typing a text, removing or "
                "renaming files, or numbers of a list. Nothing was learned. For example: when I say \"work time\", open brave and open notepad.")
-FULL = "I cannot keep more cards. Please delete some in Learn, under Flashcards."
-UNREADABLE = "My saved experience cannot be read now, so I learn nothing and change nothing. Please restart KYRON."
-NOT_SAVED = "This could not be saved, so nothing was changed."
 NO_MORE = "I have learned what \"{said}\" means, but I cannot do this any more: {does}. You can correct it in Learn, under Flashcards."
 NOTHING_YET = "I have learned nothing yet. You can teach me your words. For example: when I say \"work time\", open brave and open notepad."
 NOTHING_ABOUT = "I have learned nothing about {name} yet."
@@ -76,11 +86,27 @@ FORGET = "Shall I forget what \"{said}\" means? Please answer yes or no."
 FORGOTTEN = "I have forgotten it."
 KEPT = "All right, I keep it."
 NOT_KNOWN = "I have not learned \"{said}\"."
-GONE = "This card is not there any more."
-DELETED = "The card was deleted."
 SAVED = "Saved. It counts as verified once it has worked."
+REJECTED_CARD = "Rejected. I do not use this card any more."
+OUTDATED_CARD = "Marked as outdated. It counts as verified again once it has worked."
+NOTED = "Noted."
+PROBLEM_LEARNED = "I have kept this problem and what helps. You find it in Learn, under Flashcards. It counts as verified once you say that it worked."
+SOLVED_LEARNED = "I have kept this problem and your solution. You find it in Learn, under Flashcards."
+PROBLEM_KNOWN = "I know this problem with this solution already."
+HOW_TO_TELL = "Please tell me both parts. For example: Remember this problem: Python says module not found. Solution: activate the .venv first."
+TOO_LONG = f"This is too long. A problem can have {MOST_WORDS} characters, and a solution {MOST_SOLUTION}. Nothing was saved."
+LOOKS_PRIVATE = "This looks as if it holds a password or key, so I did not save it. Please leave it out."
+WHICH_PROBLEM = "I do not know which problem you mean. " + HOW_TO_TELL
+ASK_SOLVED = "Shall I remember this?\nProblem: {problem}\nSolution: {solution}\nPlease answer yes or no."
+YOU_SAID = "You said that it worked"
+YOU_SOLVED = "You solved it this way"
+MEASURED = "I saw that it worked"
+IT_WORKED = "Good. I have noted that this worked: {solution}"
+IT_FAILED = "I have noted that this did not help. If you find the solution, tell me: I solved it by ..."
+ATTEMPT_NOTED = "I have noted that this did not help: {what}."
+SIMILAR = "I know a similar problem: {problem}"
+SIMILAR_SECONDS = 1800.0  # so long "that worked" means the card that was shown last
 _NOT_SUCCESS = frozenset(("declined", "stopped", "ended early", "still waiting"))
-_HISTORY = {MADE: "Learned", WORKED: "Worked", FAILED: "Did not work", CORRECTED: "Corrected by you"}
 
 
 def _may_be_a_step(step: str) -> bool:
@@ -122,50 +148,18 @@ def is_built_in(text: str) -> bool:
                 or YES.fullmatch(plain(text)) or NO.fullmatch(plain(text)) or parse_memory_command(text) or understand(text))
 
 
-class Experience:
-    """The cards. Safe to use from several threads."""
-
-    def __init__(self, store: ExperienceStore, *, now: Callable[[], float] = time.time) -> None:
-        """Nothing is read yet."""
-        self._store, self._now = store, now
-        self._lock = threading.Lock()
-        self._cards: tuple[Card, ...] = ()
-        self._next = 1
-        self._usable = False
-        self._changed: Callable[[], None] = lambda: None
-        self.news = 0  # changes with every change of a card
-
-    def begin(self, changed: Callable[[], None]) -> bool:
-        """KYRON starts: read the cards; return whether all is well. ``changed`` is called after every change."""
-        self._changed = changed
-        try:
-            self._cards, set_aside = self._store.load()
-        except OSError:
-            return False
-        self._next = max((card.number for card in self._cards), default=0) + 1
-        self._usable = True
-        return not set_aside
-
-    @property
-    def usable(self) -> bool:
-        """Whether cards can be kept."""
-        return self._usable
-
-    def cards(self) -> tuple[Card, ...]:
-        """Return the cards that the user may see, the one changed last first."""
-        with self._lock:
-            shown = [card for card in self._cards if card.state != DECLINED]
-        return tuple(sorted(shown, key=lambda card: (card.changed, card.number), reverse=True))
+class Experience(Memory):
+    """The memory, and what may be learned."""
 
     def about(self, said: str) -> Card | None:
         """Return the card for the sentence ``said``, also one that the user has declined."""
-        with self._lock:
-            return next((card for card in self._cards if card.said == plain(said)), None)
+        words = plain(said)
+        return self.find(lambda card: card.kind == WORDS and card.said == words)
 
     def learn(self, said: str, does: str, worked: bool) -> str:
-        """Keep what ``said`` stands for; return what to tell the user."""
-        said, does = plain(said), " ".join(does.split()).strip(" .!?,;:")
-        if not self._usable:
+        """Keep what the sentence ``said`` stands for; return what to tell the user."""
+        said, does = plain(said), _tidy(does)
+        if not self.usable:
             return UNREADABLE
         if not LEAST_SAID <= len(said) <= MOST_SAID:
             return LENGTH
@@ -173,104 +167,107 @@ class Experience:
             return BUILT_IN.format(said=said)
         if not steps_of(does):
             return NOT_ALLOWED.format(most=MOST_STEPS)
-        before, when = self.about(said), self._now()
+        before = self.about(said)
         known = before is not None and before.state != DECLINED
-        if known and before is not None and before.does.casefold() == does.casefold():
+        if before is not None and before.state not in (DECLINED, REJECTED) and before.solution.casefold() == does.casefold():
             return KNOWN.format(said=said, does=does)
-        events = ((when, CORRECTED if known else MADE), *(((when, WORKED),) if worked else ()))
-        card = Card(before.number if before is not None else 0, WORDS, said, does, VERIFIED if worked else UNVERIFIED, before.made if known and before else when, when,
-                    before.helped if known and before else 0, _history(before.history if known and before else (), *events))
-        problem = self._put(card)
+        card = before if before is not None else Card(0, WORDS, said, "", category="Your words")
+        problem = self.put(replace(card, solution=does, about=_apps_of(does), state=VERIFIED if worked else UNVERIFIED, worked=card.worked + worked),
+                           (CORRECTED if known else MADE, ""), *(((WORKED, MEASURED),) if worked else ()))
         return problem or (REPLACED if known else LEARNED).format(said=said, does=does)
 
     def decline(self, said: str) -> None:
         """The user does not want this sentence to be learned: never ask again."""
-        if self._usable and self.about(said) is None:
-            self._put(Card(0, WORDS, plain(said), "", DECLINED, self._now(), self._now()))
+        if self.about(said) is None:
+            self.put(Card(0, WORDS, plain(said), "", category="Your words", state=DECLINED))
 
-    def used(self, number: int, worked: bool) -> None:
-        """Note how a card has worked. If that cannot be saved, it is noted for this run only."""
-        with self._lock:
-            card = next((card for card in self._cards if card.number == number), None)
-            if card is None:
-                return
-            when = self._now()
-            card = replace(card, state=VERIFIED if worked else UNVERIFIED, changed=when, helped=card.helped + worked,
-                           history=_history(card.history, (when, WORKED if worked else FAILED)))
-            self._cards = tuple(card if one.number == number else one for one in self._cards)
-            try:
-                self._store.save(self._cards)
-            except OSError:
-                pass
-        self._tell()
+    def keep_problem(self, problem: str, solution: str, cause: str = "", *, category: str = "", solved: bool = False, tried: tuple[str, ...] = (),
+                     number: int = 0) -> str:
+        """Keep or, with ``number``, correct a problem and what helps; return what to tell. ``solved``: the user says that it worked."""
+        problem, cause, solution = " ".join(problem.split()), " ".join(cause.split()), _lines(solution)
+        if not problem or not solution or category not in ("", *CATEGORIES):
+            return HOW_TO_TELL
+        if max(len(problem), len(cause)) > MOST_WORDS or len(solution) > MOST_SOLUTION:
+            return TOO_LONG
+        if any(map(matching.looks_secret, (problem, cause, solution, *tried))):
+            return LOOKS_PRIVATE
+        same = self.find(lambda one: one.kind == PROBLEM and one.number != number and plain(one.said) == plain(problem) and plain(one.solution) == plain(solution))
+        if same is not None:
+            if not solved and same.state != REJECTED:
+                return PROBLEM_KNOWN
+            return self.happened(same.number, WORKED, YOU_SOLVED) if solved else self.put(replace(same, state=UNVERIFIED), (CORRECTED, "")) or PROBLEM_LEARNED
+        everything = f"{problem} {cause} {solution}"
+        card = self.card(number) if number else Card(0, PROBLEM, problem, solution)
+        if card is None or card.kind != PROBLEM:
+            return GONE
+        changed = replace(card, said=problem, cause=cause, solution=solution, about=matching.about(problem) or matching.about(everything),
+                          category=category or matching.category_of(problem))
+        if number and changed == card:
+            return SAVED
+        if number and changed.solution == card.solution:  # only the description has changed, so the evidence still holds
+            return self.put(changed, (CORRECTED, "")) or "Saved."
+        changed = replace(changed, state=VERIFIED if solved else UNVERIFIED, worked=changed.worked + solved)
+        events = ((CORRECTED if number else MADE, ""), *((ATTEMPT, _short(one)) for one in tried), *(((WORKED, YOU_SOLVED),) if solved else ()))
+        return self.put(changed, *events) or (SAVED if number else SOLVED_LEARNED if solved else PROBLEM_LEARNED)
 
-    def correct(self, number: int, does: str) -> str:
-        """The user corrects what a card does; return what to tell."""
-        does = " ".join(does.split()).strip(" .!?,;:")
-        card = next((card for card in self.cards() if card.number == number), None)
+    def similar(self, text: str) -> Card | None:
+        """Return the card whose problem ``text`` describes, the best one, or ``None``."""
+        found = [(fit, _RANK[card.state], card.worked - card.failed, card.changed, card.number, card) for card in self.cards()
+                 if card.kind == PROBLEM and card.state in _RANK and (fit := matching.fit(card.said, text))]
+        if not found:
+            return None
+        best = max(found)[0]
+        return max((one for one in found if one[0] >= best - 1), key=lambda one: one[1:5])[5]  # among those that fit well, what is proven
+
+    def correct(self, number: int, new: dict[str, str]) -> str:
+        """The user corrects a card; return what to tell. ``new``: ``solution``, and for a problem also ``problem``, ``cause``, ``category``."""
+        card = self.card(number)
         if card is None:
             return GONE
+        if card.kind == PROBLEM:
+            return self.keep_problem(new.get("problem", ""), new.get("solution", ""), new.get("cause", ""), category=new.get("category", ""), number=number)
+        does = _tidy(new.get("solution", ""))
         if not steps_of(does):
             return NOT_ALLOWED.format(most=MOST_STEPS)
-        if card.does == does:
+        if card.solution == does:
             return SAVED
-        when = self._now()
-        return self._put(replace(card, does=does, state=UNVERIFIED, changed=when, history=_history(card.history, (when, CORRECTED)))) or SAVED
+        return self.put(replace(card, solution=does, about=_apps_of(does), state=UNVERIFIED), (CORRECTED, "")) or SAVED
 
-    def delete(self, number: int) -> str:
-        """Delete a card; return what to tell."""
-        with self._lock:
-            left = tuple(card for card in self._cards if card.number != number or card.state == DECLINED)
-            if len(left) == len(self._cards):
-                return GONE
-            if not self._keep(left):
-                return NOT_SAVED
-        self._tell()
-        return DELETED
-
-    # -- the parts ---------------------------------------------------------------------------------------------
-
-    def _put(self, card: Card) -> str:
-        """Save ``card``, a new one with number 0; return a problem or an empty text."""
-        with self._lock:
-            cards = self._cards
-            if card.number == 0:
-                while len(cards) >= MOST_CARDS and (declined := next((one for one in cards if one.state == DECLINED), None)) is not None:
-                    cards = tuple(one for one in cards if one is not declined)  # the oldest of them
-                if len(cards) >= MOST_CARDS:
-                    return FULL
-                card = replace(card, number=self._next)
-                self._next += 1
-                cards = (*cards, card)
-            else:
-                cards = tuple(card if one.number == card.number else one for one in cards)
-            if not self._keep(cards):
-                return NOT_SAVED
-        self._tell()
-        return ""
-
-    def _keep(self, cards: tuple[Card, ...]) -> bool:
-        if not self._usable:
-            return False
-        try:
-            self._store.save(cards)
-        except OSError:
-            return False
-        self._cards = cards
-        return True
-
-    def _tell(self) -> None:
-        self.news += 1
-        self._changed()
+    def mark(self, number: int, what: str) -> str:
+        """The user says of a card that it ``worked``, ``failed``, or is ``outdated`` or ``rejected``; return what to tell."""
+        card = self.card(number)
+        if card is None:
+            return GONE
+        if what == "worked":
+            return self.happened(number, WORKED, YOU_SAID) or NOTED
+        if what == "failed":
+            return self.happened(number, FAILED, "You said that it did not help") or NOTED
+        state, event, told = {"outdated": (OUTDATED, MARKED_OUTDATED, OUTDATED_CARD), "rejected": (REJECTED, MARKED_REJECTED, REJECTED_CARD)}[what]
+        return told if card.state == state else self.put(replace(card, state=state), (event, "")) or told
 
 
-def _history(before: tuple[tuple[float, str], ...], *events: tuple[float, str]) -> tuple[tuple[float, str], ...]:
-    return (*before, *events)[-MOST_HISTORY:]
+_RANK = {VERIFIED: 2, UNVERIFIED: 1, OUTDATED: 0}  # a rejected card is never shown again
+
+
+def _tidy(command: str) -> str:
+    return " ".join(command.split()).strip(" .!?,;:")
+
+
+def _lines(text: str) -> str:
+    return "\n".join(line for line in (" ".join(one.split()) for one in text.splitlines()) if line)
+
+
+def _short(text: str) -> str:
+    return " ".join(text.split())[:MOST_WORDS]
+
+
+def _apps_of(command: str) -> str:
+    return ", ".join(dict.fromkeys(APPS[app] for step in steps_of(command) for app in opens(step)))
 
 
 @dataclass(frozen=True)
 class _Question:
-    """``said`` shall be learned for ``does``; or, without ``does``, the card ``number`` shall be forgotten."""
+    """``said`` shall be learned for ``does``; with ``problem`` it is one, and ``does`` solved it; without ``does``, the card ``number`` shall be forgotten."""
 
     asked: float
     said: str = ""
@@ -278,6 +275,7 @@ class _Question:
     worked: bool = False
     number: int = 0
     own_idea: bool = False  # EREN has asked by itself
+    problem: bool = False
 
 
 @dataclass(frozen=True)
@@ -299,6 +297,9 @@ class ExperienceControl:
         self._question: _Question | None = None
         self._missed: tuple[str, float] | None = None
         self._trial: _Trial | None = None
+        self._told: tuple[str, float] | None = None  # the last problem that the user has described
+        self._tried: tuple[str, ...] = ()  # what did not help with it
+        self._card: tuple[int, float] | None = None  # the card that was shown last for a similar problem
 
     def drop(self) -> None:
         """The user has said stop: no question waits, and nothing is noticed."""
@@ -321,13 +322,13 @@ class ExperienceControl:
     def meaning(self, text: str) -> Card | None:
         """Return the card for ``text``, if EREN itself does not understand it."""
         card = self.experience.about(text)
-        return card if card is not None and card.state != DECLINED and not is_built_in(text) else None
+        return card if card is not None and card.state not in (DECLINED, REJECTED) and not is_built_in(text) else None
 
     def use(self, card: Card, do: Callable[[str], AppAnswer | None]) -> AppAnswer:
         """Do what ``card`` stands for with ``do``, which takes a command as the user would have written it."""
-        self._missed, self._trial = None, _Trial(card.does, card=card.number)
-        answer = do(card.does) if steps_of(card.does) else None
-        return answer or AppAnswer(ResultStatus.UNSUPPORTED, NO_MORE.format(said=card.said, does=card.does), "not possible any more")
+        self._missed, self._trial = None, _Trial(card.solution, card=card.number)
+        answer = do(card.solution) if steps_of(card.solution) else None
+        return answer or AppAnswer(ResultStatus.UNSUPPORTED, NO_MORE.format(said=card.said, does=card.solution), "not possible any more")
 
     def after(self, text: str, answer: AppAnswer | None) -> AppAnswer | None:
         """Look at what came of ``text`` (``None``: nobody understood it). Returns ``answer``, perhaps with a question."""
@@ -349,7 +350,7 @@ class ExperienceControl:
             return answer
         worked = answer.status is ResultStatus.COMPLETED
         if trial.card:
-            self.experience.used(trial.card, worked)
+            self.experience.happened(trial.card, WORKED if worked else FAILED, MEASURED if worked else "")
             return answer
         if not worked or not steps_of(trial.command) or is_built_in(trial.said):
             return answer
@@ -360,6 +361,12 @@ class ExperienceControl:
     # -- the parts ---------------------------------------------------------------------------------------------
 
     def _reply(self, question: _Question, yes: bool) -> AppAnswer:
+        if question.problem:
+            if not yes:
+                return AppAnswer(ResultStatus.COMPLETED, NOT_LEARNED, "declined")
+            told = self.experience.keep_problem(question.said, question.does, solved=True, tried=self._tried)
+            self._told, self._tried = None, ()
+            return _told(told or SOLVED_LEARNED, "kept")
         if question.does:
             if yes:
                 return _told(self.experience.learn(question.said, question.does, question.worked), "learned")
@@ -374,6 +381,8 @@ class ExperienceControl:
     def _wish(self, wish: ExperienceWish) -> AppAnswer | None:
         if wish.what == "teach":
             return self._teach(wish)
+        if wish.what in ("problem", "solved", "worked", "failed", "attempt"):
+            return self._problem(wish)
         if wish.what == "list":
             return self._list(self.experience.cards(), NOTHING_YET)
         if wish.what == "about":
@@ -396,26 +405,72 @@ class ExperienceControl:
         self._question = _Question(self._clock(), said, does)  # where the sentence ends was only guessed
         return AppAnswer(ResultStatus.COMPLETED, ASK.format(said=said, does=does), "question: learn")
 
+    def _recent(self, what: tuple[object, float] | None) -> bool:
+        return what is not None and self._clock() - what[1] < SIMILAR_SECONDS
+
+    def _problem(self, wish: ExperienceWish) -> AppAnswer | None:
+        """Keep a problem, or what the user says about the last one. ``None``: it is about nothing that is known here."""
+        if wish.what == "problem":
+            return _told(self.experience.keep_problem(wish.said, wish.does, wish.cause), "kept")
+        if wish.what == "solved":
+            if not self._recent(self._told) or self._told is None:
+                return _told(WHICH_PROBLEM, "kept")
+            if matching.looks_secret(wish.does):
+                return _told(LOOKS_PRIVATE, "kept")
+            solution = _lines(wish.does)
+            self._question = _Question(self._clock(), self._told[0], solution, problem=True)
+            return AppAnswer(ResultStatus.COMPLETED, ASK_SOLVED.format(problem=self._told[0], solution=solution), "question: solved")
+        if wish.what == "attempt":
+            if not self._recent(self._told):
+                return None
+            self._tried = (*self._tried, wish.said)[-5:]
+            return AppAnswer(ResultStatus.COMPLETED, ATTEMPT_NOTED.format(what=wish.said), "attempt")
+        card = self.experience.card(self._card[0]) if self._card is not None and self._recent(self._card) else None
+        if card is None:
+            return None
+        self._card = None
+        told = self.experience.mark(card.number, wish.what)
+        if told != NOTED:
+            return _told(told, "noted")
+        return AppAnswer(ResultStatus.COMPLETED, IT_WORKED.format(solution=card.solution) if wish.what == "worked" else IT_FAILED, "noted")
+
+    def recall(self, text: str) -> tuple[str, str] | None:
+        """``text`` goes to the AI model: return what EREN knows about such a problem, for the user and as a note for the model."""
+        if parse_memory_command(text) is not None or not matching.sounds_like_a_problem(text):
+            return None
+        if not matching.looks_secret(text) and len(text) <= MOST_WORDS:
+            self._told, self._tried = (" ".join(text.split()), self._clock()), ()
+        card = self.experience.similar(text)
+        if card is None:
+            return None
+        self.experience.happened(card.number, USED)
+        self._card = card.number, self._clock()
+        tried = self.experience.attempts(card)
+        parts = [SIMILAR.format(problem=card.said), *([f"Cause: {card.cause}"] if card.cause else []),
+                 f"{'What helped' if card.state == VERIFIED else 'What may help'}: {card.solution}", *([f"What did not help: {'; '.join(tried)}"] if tried else [])]
+        end = {VERIFIED: "Verified", OUTDATED: "Outdated"}.get(card.state, "Not verified yet")
+        return ("\n".join((*parts, f"{end}. {_times(card)} Tell me \"that worked\" or \"that did not help\".")), "\n".join((*parts, f"State: {end}")))
+
     def _about(self, wish: ExperienceWish) -> AppAnswer | None:
         found = apps.named(wish.said)
         if len(found) != 1:
             if not wish.must:
                 return None  # "what do you know about cats" is conversation
             words = plain(wish.said)
-            return self._list(tuple(card for card in self.experience.cards() if words in card.said or words in card.does.casefold()),
+            return self._list(tuple(card for card in self.experience.cards() if words in f"{card.said} {card.solution} {card.cause}".casefold()),
                               NOTHING_ABOUT.format(name=f"\"{words}\""))
-        return self._list(tuple(card for card in self.experience.cards() if found[0] in used_apps(card)), NOTHING_ABOUT.format(name=APPS[found[0]]))
+        return self._list(tuple(card for card in self.experience.cards() if APPS[found[0]] in card.about.split(", ")), NOTHING_ABOUT.format(name=APPS[found[0]]))
 
     def _list(self, cards: tuple[Card, ...], nothing: str) -> AppAnswer:
         if not cards:
             return AppAnswer(ResultStatus.COMPLETED, nothing, "experience: nothing")
         self._show(STAR)
-        lines = [f"\"{card.said}\": {card.does} ({card.state})" for card in cards[:MOST_TOLD]]
+        lines = [f"\"{card.said}\": {card.solution} ({_STATE[card.state].lower()})" for card in cards[:MOST_TOLD]]
         more = [f"And {len(cards) - MOST_TOLD} more."] if len(cards) > MOST_TOLD else []
         return AppAnswer(ResultStatus.COMPLETED, "\n".join(("I have learned:", *lines, *more)), "experience: list")
 
 
-_GOOD = tuple(text.split("{")[0] for text in (LEARNED, REPLACED, FORGOTTEN, "I know that already"))
+_GOOD = tuple(text.split("{")[0] for text in (LEARNED, REPLACED, FORGOTTEN, "I know that already", PROBLEM_LEARNED, SOLVED_LEARNED, PROBLEM_KNOWN, NOTED))
 
 
 def _told(message: str, reason: str) -> AppAnswer:
@@ -424,22 +479,65 @@ def _told(message: str, reason: str) -> AppAnswer:
     return AppAnswer(ResultStatus.UNSUPPORTED, message, f"not {reason}" if not reason.startswith("not") else reason)
 
 
-def used_apps(card: Card) -> tuple[str, ...]:
-    """Return the applications that the commands of ``card`` open."""
-    return tuple(dict.fromkeys(app for step in steps_of(card.does) for app in opens(step)))
+_STATE = {VERIFIED: "Verified", UNVERIFIED: "Not verified", OUTDATED: "Outdated", REJECTED: "Rejected"}
+_HISTORY = {MADE: "Learned", WORKED: "Worked", FAILED: "Did not work", CORRECTED: "Corrected by you", USED: "Shown for a similar problem", ATTEMPT: "Did not help",
+            MARKED_OUTDATED: "Marked as outdated by you", MARKED_REJECTED: "Rejected by you"}
+
+
+def _times(card: Card) -> str:
+    all_of_them = card.worked + card.failed
+    return f"Worked {card.worked} of {all_of_them} time{'s' if all_of_them != 1 else ''}." if all_of_them else "Not tried yet."
+
+
+def is_workflow(card: Card) -> bool:
+    """Whether ``card`` does several things after one another."""
+    return card.kind == WORDS and len(steps_of(card.solution)) > 1
+
+
+def changed_by_page(experience: Experience, what: str) -> str:
+    """Do what the page asks for: ``add {...}``, ``correct 12 {...}``, ``delete 12`` or ``worked``, ``failed``, ``outdated``, ``rejected 12``.
+
+    Raises:
+        ValueError: If it is nothing of that.
+    """
+    verb, _, rest = what.partition(" ")
+    if verb == "add":
+        new = _fields(rest)
+        return experience.keep_problem(new.get("problem", ""), new.get("solution", ""), new.get("cause", ""), category=new.get("category", ""))
+    number, _, content = rest.partition(" ")
+    if not (number.isascii() and number.isdigit() and 0 < len(number) < 10):
+        raise ValueError("no card")
+    if verb == "correct":
+        return experience.correct(int(number), _fields(content))
+    if content or verb not in ("delete", "worked", "failed", "outdated", "rejected"):
+        raise ValueError("nothing that can be done")
+    return experience.delete(int(number)) if verb == "delete" else experience.mark(int(number), verb)
+
+
+def _fields(content: str) -> dict[str, str]:
+    data = json.loads(content)
+    if not isinstance(data, dict) or not set(data) <= {"problem", "cause", "solution", "category"} or not all(isinstance(text, str) for text in data.values()):
+        raise ValueError("not the parts of a card")
+    return data
 
 
 def shown(experience: Experience) -> dict[str, object]:
     """Return the cards as the page may show them. Every text except the user's own words is made here."""
-    return {"usable": experience.usable, "cards": [_card(card) for card in experience.cards()]}
+    cards = experience.cards()
+    return {"usable": experience.usable, "categories": list(CATEGORIES), "numbers": {
+        "cards": len(cards), "verified": sum(card.state == VERIFIED for card in cards), "workflows": sum(map(is_workflow, cards)),
+        "review": sum(card.state in (UNVERIFIED, OUTDATED) for card in cards)}, "cards": [_card(experience, card) for card in cards]}
 
 
-def _card(card: Card) -> dict[str, object]:
-    verified = card.state == VERIFIED
-    names = ", ".join(APPS[app] for app in used_apps(card))
-    rows = [("Problem", "I did not understand these words."), ("Cause", "They are your own words, not one of my commands."),
-            ("Solution", card.does), ("Application", names or "None"),
-            ("Verified", "Yes, it has worked" if verified else "Not yet, or it did not work the last time"), ("Helped", f"{card.helped} times" if card.helped != 1 else "Once")]
-    return {"number": card.number, "kind": card.kind, "state": card.state, "title": f"\"{card.said}\"",
-            "front": f"What do I do when you say \"{card.said}\"?", "rows": rows, "edit": card.does, "changed": card.changed,
-            "history": [(when, _HISTORY[what]) for when, what in reversed(card.history)]}
+def _card(experience: Experience, card: Card) -> dict[str, object]:
+    words = card.kind == WORDS
+    tried = experience.attempts(card)
+    evidence = next((f"{event.note}, last time" for event in reversed(card.events) if event.what == WORKED), "") if card.state == VERIFIED else ""
+    rows = [("Problem", "I did not understand these words." if words else card.said),
+            ("Cause", "They are your own words, not one of my commands." if words else card.cause or "Not proven"),
+            *((("Did not help", "\n".join(tried)),) if tried else ()), ("Solution", card.solution), ("Program", card.about or "None"),
+            ("Evidence", evidence or "None yet"), ("Result", _times(card))]
+    return {"number": card.number, "kind": card.kind, "workflow": is_workflow(card), "category": card.category, "state": card.state, "label": _STATE[card.state],
+            "title": f"\"{card.said}\"" if words else card.said, "front": f"What do I do when you say \"{card.said}\"?" if words else card.said, "rows": rows,
+            "fields": {"problem": card.said, "cause": card.cause, "solution": card.solution, "category": card.category}, "changed": card.changed,
+            "history": [(event.when, _HISTORY[event.what] + (f": {event.note}" if event.note else "")) for event in reversed(card.events)]}

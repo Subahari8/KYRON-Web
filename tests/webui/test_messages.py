@@ -103,7 +103,11 @@ class FakeEren:
         return {"told": getattr(self, "refuses_words", "") or ("Saved." if words else "Your description was removed."), "ask": ""}
 
     def experience(self) -> dict:
-        return {"usable": True, "cards": getattr(self, "cards", [])}
+        from shared.storage.experience import CATEGORIES
+        cards = getattr(self, "cards", [])
+        verified = sum(card["state"] == "verified" for card in cards)
+        return {"usable": True, "categories": list(CATEGORIES), "cards": cards, "numbers": {
+            "cards": len(cards), "verified": verified, "workflows": sum(card["workflow"] for card in cards), "review": len(cards) - verified}}
 
     def experience_news(self) -> int:
         return getattr(self, "cards_number", 0)
@@ -113,14 +117,15 @@ class FakeEren:
         for observer in list(self.observers):
             observer.on_status(FacadeStatus(self.state))
 
-    def delete_experience(self, number: int) -> str:
-        self.deleted = [*getattr(self, "deleted", []), number]
-        self.learn(*(card for card in self.cards if card["number"] != number))
-        return "The card was deleted."
-
-    def correct_experience(self, number: int, does: str) -> str:
-        self.corrected = [*getattr(self, "corrected", []), (number, does)]
-        return getattr(self, "refuses_card", "") or "Saved. It counts as verified once it has worked."
+    def change_experience(self, what: str) -> str:
+        verb, _, rest = what.partition(" ")
+        if verb not in ("add", "correct", "delete", "worked", "failed", "outdated", "rejected") or not rest:
+            raise ValueError
+        self.changes = [*getattr(self, "changes", []), what]
+        if verb == "delete":
+            self.learn(*(card for card in self.cards if card["number"] != int(rest)))
+            return "The card was deleted."
+        return getattr(self, "refuses_card", "") or {"add": "I have kept this problem and what helps.", "correct": "Saved."}.get(verb, "Noted.")
 
     def place_to_show(self) -> tuple[int, str]:
         return getattr(self, "wants", (0, ""))

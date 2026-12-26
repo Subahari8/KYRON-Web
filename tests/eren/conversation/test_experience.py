@@ -53,3 +53,34 @@ def test_one_sentence_in_many_forms(text):
     ("set x", True), ("run " + "a" * 80, False)])
 def test_what_sounds_like_a_command(text, is_one):
     assert sounds_like_a_command(text) is is_one
+
+
+# -- problems of any kind (Web L1) --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("text", [
+    "Remember this problem: Python says module not found. Solution: activate the .venv first.", "remember the problem Python says module not found, the solution is activate the .venv first.",
+    "Eren, please save this error: Python says module not found\nSolution: activate the .venv first.", "Note this bug - Python says module not found; fix: activate the .venv first."])
+def test_a_problem_with_its_solution(text):
+    wish = understand(text)
+    assert (wish.what, wish.said, wish.does, wish.cause) == ("problem", "Python says module not found", "activate the .venv first.", "")
+
+
+def test_a_problem_with_its_cause_and_several_lines():
+    wish = understand("Remember this problem: No captions in Lumen. Cause: there is no transcript. Solution:\n1. transcribe\n2. add captions")
+    assert (wish.said, wish.cause, wish.does) == ("No captions in Lumen", "there is no transcript", "1. transcribe\n2. add captions")
+
+
+@pytest.mark.parametrize("text, what, more", [
+    ("Remember this problem: it is broken", "problem", ""), ("I solved it by restarting the PC", "solved", "restarting the PC"), ("I've fixed the problem: new driver", "solved", "new driver"),
+    ("The solution was to restart", "solved", "to restart"), ("that worked!", "worked", ""), ("Yes, it helped", "worked", ""), ("your card helped, thanks", "worked", ""), ("that did not help", "failed", ""),
+    ("No, it didn\u2019t work", "failed", ""), ("restarting the PC did not help", "attempt", ""), ("Reinstalling didn't work either", "attempt", "")])
+def test_what_the_user_says_about_a_problem(text, what, more):
+    wish = understand(text)
+    assert wish.what == what and wish.does == more
+
+
+@pytest.mark.parametrize("text", ["the export did not work", "I worked a lot today", "what is the solution", "remember my problem", "a problem is a chance", "I solved a puzzle", "that is good", "it works on Linux and Windows",
+                                  "the problem with cats is hair", "did that work?"])
+def test_other_sentences_are_left_to_the_conversation(text):
+    assert understand(text) is None

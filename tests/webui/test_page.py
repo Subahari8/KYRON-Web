@@ -1045,7 +1045,7 @@ def test_a_message_from_home_opens_the_conversation_for_the_answer(tab, site):
     tab.until(MODE)
     site.messages.on_result(result(1, "the answer"))
     tab.shows("the answer")
-    assert not seen(tab, "#tools button") and tab.run("document.querySelectorAll('textarea').length") == 1
+    assert not seen(tab, "#tools button") and tab.run("document.querySelectorAll('textarea:not(#lesson-solution)').length") == 1
     press(tab, "k", ctrlKey=True)
     assert not tab.run(MODE) and seen(tab, "#text") and seen(tab, "#name") and not tab.run(NEW)
 
@@ -1224,7 +1224,7 @@ def test_the_quick_actions_only_lead_to_what_is_there(create):
 
 
 def test_the_conversation_is_one_and_the_same_everywhere(create, site):
-    count = "['[role=log]', 'textarea', 'nav', 'aside'].map(e => document.querySelectorAll(e).length)"
+    count = "['[role=log]', 'textarea:not(#lesson-solution)', 'nav', 'aside'].map(e => document.querySelectorAll(e).length)"
     assert create.run(count) == [1, 1, 1, 1]
     press(create, "k", ctrlKey=True)
     create.write("one")

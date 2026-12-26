@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Iterator
 
@@ -41,7 +42,7 @@ def made(guarded, paths, monkeypatch, tmp_path) -> Iterator[Everything]:  # noqa
 
 
 def cards(made: Everything) -> list[tuple[str, str, str]]:
-    return [(card["title"].strip('"'), card["edit"], card["state"]) for card in made.eren.experience()["cards"]]
+    return [(card["title"].strip('"'), card["fields"]["solution"], card["state"]) for card in made.eren.experience()["cards"]]
 
 
 # -- which commands can be learned -----------------------------------------------------------------------------------
@@ -75,7 +76,7 @@ def test_the_user_teaches_a_workflow_and_uses_it(made):
     assert cards(made) == [("work time", "open brave and open notepad", "unverified")] and set(made.done().values()) == {0}
     used = made.say("Eren, work time please")
     assert used.kind == "steps" and used.message.startswith("Step 1:") and len(made.programs.started) == 2
-    assert cards(made)[0][2] == "verified" and made.eren.experience()["cards"][0]["rows"][-1] == ("Helped", "Once")
+    assert cards(made)[0][2] == "verified" and made.eren.experience()["cards"][0]["rows"][-1] == ("Result", "Worked 1 of 1 time.")
     assert made.say("tell me about work time").kind != "steps"  # only the whole sentence counts
 
 
@@ -164,8 +165,8 @@ def test_a_question_does_not_wait_for_ever(made):
 
 
 def test_a_card_that_was_changed_outside_can_do_nothing_forbidden(made):
-    made.eren._experience.experience._cards = (Card(1, "words", "bye all", "shut down my pc", "verified", 1.0, 1.0), Card(2, "words", "mute", "open brave", "verified", 1.0, 1.0),
-                                               Card(3, "words", "work time", "bye all", "verified", 1.0, 1.0))
+    made.eren._experience.experience._cards = (Card(1, "words", "bye all", "shut down my pc", category="Your words", state="verified", made=1.0, changed=1.0), Card(2, "words", "mute", "open brave", category="Your words", state="verified", made=1.0, changed=1.0),
+                                               Card(3, "words", "work time", "bye all", category="Your words", state="verified", made=1.0, changed=1.0))
     assert "cannot do this any more" in made.say("bye all").message
     assert "cannot do this any more" in made.say("work time").message  # and no card leads to another one
     made.say("yes")
@@ -266,7 +267,7 @@ def test_eren_tells_what_it_has_learned_and_shows_the_cards(made):
     made.say('when I say "work time", open brave and open notepad')
     made.say('when I say "quiet please now", mute')
     everything = made.say("show your experience").message
-    assert '"work time": open brave and open notepad (unverified)' in everything and "mute" in everything
+    assert '"work time": open brave and open notepad (not verified)' in everything and "mute" in everything
     assert made.eren.place_to_show() == (1, "EREN experience")
     about = made.say("what do you know about brave").message
     assert "work time" in about and "mute" not in about
@@ -288,12 +289,14 @@ def test_forgetting_asks_first(made):
 def test_the_page_corrects_and_deletes(made):
     made.say('when I say "work time", open brave')
     made.say("work time")
+    def change(verb: str, number: int, **new: str) -> str:
+        return made.eren.change_experience(f"{verb} {number}" + (f" {json.dumps(new)}" if new else ""))
     number, news = made.eren.experience()["cards"][0]["number"], made.eren.experience_news()
-    assert "Nothing was learned" in made.eren.correct_experience(number, "shut down my pc") and cards(made)[0] == ("work time", "open brave", "verified")
-    assert made.eren.correct_experience(number, "mute.") == SAVED and cards(made) == [("work time", "mute", "unverified")]
+    assert "Nothing was learned" in change("correct", number, solution="shut down my pc") and cards(made)[0] == ("work time", "open brave", "verified")
+    assert change("correct", number, solution="mute.") == SAVED and cards(made) == [("work time", "mute", "unverified")]
     assert made.eren.experience_news() == news + 1
-    assert made.eren.correct_experience(99, "mute") == GONE == made.eren.delete_experience(99)
-    assert made.eren.delete_experience(number) == DELETED and cards(made) == []
+    assert change("correct", 99, solution="mute") == GONE == change("delete", 99)
+    assert change("delete", number) == DELETED and cards(made) == []
 
 
 # -- saving, and what is never written down ----------------------------------------------------------------------------
@@ -307,57 +310,64 @@ def test_the_words_are_in_no_log_mission_or_notification(made, caplog):
     made.say("open brave")
     made.say('forget the words "zebra picnic"')
     everything = caplog.text + str(made.eren.mission_list()) + str(made.eren.notifications().view())
-    assert "zebra" not in everything.lower() and "zebra picnic" in made.path.read_text("utf-8")
+    assert "zebra" not in everything.lower() and b"zebra picnic" in made.path.read_bytes()
 
 
 def store_with(tmp_path, *more: Card) -> Experience:
-    ExperienceStore(tmp_path / "e.json").save(more)
-    one = Experience(ExperienceStore(tmp_path / "e.json"))
+    ExperienceStore(tmp_path / "e.sqlite3").save(more)
+    return store_again(tmp_path)
+
+
+def store_again(tmp_path) -> Experience:
+    one = Experience(ExperienceStore(tmp_path / "e.sqlite3"))
     assert one.begin(lambda: None)
     return one
 
 
 def test_cards_are_there_after_a_restart_with_new_numbers(tmp_path):
-    first = store_with(tmp_path, Card(7, "words", "work time", "mute", "verified", 1.0, 2.0))
+    first = store_with(tmp_path, Card(7, "words", "work time", "mute", category="Your words", state="verified", made=1.0, changed=2.0))
     first.learn("play time", "open brave", worked=True)
-    second = Experience(ExperienceStore(tmp_path / "e.json"))
+    second = Experience(ExperienceStore(tmp_path / "e.sqlite3"))
     assert second.begin(lambda: None) and second.cards() == first.cards() and [card.number for card in second.cards()] == [8, 7]
 
 
 def test_what_cannot_be_read_is_not_overwritten(tmp_path, monkeypatch):
-    path = tmp_path / "e.json"
+    path = tmp_path / "e.sqlite3"
     path.write_bytes(b"something")
     monkeypatch.setattr(ExperienceStore, "load", lambda self: (_ for _ in ()).throw(PermissionError()))
     one = Experience(ExperienceStore(path))
     assert not one.begin(lambda: None) and one.learn("work time", "mute", False) == UNREADABLE and not one.usable
     one.decline("play time")
-    one.used(1, True)
-    assert one.delete(1) == GONE and path.read_bytes() == b"something" and shown(one) == {"usable": False, "cards": []}
+    assert one.happened(1, "worked", "x") == GONE == one.delete(1) and path.read_bytes() == b"something"
+    assert one.keep_problem("a problem", "a solution") == UNREADABLE and shown(one)["cards"] == [] and not shown(one)["usable"]
 
 
 def test_what_cannot_be_saved_is_not_claimed(tmp_path, monkeypatch):
-    one = store_with(tmp_path, Card(1, "words", "work time", "mute", "verified", 1.0, 2.0))
+    one = store_with(tmp_path, Card(1, "words", "work time", "mute", category="Your words", state="verified", made=1.0, changed=2.0))
 
-    def fails(self, cards):
+    def fails(self, changed, gone=()):
         raise OSError
     monkeypatch.setattr(ExperienceStore, "save", fails)
-    assert one.learn("play time", "mute", False) == NOT_SAVED == one.delete(1) == one.correct(1, "open brave")
-    assert [(card.said, card.does) for card in one.cards()] == [("work time", "mute")]
+    assert one.learn("play time", "mute", False) == NOT_SAVED == one.delete(1) == one.correct(1, {"solution": "open brave"})
+    assert [(card.said, card.solution) for card in one.cards()] == [("work time", "mute")]
 
 
 def test_a_full_list_drops_only_what_was_declined(tmp_path):
-    many = tuple(Card(at, "words", f"words {at}", "mute", "verified", 1.0, 2.0) for at in range(1, MOST_CARDS))
-    one = store_with(tmp_path, *many, Card(MOST_CARDS, "words", "not this", "", "declined", 1.0, 1.0))
+    many = tuple(Card(at, "words", f"words {at}", "mute", category="Your words", state="verified", made=1.0, changed=2.0) for at in range(1, MOST_CARDS))
+    one = store_with(tmp_path, *many, Card(MOST_CARDS, "words", "not this", "", category="Your words", state="declined", made=1.0, changed=1.0))
     assert "I have learned" in one.learn("work time", "mute", False) and one.learn("play time", "mute", False) == FULL
     assert len(one.cards()) == MOST_CARDS
 
 
 def test_the_history_keeps_the_newest(tmp_path):
-    one = store_with(tmp_path, Card(1, "words", "work time", "mute", "verified", 1.0, 2.0))
+    one = store_with(tmp_path, Card(1, "words", "work time", "mute", category="Your words", state="verified", made=1.0, changed=2.0))
     for at in range(30):
-        one.used(1, at != 29)
+        one.happened(1, "worked" if at != 29 else "failed", "I saw it")
     card = one.cards()[0]
-    assert len(card.history) == 20 and card.history[-1][1] == "failed" and card.helped == 29 and card.state == "unverified"
+    assert len(card.events) == 30 and card.events[-1].what == "failed" and (card.worked, card.failed) == (29, 1) and card.state == "unverified"
+    for _ in range(30):
+        one.happened(1, "used")
+    assert len(one.cards()[0].events) == 40 and store_again(tmp_path).cards() == one.cards()
 
 
 def test_built_in_and_learnable_never_overlap():

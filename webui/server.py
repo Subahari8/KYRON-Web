@@ -345,15 +345,11 @@ class LocalServer:
         raise Refused(400, "The content is not as expected.")
 
     def _experience(self, value: str) -> _Content:
-        """Return the cards of what EREN has learned, after deleting ("delete 12") or correcting one ("correct 12 open brave")."""
-        if value == "show":
-            return _json(self._messages.experience())
-        what, _, rest = value.partition(" ")
-        if what == "delete" and _KEY.fullmatch(rest):
-            return _json(self._messages.delete_experience(int(rest)))
-        if what == "correct" and (item := _DESCRIPTION.fullmatch(rest)):
-            return _json(self._messages.correct_experience(int(item[1]), item[2]))
-        raise Refused(400, "The content is not as expected.")
+        """Return the cards of what EREN has learned, after a change: ``eren.core.web_experience.changed_by_page`` knows which ones."""
+        try:
+            return _json(self._messages.experience() if value == "show" else self._messages.change_experience(value))
+        except ValueError:
+            raise Refused(400, "The content is not as expected.") from None
 
     def _notes(self, route: Route, value: str | int) -> _Content:
         """Return the notifications, after marking, clearing or changing Quiet Mode."""

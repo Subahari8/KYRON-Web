@@ -179,14 +179,9 @@ class Messages:
         """Return the cards of what EREN has learned."""
         return self._eren.experience()
 
-    def delete_experience(self, number: int) -> dict[str, object]:
-        """Delete a card; return the cards then, and what to tell."""
-        told = self._eren.delete_experience(number)
-        return {**self._eren.experience(), "told": told}
-
-    def correct_experience(self, number: int, does: str) -> dict[str, object]:
-        """Change what a card does; return the cards then, and what to tell."""
-        told = self._eren.correct_experience(number, does)
+    def change_experience(self, what: str) -> dict[str, object]:
+        """Change a card as the user wants; return the cards then, and what to tell. Raises ``ValueError`` if ``what`` is not understood."""
+        told = self._eren.change_experience(what)
         return {**self._eren.experience(), "told": told}
 
     def make_folders(self) -> dict[str, object]:
@@ -313,7 +308,7 @@ class Messages:
         """Keep the answer, without EREN's internal details."""
         with self._changed:
             if not self._closing:
-                self._add("answer", result.request_id, result.message, result.status.value)
+                self._add("card" if result.kind == "card" else "answer", result.request_id, result.message, result.status.value)
 
     def _add(self, kind: str, request: int, text: str, status: str | None = None) -> None:
         self._latest += 1

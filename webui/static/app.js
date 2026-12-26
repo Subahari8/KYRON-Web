@@ -222,7 +222,7 @@ function show(updates, known) { // known: the conversation so far, which is no n
     if (event.kind === "message") {
       waiting.add(event.request);
       texts.set(event.request, event.text);
-    } else {
+    } else if (event.kind !== "card") { // a card comes before the answer, which is still awaited
       waiting.delete(event.request);
       texts.delete(event.request);
     }
@@ -241,7 +241,11 @@ function show(updates, known) { // known: the conversation so far, which is no n
     }
     line.append(words);
     page.append(line);
-    if (line.className === "answer" && !known) {
+    if (event.kind === "card") {
+      line.classList.add("card");
+      who.textContent = "EREN's experience";
+      if (!known) announce();
+    } else if (line.className === "answer" && !known) {
       announce();
       answered.add(event.request);
       say_aloud(event.request);
@@ -1731,27 +1735,47 @@ let experience_seen = 0;
 let experience_asked = 0;
 let lesson = 0; // the number of the card that is shown
 let turned = false; // whether its back is shown
+let adding = false; // whether the form is for a new card
+const WAYS = ["flip", "worked", "failed", "correct", "outdated", "rejected", "delete"]; // the buttons of a card
 
 function show_experience(data) {
   lessons = data.cards;
-  const verified = lessons.filter(one => one.state === "verified").length;
+  const numbers = data.numbers;
   for (const list of [part("learned-numbers"), part("library")]) {
     const [first, second] = list.querySelectorAll("dd");
-    first.textContent = verified || "None yet";
-    second.textContent = lessons.length - verified || "None yet";
+    first.textContent = numbers.verified || "None yet";
+    second.textContent = numbers.review || "None yet";
   }
-  part("experience").hidden = !lessons.length;
-  part("flashcards").querySelector(".r-cards").hidden = lessons.length > 0;
-  part("learned-count").textContent = lessons.length === 1 ? "1 card" : lessons.length + " cards";
+  [...part("learned-totals").querySelectorAll("dd")].forEach((place, at) => {
+    place.textContent = [numbers.cards, numbers.verified, numbers.workflows, numbers.review][at];
+  });
+  const count = name => lessons.filter(one => one.category === name).length;
+  options(part("learned-category"), [["", "All categories"], ...data.categories.map(name => [name, name + (count(name) ? " (" + count(name) + ")" : ", empty")])]);
+  options(part("lesson-category"), [["", "Choose by itself"], ...data.categories.filter(name => name !== "Your words").map(name => [name, name])]);
   count_stars();
-  if (!lessons.some(one => one.number === lesson)) choose_lesson(0);
+  if (adding) list_lessons();
+  else if (!lessons.some(one => one.number === lesson)) choose_lesson(0);
   else show_lesson();
+  show_library();
+}
+
+function options(select, all) { // keeps what is chosen
+  const chosen = select.value;
+  select.replaceChildren(...all.map(([value, text]) => new Option(text, value)));
+  select.value = all.some(one => one[0] === chosen) ? chosen : "";
+}
+
+function show_library() { // without a card there is only the example, or the form for the first one
+  const some = lessons.length > 0 || adding;
+  part("experience").hidden = !some;
+  part("flashcards").querySelector(".r-cards").hidden = some;
 }
 
 function list_lessons() {
   const words = part("learned-find").value.trim().toLowerCase();
   const state = part("learned-state").value;
-  const fits = lessons.filter(one => (!state || one.state === state)
+  const category = part("learned-category").value;
+  const fits = lessons.filter(one => (!state || one.state === state) && (!category || one.category === category)
     && [one.title, ...one.rows.map(row => row[1])].some(text => text.toLowerCase().includes(words)));
   part("learned-list").replaceChildren(...fits.map(one => {
     const line = document.createElement("li");
@@ -1760,9 +1784,9 @@ function list_lessons() {
     const about = document.createElement("small");
     way.type = "button";
     way.dataset.state = one.state;
-    way.setAttribute("aria-pressed", one.number === lesson);
+    way.setAttribute("aria-pressed", one.number === lesson && !adding);
     name.textContent = one.title;
-    about.textContent = (one.state === "verified" ? "Verified" : "Not verified") + ", " + moment(one.changed);
+    about.textContent = one.label + ", " + one.category + (one.workflow ? ", workflow" : "") + ", " + moment(one.changed);
     way.append(name, about);
     way.addEventListener("click", () => {
       choose_lesson(one.number);
@@ -1778,7 +1802,7 @@ function list_lessons() {
 function choose_lesson(number) { // 0: the newest one, and in a small window the list
   if (!number) part("experience").classList.remove("chosen");
   lesson = number || (lessons.length ? lessons[0].number : 0);
-  turned = false;
+  turned = adding = false;
   part("lesson-form").hidden = true;
   part("lesson-told").textContent = "";
   ask_delete(false);
@@ -1788,14 +1812,20 @@ function choose_lesson(number) { // 0: the newest one, and in a small window the
 function show_lesson() {
   list_lessons();
   const one = lessons.find(card => card.number === lesson);
-  if (!one) return;
+  if (!one || adding) return;
+  const problem = one.kind === "problem";
   part("lesson-title").textContent = one.title;
-  part("lesson-state").textContent = one.state === "verified" ? "Verified" : "Not verified";
+  part("lesson-state").textContent = one.label;
   part("lesson-state").dataset.state = one.state;
+  part("lesson-state").hidden = part("lesson-card").hidden = part("lesson-ways").hidden = false;
   part("lesson-front").textContent = one.front;
   part("lesson-front").hidden = turned;
   part("lesson-rows").hidden = !turned;
   part("lesson-flip").textContent = turned ? "Show the front" : "Show the back";
+  if (part("lesson-yes").hidden) {
+    for (const name of ["worked", "failed"]) part("lesson-" + name).hidden = !problem; // of the user's words, EREN sees it itself
+    for (const name of ["outdated", "rejected"]) part("lesson-" + name).hidden = one.state === name;
+  }
   part("lesson-rows").replaceChildren(...one.rows.map(([name, text]) => {
     const row = document.createElement("div");
     row.append(document.createElement("dt"), document.createElement("dd"));
@@ -1813,11 +1843,11 @@ function show_lesson() {
 }
 
 function ask_delete(asks) {
-  for (const name of ["flip", "correct", "delete"]) part("lesson-" + name).hidden = asks;
+  for (const name of WAYS) part("lesson-" + name).hidden = asks;
   for (const name of ["yes", "no"]) part("lesson-" + name).hidden = !asks;
 }
 
-async function ask_experience(what) { // "show", "delete 12" or "correct 12 open brave"; returns what KYRON has told, or null
+async function ask_experience(what) { // "show", or a change such as "delete 12"; returns what KYRON has told, or null
   const mine = session;
   const number = experience_asked += 1;
   let problem = "No connection to KYRON.";
@@ -1842,9 +1872,42 @@ async function ask_experience(what) { // "show", "delete 12" or "correct 12 open
   return null;
 }
 
-part("learned-find").addEventListener("input", list_lessons);
-part("learned-state").addEventListener("change", list_lessons);
+function open_form(one) { // null: for a new card
+  adding = one === null;
+  const words = one !== null && one.kind === "words";
+  const fields = one === null ? {problem: "", cause: "", solution: "", category: ""} : one.fields;
+  for (const name of ["problem", "cause", "category"]) {
+    part("lesson-" + name).hidden = part("lesson-form").querySelector(`[for=lesson-${name}]`).hidden = words;
+  }
+  for (const name of ["problem", "cause", "solution"]) part("lesson-" + name).value = fields[name];
+  part("lesson-category").value = words ? "" : fields.category;
+  part("lesson-told").textContent = "";
+  part("lesson-form").hidden = false;
+  if (adding) {
+    part("lesson-title").textContent = "New card";
+    part("lesson-state").hidden = part("lesson-card").hidden = part("lesson-ways").hidden = true;
+    part("lesson-history").replaceChildren();
+    part("experience").classList.add("chosen");
+    list_lessons();
+    show_library();
+  }
+  part(words ? "lesson-solution" : "lesson-problem").focus();
+}
+
+function close_form() {
+  const was = adding;
+  part("lesson-form").hidden = true;
+  if (was) {
+    choose_lesson(0);
+    show_library();
+    [...document.querySelectorAll(".add-card")].find(way => way.getClientRects().length)?.focus();
+  } else part("lesson-correct").focus();
+}
+
+for (const name of ["find", "state", "category"]) part("learned-" + name).addEventListener(name === "find" ? "input" : "change", list_lessons);
+for (const way of document.querySelectorAll(".add-card")) way.addEventListener("click", () => open_form(null));
 part("lesson-back").addEventListener("click", () => {
+  if (adding) close_form();
   part("experience").classList.remove("chosen");
   part("learned-find").focus();
 });
@@ -1852,34 +1915,34 @@ part("lesson-flip").addEventListener("click", () => {
   turned = !turned;
   show_lesson();
 });
-part("lesson-correct").addEventListener("click", () => {
-  part("lesson-told").textContent = "";
-  part("lesson-does").value = lessons.find(one => one.number === lesson).edit;
-  part("lesson-form").hidden = false;
-  part("lesson-does").focus();
-});
-function close_correction() {
-  part("lesson-form").hidden = true;
-  part("lesson-correct").focus();
-}
-part("lesson-cancel").addEventListener("click", close_correction);
+part("lesson-correct").addEventListener("click", () => open_form(lessons.find(one => one.number === lesson)));
+part("lesson-cancel").addEventListener("click", close_form);
 part("lesson-form").addEventListener("submit", async event => {
   event.preventDefault();
-  const number = lesson;
-  const told = await ask_experience("correct " + number + " " + part("lesson-does").value.trim());
-  if (told === null || number !== lesson) return;
+  const number = adding ? 0 : lesson;
+  const words = !adding && lessons.find(one => one.number === number).kind === "words";
+  const fields = Object.fromEntries((words ? ["solution"] : ["problem", "cause", "solution", "category"]).map(name => [name, part("lesson-" + name).value.trim()]));
+  const told = await ask_experience((number ? "correct " + number : "add") + " " + JSON.stringify(fields));
+  if (told === null || number !== (adding ? 0 : lesson)) return;
+  if (told.startsWith("Saved.") || told.startsWith("I have kept")) close_form();
   part("lesson-told").textContent = told;
-  if (told.startsWith("Saved.")) close_correction();
+});
+for (const name of ["worked", "failed", "outdated", "rejected"]) part("lesson-" + name).addEventListener("click", async () => {
+  const number = lesson;
+  part("lesson-form").hidden = true;
+  const told = await ask_experience(name + " " + number);
+  if (told !== null && number === lesson) part("lesson-told").textContent = told;
 });
 part("lesson-delete").addEventListener("click", () => {
   part("lesson-form").hidden = true;
-  part("lesson-told").textContent = "Delete this card? I will not understand these words any more.";
+  part("lesson-told").textContent = "Delete this card? EREN will not know this any more.";
   ask_delete(true);
   part("lesson-no").focus();
 });
 part("lesson-no").addEventListener("click", () => {
   part("lesson-told").textContent = "";
   ask_delete(false);
+  show_lesson();
   part("lesson-delete").focus();
 });
 part("lesson-yes").addEventListener("click", async () => {

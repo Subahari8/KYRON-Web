@@ -31,6 +31,7 @@ class Question:
     agreed: bool  # the user has said yes to an answer in Gaming Mode
     forgotten: int  # how often the user has made EREN forget something until then
     began: float
+    note: str = ""  # what EREN has learned about such a problem
 
 
 class Answers:
@@ -59,10 +60,10 @@ class Answers:
         """How many messages wait for the model."""
         return len(self._waiting)
 
-    def add(self, request: int, text: str, outcome: Outcome, *, agreed: bool, forgotten: int) -> None:
+    def add(self, request: int, text: str, outcome: Outcome, *, agreed: bool, forgotten: int, note: str = "") -> None:
         """Queue one message."""
         with self._changed:
-            self._waiting.append(Question(request, text, outcome, agreed, forgotten, time.monotonic()))
+            self._waiting.append(Question(request, text, outcome, agreed, forgotten, time.monotonic(), note))
             self._changed.notify_all()
 
     def close(self) -> None:

@@ -77,7 +77,7 @@ class ExperimentalPaths:
         self.briefing = data / "briefing.json"
         self.notifications = data / "notifications.json"  # the history of the notification centre (Web M5-D)
         self.knowledge = data / "knowledge.json"  # descriptions of the files in EREN's own space (Web K2)
-        self.experience = data / "experience.json"  # what EREN has learned (Web E1)
+        self.experience = data / "experience.sqlite3"  # what EREN has learned (Web E1, L1)
         self.files_root = data / "files"  # folders.json and index.sqlite3
         self.logs = self.runtime / "logs"
         self.protection = self.runtime.parent / "protection"  # sealed records, apart from the data (M3)

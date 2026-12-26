@@ -81,6 +81,7 @@ STEPS_RESULT_KIND = "steps"  # and about several steps
 DOWNLOADS_RESULT_KIND = "downloads"  # and about downloads
 MODE_RESULT_KIND = "mode"  # and about modes and measurements
 EXPERIENCE_RESULT_KIND = "experience"  # and about what EREN has learned
+CARD_RESULT_KIND = "card"  # a card for a similar problem, before the answer itself
 NOTES_RESULT_KIND = "notifications"  # and about notifications and Quiet Mode
 CONTROL_RESULT_KIND = "control"  # and about stop, what EREN can do, and what it cannot
 STOP_SECONDS = 2.0  # for work that has only just begun and cannot be stopped in its first moment
@@ -148,6 +149,7 @@ class WebFacade(ErenFacade):
         self._interrupted, self._voice, self._speaking = interrupted, voice, speaking
         self._alerts, self._health, self._knowledge, self._keeper = alerts, health, knowledge, keeper
         self._experience = experience
+        self._note = ""  # of the present message, for the AI model
         if alerts is not None:
             alerts.changed = self._notify_status
         self._was_gaming = False
@@ -246,19 +248,19 @@ class WebFacade(ErenFacade):
 
     def experience(self) -> dict[str, object]:
         """Return what EREN has learned, as cards for the page."""
-        return web_experience.shown(self._experience.experience) if self._experience is not None else {"usable": False, "cards": []}
+        return web_experience.shown(self._experience.experience) if self._experience is not None else {"usable": False, "categories": [], "numbers": {}, "cards": []}
 
     def experience_news(self) -> int:
         """Return a number that changes with every change of a card."""
         return self._experience.experience.news if self._experience is not None else 0
 
-    def delete_experience(self, number: int) -> str:
-        """Delete a card after the user's yes; return what to tell."""
-        return self._experience.experience.delete(number) if self._experience is not None else web_experience.GONE
+    def change_experience(self, what: str) -> str:
+        """Add, correct, mark or delete a card as the user wants on the page; return what to tell.
 
-    def correct_experience(self, number: int, does: str) -> str:
-        """Change what a card does; return what to tell."""
-        return self._experience.experience.correct(number, does) if self._experience is not None else web_experience.GONE
+        Raises:
+            ValueError: If ``what`` is nothing of that.
+        """
+        return web_experience.changed_by_page(self._experience.experience, what) if self._experience is not None else web_experience.GONE
 
     def place_to_show(self) -> tuple[int, str]:
         """Return a number that changes when EREN wants to show something in the galaxy, and the place."""
@@ -538,12 +540,23 @@ class WebFacade(ErenFacade):
             return ErenResult(request_id=request_id, status=ResultStatus.ERROR, kind=self._kind,
                               message=ERROR_MESSAGE, reason=type(error).__name__, error=type(error).__name__)
         if answer is None:
+            self._recall(request_id, request.text)
             return super()._answer(request_id, request)
         with self._lock:
             self._briefed = False  # this was the first message after a briefing
         _LOGGER.info("EREN request %d %s (%s: %s).", request_id, answer.status.value, self._name, answer.reason)
         return ErenResult(request_id=request_id, status=answer.status, kind=self._kind, message=answer.message,
                           reason=answer.reason)
+
+    def _recall(self, request_id: int, text: str) -> None:
+        """Show what EREN has learned about such a problem at once; the usual answer follows."""
+        self._note = ""
+        known = self._experience.recall(text) if self._experience is not None else None
+        if known is None:
+            return
+        line, self._note = known
+        _LOGGER.info("EREN request %d: a card fits (experience).", request_id)
+        super()._notify_result(ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=CARD_RESULT_KIND, message=line, reason="experience: card"))
 
     def _command(self, text: str) -> AppAnswer | None:
         """Do ``text`` if it is one or several of EREN's commands, or answers a question."""
@@ -658,7 +671,8 @@ class WebFacade(ErenFacade):
         gaming = self.mode() == "gaming"  # and no question then means that the user has said yes
         question = self._modes.ask_before_ai(text) if self._modes is not None else None
         if question is None and self._beside is not None:
-            self._beside.add(request_id, text, outcome, agreed=gaming, forgotten=self._forgotten)
+            note, self._note = self._note, ""
+            self._beside.add(request_id, text, outcome, agreed=gaming, forgotten=self._forgotten, note=note)
             return ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=_LATER, message="", reason=_LATER)
         if question is None:
             return super()._answer_chat(request_id, text, outcome)
@@ -692,6 +706,8 @@ class WebFacade(ErenFacade):
         if self._modes is not None and not self._modes.may_answer(question.agreed):
             return ErenResult(request_id=question.request, status=ResultStatus.UNSUPPORTED, kind=MODE_RESULT_KIND, message=GAMING_NOW,
                               reason="gaming mode")
+        if self._answers is not None:
+            self._answers.note_for_next(question.note)
         result = super()._answer_chat(question.request, question.text, question.outcome)
         if self._answers is not None and self._answers.was_cut_off and result.status is ResultStatus.COMPLETED:
             result = replace(result, message=f"{result.message}\n\n{CUT_OFF}")  # not kept in the conversation with the model
