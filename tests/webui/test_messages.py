@@ -102,6 +102,26 @@ class FakeEren:
         self.described = [*getattr(self, "described", []), (key, words)]
         return {"told": getattr(self, "refuses_words", "") or ("Saved." if words else "Your description was removed."), "ask": ""}
 
+    def experience(self) -> dict:
+        return {"usable": True, "cards": getattr(self, "cards", [])}
+
+    def experience_news(self) -> int:
+        return getattr(self, "cards_number", 0)
+
+    def learn(self, *cards: dict) -> None:
+        self.cards, self.cards_number = list(cards), self.experience_news() + 1
+        for observer in list(self.observers):
+            observer.on_status(FacadeStatus(self.state))
+
+    def delete_experience(self, number: int) -> str:
+        self.deleted = [*getattr(self, "deleted", []), number]
+        self.learn(*(card for card in self.cards if card["number"] != number))
+        return "The card was deleted."
+
+    def correct_experience(self, number: int, does: str) -> str:
+        self.corrected = [*getattr(self, "corrected", []), (number, does)]
+        return getattr(self, "refuses_card", "") or "Saved. It counts as verified once it has worked."
+
     def place_to_show(self) -> tuple[int, str]:
         return getattr(self, "wants", (0, ""))
 

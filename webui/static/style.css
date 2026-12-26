@@ -803,3 +803,36 @@ noscript { position: fixed; inset: 0; display: grid; place-items: center; backgr
   #missions-now .gauge { width: 34px; stroke-width: 7; } #missions-now .bar { display: none; } #missions-now .share { padding-top: 0; } #missions-now .share p { align-self: center; }
 }
 @media (max-width: 720px), (max-height: 620px) { #folder:has(#folder-about:not([hidden])) :is(#folder-items, #folder-foot) { display: none; } #folder-about { flex: 1; align-content: start; min-height: 0; overflow-y: auto; } #folder-about p { flex-basis: 100%; } #about-seen { max-height: 36px; } #about-open { display: none; } #folder-about input { flex-basis: 110px; } }
+
+/* EREN's experience: the list on the left, the chosen card on the right; both scroll inside themselves */
+#flashcards:has(#experience:not([hidden])) { flex: 1 1 0; min-height: 0; }
+.r-cards[hidden] { display: none; }
+.teach { margin-top: 8px; font-size: 13px; line-height: 1.45; color: var(--body); }
+#experience:not([hidden]) { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 10px; margin-top: 10px; }
+#experience > section { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 12px 16px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--panel); }
+#experience header { flex: none; display: flex; align-items: center; gap: 10px; } #experience h2 { flex: 1; min-width: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#learned-count { font-size: 13px; color: var(--soft); }
+#experience .search { flex: none; } #learned-find { flex: 1; min-width: 0; border: 0; background: none; font: inherit; color: var(--text); } #learned-state { padding: 3px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font: inherit; font-size: 13px; color: var(--text); }
+#learned-list { flex: 1 1 0; min-height: 0; overflow-y: auto; } #learned-none { flex: 1; padding: 8px 4px; font-size: 14px; color: var(--soft); } #learned-list:empty { flex: none; }
+#learned-list button { display: grid; gap: 2px; width: 100%; padding: 8px 12px; border: 1px solid transparent; border-radius: 8px; background: none; text-align: left; font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+#learned-list button[aria-pressed=true] { border-color: #7B5CFF; background: var(--inset); } #learned-list small { font-size: 12px; color: var(--soft); } #learned-list [data-state=verified] small { color: #1ED782; }
+#experience .rule { flex: none; }
+#lesson-back { display: none; flex: none; padding: 4px 10px; border: 1px solid #4A35B8; border-radius: 7px; background: #100C30; font-size: 13px; color: var(--text); }
+#lesson-state { flex: none; padding: 1px 9px; border: 1px solid #C99A3A; border-radius: 20px; font-size: 12px; color: #F0C060; } #lesson-state[data-state=verified] { border-color: #1ED782; color: #1ED782; }
+#lesson-card { flex: 0 1 auto; min-height: 90px; max-height: 340px; display: grid; align-items: center; margin-top: 10px; padding: 14px 20px; overflow-y: auto; border: 1.5px solid #7B5CFF; border-radius: 12px; background: radial-gradient(circle at 50% 40%, #1A1450, #080818 80%); }
+#lesson-front { font-size: 19px; text-align: center; overflow-wrap: anywhere; color: var(--text); } #lesson-rows { font-size: 14px; } #lesson-rows dd { white-space: normal; overflow-wrap: anywhere; text-align: left; color: var(--text); } #lesson-rows div { justify-content: flex-start; gap: 14px; } #lesson-rows dt { flex: 0 0 90px; } #lesson-rows dd { flex: 1; min-width: 0; }
+#lesson-form { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; font-size: 13px; } #lesson-does { flex: 1 1 180px; min-width: 0; padding: 6px 9px; border: 1px solid #7B5CFF; border-radius: 7px; background: var(--inset); font: inherit; color: var(--text); }
+:is(#lesson-form, #lesson-ways) button { padding: 6px 14px; border: 1px solid #7B5CFF; border-radius: 8px; background: #100C30; font-size: 13px; color: var(--text); }
+#lesson-told { flex: none; min-height: 20px; margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; color: var(--body); }
+#lesson-ways { flex: none; display: flex; flex-wrap: wrap; gap: 8px; } #lesson-ways #lesson-flip { background: linear-gradient(100deg, #5B2FE0, #3D4BFF); color: #FFF; }
+#lesson h3 { flex: none; margin-top: 12px; font-size: 14px; } #lesson-history { flex: 1 1 0; min-height: 0; overflow-y: auto; font-size: 13px; color: var(--body); } #lesson-history li { display: flex; gap: 14px; line-height: 1.7; } #lesson-history time { min-width: 90px; color: var(--soft); }
+@media (max-width: 900px) {
+  #experience:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+  #experience:not(.chosen) #lesson, #experience.chosen #learned { display: none; } #lesson-back { display: block; }
+}
+@media (max-height: 700px) {
+  #experience > section { padding: 7px 10px; } #experience .rule { display: none; } #lesson-card { min-height: 60px; padding: 8px 12px; } #lesson-front { font-size: 15px; } #lesson-rows { font-size: 12px; }
+  #lesson h3 { margin-top: 5px; } :is(#lesson-form, #lesson-ways) button { padding: 3px 10px; }
+}
+@media (max-height: 620px) { :is(#lesson h3, #lesson-history) { display: none; } }
+@media (max-height: 800px), (max-width: 900px) { .teach { display: none; } }

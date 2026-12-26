@@ -19,6 +19,7 @@
 * then a request to find or open files (``eren.core.web_files``), then one about the system volume
   (``eren.core.web_sound``), then one about open windows (``eren.core.web_windows``)
 * what the user tells EREN to forget also leaves the conversation of this session, which the model reads
+* what nobody understands may be a sentence that the user has taught EREN (``eren.core.web_experience``, E1)
 * everything else is ``ErenFacade``, unchanged
 
 Remembered facts are not given to the model (Owner decision M10-D2).
@@ -38,12 +39,13 @@ from eren.ai.web import CUT_OFF, WebAIService
 from eren.conversation.coding import is_coding_request
 from eren.conversation.control import is_stop, voice_wish
 from eren.conversation.handler import NOT_UNDERSTOOD_MESSAGE, Outcome, OutcomeKind
-from eren.core import web_mission_view
+from eren.core import web_experience, web_mission_view
 from eren.core.contracts import ErenRequest, ErenResult, FacadeState, FacadeStatus, ResultStatus
 from eren.core.facade import ERROR_MESSAGE, ErenFacade
 from eren.core.web_answers import Answers, Question
 from eren.core.web_apps import AppAnswer, AppControl
 from eren.core.web_downloads import DownloadControl
+from eren.core.web_experience import ExperienceControl
 from eren.core.web_files import FileControl
 from eren.core.web_health import Health
 from eren.core.web_interrupted import Interrupted
@@ -78,6 +80,7 @@ POWER_RESULT_KIND = "power"  # and about shutdown and sleep
 STEPS_RESULT_KIND = "steps"  # and about several steps
 DOWNLOADS_RESULT_KIND = "downloads"  # and about downloads
 MODE_RESULT_KIND = "mode"  # and about modes and measurements
+EXPERIENCE_RESULT_KIND = "experience"  # and about what EREN has learned
 NOTES_RESULT_KIND = "notifications"  # and about notifications and Quiet Mode
 CONTROL_RESULT_KIND = "control"  # and about stop, what EREN can do, and what it cannot
 STOP_SECONDS = 2.0  # for work that has only just begun and cannot be stopped in its first moment
@@ -119,7 +122,8 @@ class WebFacade(ErenFacade):
                  modes: ModeControl | None = None, interrupted: Interrupted | None = None,
                  voice: Listening | None = None, speaking: Speaking | None = None,
                  alerts: Alerts | None = None, health: Health | None = None,
-                 knowledge: KnowledgeControl | None = None, keeper: KeeperControl | None = None, **parts: Any) -> None:
+                 knowledge: KnowledgeControl | None = None, keeper: KeeperControl | None = None,
+                 experience: ExperienceControl | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
@@ -127,7 +131,8 @@ class WebFacade(ErenFacade):
         ``modes`` holds the present mode and measures how busy the computer is, ``interrupted`` tells what a crash has
         interrupted, ``voice`` turns a recording into text, ``speaking`` speaks the answers,
         ``alerts`` says important alerts, ``health`` looks at KYRON itself,
-        ``knowledge`` shows what lies behind the galaxy, ``keeper`` takes over shared files and keeps EREN's space."""
+        ``knowledge`` shows what lies behind the galaxy, ``keeper`` takes over shared files and keeps EREN's space,
+        ``experience`` is what EREN has learned."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -142,6 +147,7 @@ class WebFacade(ErenFacade):
         self._modes = modes
         self._interrupted, self._voice, self._speaking = interrupted, voice, speaking
         self._alerts, self._health, self._knowledge, self._keeper = alerts, health, knowledge, keeper
+        self._experience = experience
         if alerts is not None:
             alerts.changed = self._notify_status
         self._was_gaming = False
@@ -237,6 +243,22 @@ class WebFacade(ErenFacade):
     def describe_item(self, key: int, words: str) -> dict[str, object]:
         """Keep the user's own words about a file that was shown; an empty text removes them."""
         return {"told": self._keeper.describe(key, words) if self._keeper is not None else NOT_NOW, "ask": ""}
+
+    def experience(self) -> dict[str, object]:
+        """Return what EREN has learned, as cards for the page."""
+        return web_experience.shown(self._experience.experience) if self._experience is not None else {"usable": False, "cards": []}
+
+    def experience_news(self) -> int:
+        """Return a number that changes with every change of a card."""
+        return self._experience.experience.news if self._experience is not None else 0
+
+    def delete_experience(self, number: int) -> str:
+        """Delete a card after the user's yes; return what to tell."""
+        return self._experience.experience.delete(number) if self._experience is not None else web_experience.GONE
+
+    def correct_experience(self, number: int, does: str) -> str:
+        """Change what a card does; return what to tell."""
+        return self._experience.experience.correct(number, does) if self._experience is not None else web_experience.GONE
 
     def place_to_show(self) -> tuple[int, str]:
         """Return a number that changes when EREN wants to show something in the galaxy, and the place."""
@@ -372,6 +394,8 @@ class WebFacade(ErenFacade):
             self._windows.begin()
         if self._keeper is not None and not self._keeper.begin(self._notify_status) and self._notes is not None:
             self._notes.knowledge_unusable()
+        if self._experience is not None and not self._experience.experience.begin(self._notify_status) and self._notes is not None:
+            self._notes.experience_unusable()
         if self._downloads is not None:
             self._downloads.begin(self._keeper.notice if self._keeper is not None else lambda: None)
         if self._modes is not None:
@@ -496,12 +520,10 @@ class WebFacade(ErenFacade):
                 answer: AppAnswer | None = self._after_stop(request.text)
             elif request_id < self._stopped_before:
                 answer = AppAnswer(ResultStatus.UNSUPPORTED, NOT_BEGUN, "not begun")
-            else:
-                answer = self._steps.answer(request.text, self._by_parts, self._notify_status) if self._steps else None
-                if answer is not None and self._steps is not None and self._steps.had_several:
-                    self._kind, self._name = STEPS_RESULT_KIND, "steps"
-                if answer is None:
-                    answer = self._by_parts(request.text)
+            elif (answer := self._about_experience(request.text)) is None:
+                answer = self._command(request.text)
+                if answer is None or answer.reason == "a step":  # then nothing was started
+                    answer = self._learned(request.text) or answer
                 if answer is None and self._steps is not None:
                     self._kind, self._name = CONTROL_RESULT_KIND, "control"
                     answer = self._steps.last(request.text)
@@ -509,6 +531,8 @@ class WebFacade(ErenFacade):
                     answer = self._about_the_voice(request.text)
                 if answer is None and self._interrupted is not None:
                     answer = self._interrupted.answer(request.text)
+                if self._experience is not None:
+                    answer = self._experience.after(request.text, answer)
         except Exception as error:  # noqa: BLE001 - every failure becomes an error result
             _LOGGER.error("EREN request %d %s failed: %s.", request_id, self._name, type(error).__name__)
             return ErenResult(request_id=request_id, status=ResultStatus.ERROR, kind=self._kind,
@@ -520,6 +544,35 @@ class WebFacade(ErenFacade):
         _LOGGER.info("EREN request %d %s (%s: %s).", request_id, answer.status.value, self._name, answer.reason)
         return ErenResult(request_id=request_id, status=answer.status, kind=self._kind, message=answer.message,
                           reason=answer.reason)
+
+    def _command(self, text: str) -> AppAnswer | None:
+        """Do ``text`` if it is one or several of EREN's commands, or answers a question."""
+        answer = self._steps.answer(text, self._by_parts, self._notify_status) if self._steps else None
+        if answer is not None and self._steps is not None and self._steps.had_several:
+            self._kind, self._name = STEPS_RESULT_KIND, "steps"
+        return answer if answer is not None else self._by_parts(text)
+
+    def _about_experience(self, text: str) -> AppAnswer | None:
+        """Answer what is about EREN's experience; every question of another part is then over."""
+        answer = self._experience.answer(text) if self._experience is not None else None
+        if answer is not None:
+            self._kind, self._name = EXPERIENCE_RESULT_KIND, "experience"
+            if self._steps is not None:
+                self._steps.drop()
+            for part in (self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows):
+                if part is not None:
+                    part.drop_question()
+        return answer
+
+    def _learned(self, text: str) -> AppAnswer | None:
+        """Do what the user has taught EREN to do for ``text``, as if they had written the commands."""
+        card = self._experience.meaning(text) if self._experience is not None else None
+        if card is None or self._experience is None:
+            return None
+        answer = self._experience.use(card, self._command)
+        if answer.reason == "not possible any more":
+            self._kind, self._name = EXPERIENCE_RESULT_KIND, "experience"
+        return answer
 
     def _about_the_voice(self, text: str) -> AppAnswer | None:
         wish = voice_wish(text) if self._speaking is not None else None
@@ -535,6 +588,8 @@ class WebFacade(ErenFacade):
         running, waiting = self._stops.popleft() if self._stops else (False, 0)
         if self._steps is not None:
             self._steps.drop()
+        if self._experience is not None:
+            self._experience.drop()
         answer = self._by_parts(text)
         self._kind, self._name = CONTROL_RESULT_KIND, "control"
         if not running and not waiting:

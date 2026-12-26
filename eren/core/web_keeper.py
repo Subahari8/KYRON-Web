@@ -121,6 +121,10 @@ class KeeperControl:
             self._ai.stop_check()
         return True
 
+    def show_star(self, name: str) -> None:
+        """Let the page show a star of the galaxy."""
+        self.shown = (self.shown[0] + 1, name)
+
     def drop_question(self) -> None:
         """Another part of EREN has taken the message, so it was no answer."""
         question = self._question

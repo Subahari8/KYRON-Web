@@ -231,6 +231,10 @@ class Notifications:
         """The descriptions of the references cannot be used."""
         self.add(WARNING, "Knowledge", "The descriptions of your references could not be used. An unreadable file was kept, nothing was overwritten. Your files are not affected.")
 
+    def experience_unusable(self) -> None:
+        """What EREN has learned cannot be used."""
+        self.add(WARNING, "Experience", "What I have learned could not be used. An unreadable file was kept, nothing was overwritten. My own commands are not affected.")
+
     def voice_setting_unusable(self) -> None:
         """Whether EREN speaks could not be read."""
         self.add(WARNING, "Voice", "The setting for EREN's voice could not be used, so EREN does not speak. An unreadable file was kept, not deleted.")

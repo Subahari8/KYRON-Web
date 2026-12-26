@@ -153,6 +153,10 @@ class AppControl:
         self._closing.set()
         self._applications.close()
 
+    def drop_question(self) -> None:
+        """Another part of EREN has taken the message, so it was no answer."""
+        self._question = None
+
     def answer(self, text: str) -> AppAnswer | None:
         """Answer ``text``, or return ``None`` if it has nothing to do with applications."""
         question, self._question = self._question, None

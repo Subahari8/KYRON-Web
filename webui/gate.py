@@ -65,6 +65,7 @@ class Route(Enum):
     OPEN_ITEM = "open-item"
     MAKE_FOLDERS = "make-folders"
     DESCRIBE = "describe"
+    EXPERIENCE = "experience"
     SYSTEM = "system"
     VOICE = "voice"
     SPEAKS = "speaks"
@@ -98,6 +99,7 @@ _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path 
     "/api/open-item": ("POST", Route.OPEN_ITEM),
     "/api/make-folders": ("POST", Route.MAKE_FOLDERS),
     "/api/describe": ("POST", Route.DESCRIBE),
+    "/api/experience": ("POST", Route.EXPERIENCE),
     "/api/system": ("POST", Route.SYSTEM),
     "/api/voice": ("POST", Route.VOICE),
     "/api/speaks": ("POST", Route.SPEAKS),
@@ -111,6 +113,7 @@ _FIELDS: dict[Route, tuple[str, type]] = {
     Route.NOTES_CLEAR: ("up_to", int), Route.NOTES_CLEAR_CRITICAL: ("up_to", int), Route.QUIET: ("mode", str),
     Route.MISSIONS: ("show", str), Route.HEALTH: ("do", str), Route.STARS: ("show", str),
     Route.KNOWLEDGE: ("open", str), Route.PICTURE: ("key", int), Route.OPEN_ITEM: ("item", str), Route.MAKE_FOLDERS: ("agreed", str), Route.DESCRIBE: ("item", str),
+    Route.EXPERIENCE: ("do", str),
     Route.SYSTEM: ("show", str), Route.SPEAKS: ("mode", str), Route.SPEAK: ("piece", str),
     Route.SPEAKS_ALERTS: ("mode", str)}
 

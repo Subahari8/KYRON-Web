@@ -382,16 +382,34 @@
         <div id="flashcards" role="tabpanel" aria-labelledby="tab-flashcards" hidden>
           <div class="row r-cards">
             <section id="library">
-              <header><h2>EREN's experience</h2><span class="soon">Coming soon</span></header>
-              <p class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Search experience</p><dl class="rows"><div><dt>Verified experience</dt><dd>None yet</dd></div><div><dt>Unverified notes</dt><dd>None yet</dd></div></dl><p class="rule"><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg>Only a solution that was checked counts as experience. A failed attempt never does.</p>
+              <header><h2>EREN's experience</h2></header>
+              <p class="teach">Teach me your words. Say or write for example: When I say "work time", open brave and open notepad.</p><dl class="rows"><div><dt>Verified experience</dt><dd>None yet</dd></div><div><dt>Unverified notes</dt><dd>None yet</dd></div></dl><p class="rule"><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg>Only a solution that was checked counts as experience. A failed attempt never does.</p>
             </section>
             <section id="example">
               <header><h2>Example</h2><span class="real">Your example, not a real experience</span></header>
               <div id="card"><div id="card-front"><svg class="icon" aria-hidden="true"><use href="#i-bulb"/></svg><p>Why did the video export fail?</p></div><div id="card-back" hidden><dl class="rows"><div><dt>Problem</dt><dd>The video export failed.</dd></div><div><dt>Cause</dt><dd>The export settings were wrong.</dd></div><div><dt>Solution</dt><dd>The settings were corrected.</dd></div><div><dt>Verification</dt><dd>The next export worked.</dd></div><div><dt>Lesson</dt><dd>Check the settings before trying again.</dd></div></dl></div></div><button type="button" id="flip">Show the back</button>
             </section>
             <section id="fields">
-              <header><h2>What a card holds</h2><span class="soon">Coming soon</span></header>
-              <ul class="items"><li><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Problem</li><li><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg>Cause</li><li><svg class="icon" aria-hidden="true"><use href="#i-bulb"/></svg>Solution</li><li><svg class="icon" aria-hidden="true"><use href="#i-done"/></svg>Verification</li><li><svg class="icon" aria-hidden="true"><use href="#i-learn"/></svg>Lessons learned</li><li><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg>Related application</li><li><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg>Related project</li><li><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg>Tags</li><li><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Date recorded</li></ul>
+              <header><h2>What a card holds</h2></header>
+              <ul class="items"><li><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Problem</li><li><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg>Cause</li><li><svg class="icon" aria-hidden="true"><use href="#i-bulb"/></svg>Solution</li><li><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg>Application</li><li><svg class="icon" aria-hidden="true"><use href="#i-done"/></svg>Verification</li><li><svg class="icon" aria-hidden="true"><use href="#i-learn"/></svg>How often it helped</li><li><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>History with dates</li></ul>
+            </section>
+          </div>
+          <div id="experience" hidden>
+            <section id="learned">
+              <header><h2>EREN's experience</h2><span id="learned-count"></span></header>
+              <p class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><label class="unseen" for="learned-find">Search experience</label><input id="learned-find" type="search" maxlength="80" placeholder="Search experience" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false"><label class="unseen" for="learned-state">Which cards</label><select id="learned-state" autocomplete="off"><option value="">All</option><option value="verified">Verified</option><option value="unverified">Not verified</option></select></p>
+              <ul id="learned-list"></ul>
+              <p id="learned-none" hidden>No card fits.</p>
+              <p class="rule"><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg>Only what has worked counts as verified.</p>
+            </section>
+            <section id="lesson" aria-labelledby="lesson-title">
+              <header><button type="button" id="lesson-back">All cards</button><h2 id="lesson-title"></h2><span id="lesson-state"></span></header>
+              <div id="lesson-card"><p id="lesson-front"></p><dl class="rows" id="lesson-rows" hidden></dl></div>
+              <form id="lesson-form" hidden><label for="lesson-does">What I shall do</label><input id="lesson-does" maxlength="300" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false"><button type="submit">Save</button><button type="button" id="lesson-cancel">Cancel</button></form>
+              <p id="lesson-told" role="status"></p>
+              <div id="lesson-ways"><button type="button" id="lesson-flip">Show the back</button><button type="button" id="lesson-correct">Correct</button><button type="button" id="lesson-delete">Delete</button><button type="button" id="lesson-yes" hidden>Yes, delete it</button><button type="button" id="lesson-no" hidden>No, keep it</button></div>
+              <h3>History</h3>
+              <ul id="lesson-history"></ul>
             </section>
           </div>
         </div>
@@ -578,7 +596,7 @@
     </div>
     <div id="missions-learn" hidden>
       <section><svg class="icon" aria-hidden="true"><use href="#i-cards"/></svg><h3>Learning cards</h3><div class="fill"><p>None yet. Short cards you want to repeat will be listed here.</p></div></section>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-brain"/></svg><h3>EREN experience</h3><div class="fill"><dl class="rows"><div><dt>Verified</dt><dd>None yet</dd></div><div><dt>Unverified</dt><dd>None yet</dd></div></dl></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-brain"/></svg><h3>EREN experience</h3><div class="fill"><dl class="rows" id="learned-numbers"><div><dt>Verified</dt><dd>None yet</dd></div><div><dt>Unverified</dt><dd>None yet</dd></div></dl></div></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><h3>Summaries</h3><div class="fill"><p>None yet. Short summaries of what you collected will be listed here.</p></div></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><h3>Recently added</h3><div class="fill"><p>None yet. New notes, cards and references will be listed here.</p></div></section>
     </div>

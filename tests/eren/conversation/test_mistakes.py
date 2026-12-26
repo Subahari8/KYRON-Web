@@ -6,7 +6,7 @@ import pytest
 
 from eren.conversation.control import corrected
 from eren.conversation.mistakes import commands, meant
-from eren.core.web_steps import _is_step, judge
+from eren.core.web_steps import is_step, judge
 
 WRONG = {
     "opne notepad": "open notepad", "open notpad": "open notepad", "open notepda": "open notepad", "opn obs": "open obs",
@@ -55,12 +55,12 @@ set goals to 5|we moved to Bern|find budgt|find recepie|opne budgt|look for my k
 
 @pytest.mark.parametrize("text", WRONG)
 def test_a_command_with_a_mistake(text):
-    assert meant(text, _is_step) == WRONG[text] and (WRONG[text] is None or judge(WRONG[text]))
+    assert meant(text, is_step) == WRONG[text] and (WRONG[text] is None or judge(WRONG[text]))
 
 
 @pytest.mark.parametrize("text", TALK)
 def test_conversation_is_no_mistake(text):
-    assert meant(text, _is_step) is None
+    assert meant(text, is_step) is None
 
 
 def test_there_are_enough_examples():
@@ -69,19 +69,19 @@ def test_there_are_enough_examples():
 
 @pytest.mark.parametrize("command", commands())
 def test_every_command_of_the_list_is_understood_and_is_no_mistake_itself(command):
-    assert _is_step(command) and meant(command, _is_step) is None
+    assert is_step(command) and meant(command, is_step) is None
 
 
 @pytest.mark.parametrize("text", ["opne ntoepad pleese", "increse volmue bey 10", "type hello in ntpd", "opne \"notepad\"", "opne\nnotepad",
                                   "please please please please please opne notepad now and then", "o n", "", " ", "." * 50, "opne " * 5000,
                                   "type my password in notpad", "scrol dwon in notpad"])
 def test_too_much_is_wrong(text):
-    assert meant(text, _is_step) is None
+    assert meant(text, is_step) is None
 
 
 def test_two_commands_that_are_equally_near_are_not_guessed():
-    assert meant("quilt mode", _is_step) is None or judge(meant("quilt mode", _is_step))
-    assert meant("minimixe brave", _is_step) is None  # minimise or minimize
+    assert meant("quilt mode", is_step) is None or judge(meant("quilt mode", is_step))
+    assert meant("minimixe brave", is_step) is None  # minimise or minimize
 
 
 def test_the_caller_has_the_last_word():
@@ -96,4 +96,4 @@ def test_the_caller_has_the_last_word():
     ("open notepad and mute", None), ("opne notepad and fly away", None), ("I like tea and unmtue", None), ("opne notepad", None),
     ("type \"opne notepad, unmtue\" in notepad and mute", None)])
 def test_a_mistake_in_one_of_several_steps(text, better):
-    assert corrected(text, _is_step, lambda step: meant(step, _is_step)) == better
+    assert corrected(text, is_step, lambda step: meant(step, is_step)) == better

@@ -212,7 +212,7 @@ def test_a_full_folder_fits_every_window(learn, site, width, height):  # noqa: F
 
 
 def test_the_other_stars_stay_as_they_were(learn, site):  # noqa: F811
-    for name in ("Notes", "Projects", "EREN experience"):
+    for name in ("Notes", "Projects"):
         choose(learn, name)
         assert seen(learn, "#folder .soon") and not seen(learn, "#folder-show") and not seen(learn, "#folder-make"), name
     assert not hasattr(site.eren, "opened")

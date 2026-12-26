@@ -81,6 +81,7 @@ class Updates:
     alert: int = 0  # the newest one that one page may speak
     missions: int = 0  # changes with every change of a mission; the page then asks for the list
     health: int = 0  # changes with every change of the health check
+    experience: int = 0  # changes with every change of what EREN has learned
     show: int = 0  # changes when EREN wants to show something in the galaxy
     place: str = ""  # and what
 
@@ -99,7 +100,7 @@ class Messages:
         self._mode = "normal"
         self._news = News()
         self._alert = 0
-        self._missions = self._health = 0
+        self._missions = self._health = self._experience = 0
         self._place: tuple[int, str] = (0, "")
         self._model = ModelStatus()
         self._closing = False
@@ -174,6 +175,20 @@ class Messages:
         """Keep the user's words about a file that was shown."""
         return self._eren.describe_item(key, words)
 
+    def experience(self) -> dict[str, object]:
+        """Return the cards of what EREN has learned."""
+        return self._eren.experience()
+
+    def delete_experience(self, number: int) -> dict[str, object]:
+        """Delete a card; return the cards then, and what to tell."""
+        told = self._eren.delete_experience(number)
+        return {**self._eren.experience(), "told": told}
+
+    def correct_experience(self, number: int, does: str) -> dict[str, object]:
+        """Change what a card does; return the cards then, and what to tell."""
+        told = self._eren.correct_experience(number, does)
+        return {**self._eren.experience(), "told": told}
+
     def make_folders(self) -> dict[str, object]:
         """Make the missing folders of the galaxy, after the user's yes."""
         return self._eren.make_folders()
@@ -244,7 +259,7 @@ class Messages:
                            getattr(self._eren, "voice_problem", lambda: "Voice is not available.")(),
                            getattr(self._eren, "speaks", lambda: False)(),
                            getattr(self._eren, "speaking_problem", lambda: "Voice is not available.")(),
-                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions, self._health, *self._place)
+                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions, self._health, self._experience, *self._place)
 
     def close(self) -> None:
         """Free all waiting pages at once and take no more messages; may be called again."""
@@ -261,10 +276,10 @@ class Messages:
             step = getattr(self._eren, "progress", str)()  # KYRON Desktop's facade does no steps
             mode = getattr(self._eren, "mode", lambda: "normal")()
             alert = getattr(self._eren, "alert", int)()
-            now = (status.state, step, mode, alert, getattr(self._eren, "health_news", int)(),
+            now = (status.state, step, mode, alert, getattr(self._eren, "health_news", int)(), getattr(self._eren, "experience_news", int)(),
                    getattr(self._eren, "place_to_show", lambda: (0, ""))())
-            if now != (self._state, self._step, self._mode, self._alert, self._health, self._place) and self._state is not FacadeState.STOPPED:
-                self._state, self._step, self._mode, self._alert, self._health, self._place = now
+            if now != (self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place) and self._state is not FacadeState.STOPPED:
+                self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place = now
                 self._latest += 1
                 self._changed.notify_all()
 

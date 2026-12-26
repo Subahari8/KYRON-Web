@@ -34,6 +34,7 @@ from eren.core.web_apps import AppControl
 from eren.core.web_backups import ManagedBackups
 from eren.core.web_data import protected_files
 from eren.core.web_downloads import DownloadControl
+from eren.core.web_experience import Experience, ExperienceControl
 from eren.core.web_facade import WebFacade
 from eren.core.web_files import FileControl
 from eren.core.web_health import Health, Parts
@@ -70,6 +71,7 @@ from eren.voice.speaking import Speaking
 from shared.configuration.experimental_paths import ExperimentalPaths
 from shared.configuration.original_guard import PathIsolationError, guard_is_active
 from shared.storage.downloads import DownloadSettingStore
+from shared.storage.experience import ExperienceStore
 from shared.storage.knowledge import KnowledgeStore
 from shared.storage.file_index import FileIndex
 from shared.storage.games import GameListStore
@@ -169,6 +171,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     briefing = _required(paths, planned, "briefing")
     notifications = _required(paths, planned, "notifications")
     cards = _required(paths, planned, "knowledge")
+    learned = _required(paths, planned, "experience")
     files = _required(paths, planned, "files_root")
     _required(paths, planned, "backups")
     _required(paths, planned, "forgotten")
@@ -219,6 +222,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         workspace_files=file_control,
         knowledge=KnowledgeControl(galaxy, workspace_files, manager, words_of=own_space.words_of),
         keeper=own_space,
+        experience=ExperienceControl(Experience(ExperienceStore(learned)), show=own_space.show_star),
         typing=TypingControl(typing, manager),
         power=PowerControl(power, windows, manager),
         steps=StepControl(),

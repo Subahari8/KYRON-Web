@@ -254,6 +254,8 @@ function show(updates, known) { // known: the conversation so far, which is no n
   missions_seen = updates.missions;
   if (known || updates.health !== health_seen) ask_health("show");
   health_seen = updates.health;
+  if (known || updates.experience !== experience_seen) ask_experience("show");
+  experience_seen = updates.experience;
   if (!known && updates.show !== show_seen && !document.hidden) show_in_galaxy(updates.place);
   show_seen = updates.show;
   if (atEnd) page.scrollTop = page.scrollHeight;
@@ -921,7 +923,6 @@ const KINDS = ["Videos", "Pictures", "Documents", "Other files"]; // what a coll
 const INSIDE = {
   "Notes": ["Editing workflows", "Software commands", "Research", "Tutorials", "Project ideas", "Personal knowledge",
     "Technical documentation"],
-  "EREN experience": ["Verified experience", "Unverified notes"],
   "Resources": ["Documents", "Links", "Other files"],
   "References": [...document.querySelectorAll(".star.own")].map(star => star.textContent.trim()),
 };
@@ -939,6 +940,8 @@ let shown_key = 0; // the number of the open folder itself
 let show_seen = 0; // what EREN has shown last
 let asked_item = 0; // the file that waits for a yes
 let counts = {}; // how many files a star holds
+const LESSONS = "EREN experience"; // the star that leads to the cards of what EREN has learned
+let lessons = []; // these cards, the newest first
 const REAL = ["References", "Videos", "Images", "Resources", "Folders"]; // the stars with real folders behind them
 const is_real = names => REAL.includes(names[0]);
 
@@ -1181,22 +1184,23 @@ async function count_stars() {
   counts = data;
   for (const star of document.querySelectorAll(".star")) {
     const name = star.textContent.trim();
-    const number = counts[star.classList.contains("own") ? "References/" + name : name];
+    const number = name === LESSONS ? lessons.length : counts[star.classList.contains("own") ? "References/" + name : name];
     if (number) star.dataset.count = number > 999 ? "999+" : number;
     else delete star.dataset.count;
   }
-  tell_about(folder_star);
+  tell_about(document.querySelector(".star[aria-pressed=true]"));
 }
 
 function tell_about(star) { // the box below: what the chosen star is, and how much it holds
   if (!star) return;
   const name = star.textContent.trim();
   const own = star.classList.contains("own");
-  const real = own || REAL.includes(name);
-  const number = counts[own ? "References/" + name : name];
+  const cards = name === LESSONS;
+  const real = own || cards || REAL.includes(name);
+  const number = cards ? lessons.length : counts[own ? "References/" + name : name];
   part("galaxy-about").querySelector("b").textContent = name;
   part("galaxy-about").querySelector("p").textContent = star.dataset.about + (!real ? " Empty until this is connected."
-    : number === undefined ? "" : number ? " " + amount(number, "file") + "." : " Empty.");
+    : number === undefined ? "" : number ? " " + amount(number, cards ? "card" : "file") + "." : " Empty.");
   part("galaxy-about").querySelector(".soon").hidden = real;
 }
 
@@ -1392,9 +1396,11 @@ part("nearer").addEventListener("click", () => resize_galaxy(zoom * 1.2));
 part("farther").addEventListener("click", () => resize_galaxy(zoom / 1.2));
 part("whole").addEventListener("click", () => resize_galaxy(1));
 for (const star of document.querySelectorAll(".star")) star.addEventListener("click", () => {
+  if (star.textContent.trim() === LESSONS) close_folder();
   for (const other of document.querySelectorAll(".star")) other.setAttribute("aria-pressed", other === star);
   tell_about(star);
-  open_folder(star);
+  if (star.textContent.trim() === LESSONS) show_tab("flashcards", TABS);
+  else open_folder(star);
 });
 part("folder-close").addEventListener("click", close_folder);
 part("folder-back").addEventListener("click", () => {
@@ -1718,6 +1724,172 @@ part("show-health").addEventListener("click", () => {
 });
 part("check-health").addEventListener("click", () => ask_health("check"));
 part("close-health").addEventListener("click", () => part("health").close());
+
+// -- EREN's experience: the cards of what it has learned ------------------------------------------------------------------
+
+let experience_seen = 0;
+let experience_asked = 0;
+let lesson = 0; // the number of the card that is shown
+let turned = false; // whether its back is shown
+
+function show_experience(data) {
+  lessons = data.cards;
+  const verified = lessons.filter(one => one.state === "verified").length;
+  for (const list of [part("learned-numbers"), part("library")]) {
+    const [first, second] = list.querySelectorAll("dd");
+    first.textContent = verified || "None yet";
+    second.textContent = lessons.length - verified || "None yet";
+  }
+  part("experience").hidden = !lessons.length;
+  part("flashcards").querySelector(".r-cards").hidden = lessons.length > 0;
+  part("learned-count").textContent = lessons.length === 1 ? "1 card" : lessons.length + " cards";
+  count_stars();
+  if (!lessons.some(one => one.number === lesson)) choose_lesson(0);
+  else show_lesson();
+}
+
+function list_lessons() {
+  const words = part("learned-find").value.trim().toLowerCase();
+  const state = part("learned-state").value;
+  const fits = lessons.filter(one => (!state || one.state === state)
+    && [one.title, ...one.rows.map(row => row[1])].some(text => text.toLowerCase().includes(words)));
+  part("learned-list").replaceChildren(...fits.map(one => {
+    const line = document.createElement("li");
+    const way = document.createElement("button");
+    const name = document.createElement("b");
+    const about = document.createElement("small");
+    way.type = "button";
+    way.dataset.state = one.state;
+    way.setAttribute("aria-pressed", one.number === lesson);
+    name.textContent = one.title;
+    about.textContent = (one.state === "verified" ? "Verified" : "Not verified") + ", " + moment(one.changed);
+    way.append(name, about);
+    way.addEventListener("click", () => {
+      choose_lesson(one.number);
+      part("experience").classList.add("chosen");
+      if (part("lesson-back").getClientRects().length) part("lesson-back").focus();
+    });
+    line.append(way);
+    return line;
+  }));
+  part("learned-none").hidden = fits.length > 0;
+}
+
+function choose_lesson(number) { // 0: the newest one, and in a small window the list
+  if (!number) part("experience").classList.remove("chosen");
+  lesson = number || (lessons.length ? lessons[0].number : 0);
+  turned = false;
+  part("lesson-form").hidden = true;
+  part("lesson-told").textContent = "";
+  ask_delete(false);
+  show_lesson();
+}
+
+function show_lesson() {
+  list_lessons();
+  const one = lessons.find(card => card.number === lesson);
+  if (!one) return;
+  part("lesson-title").textContent = one.title;
+  part("lesson-state").textContent = one.state === "verified" ? "Verified" : "Not verified";
+  part("lesson-state").dataset.state = one.state;
+  part("lesson-front").textContent = one.front;
+  part("lesson-front").hidden = turned;
+  part("lesson-rows").hidden = !turned;
+  part("lesson-flip").textContent = turned ? "Show the front" : "Show the back";
+  part("lesson-rows").replaceChildren(...one.rows.map(([name, text]) => {
+    const row = document.createElement("div");
+    row.append(document.createElement("dt"), document.createElement("dd"));
+    row.firstChild.textContent = name;
+    row.lastChild.textContent = text;
+    return row;
+  }));
+  part("lesson-history").replaceChildren(...one.history.map(([when, what]) => {
+    const line = document.createElement("li");
+    line.append(document.createElement("time"), document.createElement("span"));
+    line.firstChild.textContent = moment(when);
+    line.lastChild.textContent = what;
+    return line;
+  }));
+}
+
+function ask_delete(asks) {
+  for (const name of ["flip", "correct", "delete"]) part("lesson-" + name).hidden = asks;
+  for (const name of ["yes", "no"]) part("lesson-" + name).hidden = !asks;
+}
+
+async function ask_experience(what) { // "show", "delete 12" or "correct 12 open brave"; returns what KYRON has told, or null
+  const mine = session;
+  const number = experience_asked += 1;
+  let problem = "No connection to KYRON.";
+  if (key === null) problem = "Not signed in. Press Enter in KYRON's window for a new link.";
+  else try {
+    const reply = await ask("experience", {do: what});
+    if (mine !== session) return null;
+    if (reply.status === 200) {
+      if (number === experience_asked) show_experience(reply.data);
+      else if (what !== "show") ask_experience("show"); // another answer may be older than this change
+      return reply.data.told || "";
+    }
+    if (reply.status === 401) {
+      end(SESSION_ENDED);
+      return null;
+    }
+    problem = reply.data.error;
+  } catch {
+    // the text above says it
+  }
+  if (mine === session) part("lesson-told").textContent = problem;
+  return null;
+}
+
+part("learned-find").addEventListener("input", list_lessons);
+part("learned-state").addEventListener("change", list_lessons);
+part("lesson-back").addEventListener("click", () => {
+  part("experience").classList.remove("chosen");
+  part("learned-find").focus();
+});
+part("lesson-flip").addEventListener("click", () => {
+  turned = !turned;
+  show_lesson();
+});
+part("lesson-correct").addEventListener("click", () => {
+  part("lesson-told").textContent = "";
+  part("lesson-does").value = lessons.find(one => one.number === lesson).edit;
+  part("lesson-form").hidden = false;
+  part("lesson-does").focus();
+});
+function close_correction() {
+  part("lesson-form").hidden = true;
+  part("lesson-correct").focus();
+}
+part("lesson-cancel").addEventListener("click", close_correction);
+part("lesson-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const number = lesson;
+  const told = await ask_experience("correct " + number + " " + part("lesson-does").value.trim());
+  if (told === null || number !== lesson) return;
+  part("lesson-told").textContent = told;
+  if (told.startsWith("Saved.")) close_correction();
+});
+part("lesson-delete").addEventListener("click", () => {
+  part("lesson-form").hidden = true;
+  part("lesson-told").textContent = "Delete this card? I will not understand these words any more.";
+  ask_delete(true);
+  part("lesson-no").focus();
+});
+part("lesson-no").addEventListener("click", () => {
+  part("lesson-told").textContent = "";
+  ask_delete(false);
+  part("lesson-delete").focus();
+});
+part("lesson-yes").addEventListener("click", async () => {
+  const number = lesson;
+  const told = await ask_experience("delete " + number);
+  if (told === null) return;
+  if (number === lesson) choose_lesson(0);
+  part("lesson-told").textContent = told;
+  (lessons.length ? part("learned-find") : part("tab-flashcards")).focus();
+});
 
 // -- notifications: KYRON keeps them; the page shows the list, the number of unread ones, and short pop-ups --------------
 

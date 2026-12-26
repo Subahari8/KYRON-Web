@@ -34,7 +34,7 @@ from tests.eren.execution.support import wait_for
 from tests.eren.fake_windows import applications
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-STORE_PATHS = ("notifications", "knowledge", "memory", "missions", "briefing", "files_root", "backups", "forgotten", "backup_config",
+STORE_PATHS = ("notifications", "knowledge", "experience", "memory", "missions", "briefing", "files_root", "backups", "forgotten", "backup_config",
                "apps_config", "web_config", "games_config", "downloads_config", "voice_config", "alerts_config")
 
 
@@ -126,7 +126,7 @@ def test_eren_is_composed_without_touching_a_file_or_starting_a_thread(guarded, 
 
 def test_every_store_has_its_own_explicit_runtime_path(guarded, paths):
     assert paths_held(create_web_facade(paths)) == {
-        paths.memory, paths.missions, paths.briefing, paths.forgotten, paths.backup_config, paths.notifications, paths.knowledge,
+        paths.memory, paths.missions, paths.briefing, paths.forgotten, paths.backup_config, paths.notifications, paths.knowledge, paths.experience,
         paths.apps_config, paths.web_config, paths.games_config, paths.downloads_config, paths.voice_config, paths.alerts_config,  # Web M5-A, M5-F2, M5-E3, VO2, VO3
         paths.backups / "forgotten.json", paths.backups / "forgotten.unfinished",
         paths.runtime.parent / "protection" / "backup-key.sealed",  # beside the runtime folder (M3)

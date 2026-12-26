@@ -606,7 +606,7 @@ def test_what_does_not_work_yet_says_so_and_nothing_is_invented(tab):
     way(tab, "learn")
     for name in ("notes", "flashcards", "galaxy"):
         tab.run(f"document.getElementById('tab-{name}').click()")
-        assert "Coming soon" in tab.text(name)
+        assert ("Coming soon" in tab.text(name)) is (name != "flashcards")  # EREN's experience works (Web E1)
         assert tab.run("[...document.querySelectorAll('#place-learn [role=tabpanel]')].filter(e => !e.hidden)"
                        ".map(e => e.id)") == [name]
 
@@ -1362,11 +1362,11 @@ def test_develop_has_nothing_to_type_into_and_asks_the_server_for_nothing_new(de
     develop.run("document.querySelectorAll('#place-develop button').forEach(e => e.click())")
     time.sleep(0.3)
     asked = develop.run("performance.getEntriesByType('resource').map(e => new URL(e.name).pathname)")
-    known = {"/api/sign-in", "/api/updates", "/api/missions", "/api/health", "/app.js", "/style.css", "/logo.webp"}
+    known = {"/api/sign-in", "/api/updates", "/api/missions", "/api/health", "/api/experience", "/app.js", "/style.css", "/logo.webp"}
     assert set(asked) - {"/favicon.ico"} <= known  # Brave itself looks for a favicon, in every workspace
     script = (REPO_ROOT / "webui" / "static" / "app.js").read_text(encoding="utf-8")
     assert set(re.findall(r'ask\("([a-z-]+)"', script)) == {
-        "sign-in", "updates", "message", "cancel", "apps", "system", "missions", "health", "speaks", "speaks-alerts"}  # cancel since M4, apps since Web M5-A, speaks since VO2 and VO3
+        "sign-in", "updates", "message", "cancel", "apps", "system", "missions", "health", "experience", "speaks", "speaks-alerts"}  # cancel since M4, apps since Web M5-A, speaks since VO2 and VO3
     assert set(re.findall(r'"(apps?-?[a-z]*)"(?=[,:]| :)', "".join(re.findall(r"ask_apps\(.*", script)))) == {
         "apps", "app-on", "app-off", "apps-reset"}  # Web M5-A
     assert set(re.findall(r'ask_alerts\("([a-z-]+)"', script)) == {
@@ -1379,6 +1379,7 @@ def test_develop_has_nothing_to_type_into_and_asks_the_server_for_nothing_new(de
         "/api/missions",  # Web MC-1: only reads
         "/api/health",  # Web HC-1: only looks
         "/api/stars", "/api/knowledge", "/api/picture", "/api/open-item", "/api/make-folders", "/api/describe",  # Web K1 and K2: the galaxy; no path is taken or given
+        "/api/experience",  # Web E1: the cards of what EREN has learned; it does no command
         "/api/voice",  # Web VO1: only turns a recording into text
         "/api/speaks", "/api/speak",  # Web VO2: the voice on or off, and the sound of EREN's own answers
         "/api/speaks-alerts"}  # Web VO3: spoken alerts on or off
@@ -1642,6 +1643,7 @@ def test_projects_has_the_small_voice_box_and_system_has_none(tab):
 KNOWLEDGE = ["Notes", "Learning cards", "EREN experience", "Projects", "Flashcards", "Resources", "Videos", "Folders",
              "Images", "References"]
 COLLECTIONS = ["Gameplay", "Self content"]
+WITH_PANEL = [name for name in KNOWLEDGE if name != "EREN experience"] + COLLECTIONS  # that one leads to its cards (Web E1)
 
 
 @pytest.fixture
@@ -1686,6 +1688,7 @@ def test_the_galaxy_shows_the_kinds_of_knowledge_and_the_collections_as_empty(le
     assert "Your notes will appear here" in learn.text("galaxy-about") and "Coming soon" in learn.text("galaxy-about")
     for number in range(len(KNOWLEDGE) + len(COLLECTIONS)):
         learn.run(f"document.querySelectorAll('.star')[{number}].click()")
+        learn.run("document.getElementById('tab-galaxy').click()")  # one star leads to its cards (Web E1)
         name = learn.run(f"document.querySelectorAll('.star')[{number}].textContent.trim()")
         learn.until("document.getElementById('galaxy-about').textContent.includes('Empty')")
         assert learn.text("galaxy-about").startswith(name)
@@ -1757,7 +1760,7 @@ def test_a_star_opens_its_panel_over_the_galaxy_and_closing_gives_the_galaxy_bac
 
 
 def test_on_a_large_screen_the_panel_opens_beside_its_star(learn):
-    for name in KNOWLEDGE + COLLECTIONS:
+    for name in WITH_PANEL:
         choose(learn, name)
         star = learn.run(STAR % json.dumps(name) + ".getBoundingClientRect().toJSON()")
         box, = boxes(learn, "#folder")
@@ -1786,7 +1789,7 @@ def test_folders_are_browsed_inside_the_panel_and_back(learn):
 
 
 def test_the_panel_invents_no_content(learn):
-    for name in KNOWLEDGE + COLLECTIONS:
+    for name in WITH_PANEL:
         choose(learn, name)
         real = name in COLLECTIONS + ["References", "Videos", "Images", "Resources", "Folders"]  # Web K1
         learn.until("document.getElementById('folder-hint').textContent !== 'Looking...'")
@@ -1801,7 +1804,7 @@ def test_the_panel_invents_no_content(learn):
 def test_the_panel_of_every_star_leaves_kyron_free_at_every_size(learn, width, height):
     size(learn, width, height)
     learn.until("(e => e.width === e.clientWidth && e.height === e.clientHeight)(document.getElementById('sky'))")
-    for name in KNOWLEDGE + COLLECTIONS:
+    for name in WITH_PANEL:
         choose(learn, name)
         assert panel_is_free(learn), name
         assert seen(learn, "#folder-close") and seen(learn, "#folder-name") and seen(learn, "#heart"), name
@@ -1910,8 +1913,7 @@ def test_a_card_shows_front_and_back_and_is_only_an_example(learn):
     learn.run("document.getElementById('flip').click()")
     assert "Why did the video export fail?" in learn.text("example")
     fields = learn.run("[...document.querySelectorAll('#fields li')].map(e => e.textContent)")
-    assert fields == ["Problem", "Cause", "Solution", "Verification", "Lessons learned", "Related application",
-                      "Related project", "Tags", "Date recorded"]
+    assert fields == ["Problem", "Cause", "Solution", "Application", "Verification", "How often it helped", "History with dates"]
     library = learn.text("library")
     assert "Verified experience" in library and "Unverified notes" in library and library.count("None yet") == 2
     assert "Only a solution that was checked" in library

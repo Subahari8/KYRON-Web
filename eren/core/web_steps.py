@@ -80,11 +80,12 @@ def judge(text: str) -> str:
     return ""
 
 
-def _is_step(text: str) -> bool:
+def is_step(text: str) -> bool:
+    """Whether ``text`` alone is a command that EREN has."""
     return judge(text) in ("yes", "last")
 
 
-def _swallows(text: str) -> bool:
+def swallows(text: str) -> bool:
     """Whether the rule for files has taken another command as part of a name: "find budget, open 1"."""
     wish = files.understand(text) if judge(text) == "yes" else None
     return wish is not None and _NEXT.search(wish.name) is not None
@@ -147,7 +148,7 @@ class StepControl:
             return AppAnswer(ResultStatus.COMPLETED, HELP, "help")
         if (why := impossible(text)) is not None:
             return AppAnswer(ResultStatus.UNSUPPORTED, why, "not possible")
-        command = mistakes.meant(text, _is_step) or hint(text)
+        command = mistakes.meant(text, is_step) or hint(text)
         if command is None or not judge(command):
             return None
         return self._ask(command)
@@ -160,12 +161,12 @@ class StepControl:
 
     def _several(self, text: str, do: Do, changed: Callable[[], None]) -> AppAnswer | None:
         whole = judge(text)
-        swallowed = _swallows(text)
+        swallowed = swallows(text)
         if whole in ("yes", "last", "no") and not swallowed and not self._perhaps_a_window(text):
             return None
         self.had_several = True
-        steps, unknown = divide(text, lambda step: _is_step(step) and not _swallows(step))
-        if not swallowed and (better := corrected(text, _is_step, lambda step: mistakes.meant(step, _is_step))) is not None:
+        steps, unknown = divide(text, lambda step: is_step(step) and not swallows(step))
+        if not swallowed and (better := corrected(text, is_step, lambda step: mistakes.meant(step, is_step))) is not None:
             self.had_several = False
             return self._ask(better)
         if unknown:

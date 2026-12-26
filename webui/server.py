@@ -304,6 +304,8 @@ class LocalServer:
             return _Content("image/png", self._messages.picture(value))
         if route in (Route.STARS, Route.KNOWLEDGE, Route.OPEN_ITEM, Route.MAKE_FOLDERS, Route.DESCRIBE):
             return self._galaxy(route, value)
+        if route is Route.EXPERIENCE:
+            return self._experience(value)
         if route is Route.HEALTH:
             if value not in ("show", "check"):
                 raise Refused(400, "The content is not as expected.")
@@ -340,6 +342,17 @@ class LocalServer:
             return _json(self._messages.describe(int(item[1]), item[2]))
         if route is Route.OPEN_ITEM and (item := _ITEM.fullmatch(value)):  # "12", or "12 yes" after the question
             return _json(self._messages.open_item(int(item[1]), item[2] is not None))
+        raise Refused(400, "The content is not as expected.")
+
+    def _experience(self, value: str) -> _Content:
+        """Return the cards of what EREN has learned, after deleting ("delete 12") or correcting one ("correct 12 open brave")."""
+        if value == "show":
+            return _json(self._messages.experience())
+        what, _, rest = value.partition(" ")
+        if what == "delete" and _KEY.fullmatch(rest):
+            return _json(self._messages.delete_experience(int(rest)))
+        if what == "correct" and (item := _DESCRIPTION.fullmatch(rest)):
+            return _json(self._messages.correct_experience(int(item[1]), item[2]))
         raise Refused(400, "The content is not as expected.")
 
     def _notes(self, route: Route, value: str | int) -> _Content:
