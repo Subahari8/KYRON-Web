@@ -355,26 +355,35 @@
         <div id="notes" role="tabpanel" aria-labelledby="tab-notes" hidden>
           <div class="row r-notes-top">
             <section>
-              <header><h2>Notes</h2><span class="soon">Coming soon</span></header>
-              <p class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Search notes</p><ul class="items"><li><svg class="icon" aria-hidden="true"><use href="#i-pdf"/></svg>All notes</li><li><svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg>Editing workflows</li><li><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>Software commands</li><li><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Research</li><li><svg class="icon" aria-hidden="true"><use href="#i-learn"/></svg>Tutorials</li><li><svg class="icon" aria-hidden="true"><use href="#i-bulb"/></svg>Project ideas</li><li><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg>Personal knowledge</li><li><svg class="icon" aria-hidden="true"><use href="#i-develop"/></svg>Technical documentation</li></ul><button type="button" class="new" disabled><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New note</button>
+              <header><h2>Notes</h2><button type="button" id="jot-new" class="small"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New note</button></header>
+              <input id="jot-find" type="text" maxlength="100" placeholder="Search notes" aria-label="Search notes" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false">
+              <p id="jot-only" hidden><span></span><button type="button" id="jot-every" class="small">Show all</button></p>
+              <ul class="items choices" id="jot-list" hidden></ul>
+              <p class="under" id="jot-none">None yet. Tell EREN: "write this down: ..."</p>
             </section>
             <section>
-              <header><h2>Note</h2><span class="hint">Tags and links to other notes will stand here.</span><span class="soon">Coming soon</span></header>
-              <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-pdf"/></svg><p>No note is open.</p><p>You will write, search, sort and tag your notes here.</p></div>
+              <header><h2>Note</h2><span id="jot-ways" hidden><button type="button" id="jot-save" class="small" disabled>Save</button><button type="button" id="jot-undo" class="small">Text before</button><button type="button" id="jot-remove" class="small">Remove</button></span></header>
+              <input id="jot-title" type="text" maxlength="80" aria-label="Name of the note" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false" hidden>
+              <textarea id="jot-text" maxlength="50000" aria-label="Text of the note" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false" hidden></textarea>
+              <p id="jot-told" role="status"></p>
+              <div class="empty" id="jot-empty"><svg class="icon" aria-hidden="true"><use href="#i-pdf"/></svg><p>No note is open.</p><p>Choose one on the left, or begin a new one.</p></div>
             </section>
           </div>
           <div class="row r-notes-low">
             <section>
-              <header><h2>Related notes</h2><span class="soon">Coming soon</span></header>
-              <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-galaxy"/></svg><p>Notes that belong together will be listed here.</p></div>
+              <header><h2>Related notes</h2></header>
+              <ul class="items choices" id="jot-related" hidden></ul>
+              <div class="empty" id="jot-no-related"><svg class="icon" aria-hidden="true"><use href="#i-galaxy"/></svg><p>Notes that belong together will be listed here.</p></div>
             </section>
             <section>
-              <header><h2>Collections</h2><span class="soon">Coming soon</span></header>
-              <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><p>The reference collections of a note will be listed here.</p></div>
+              <header><h2>Collections</h2></header>
+              <ul class="items" id="jot-collections" hidden></ul>
+              <form id="jot-collect"><label class="unseen" for="jot-collection">Name of a new collection</label><input id="jot-collection" type="text" maxlength="60" placeholder="New collection" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false"><button type="submit" class="small">Make</button></form>
             </section>
             <section>
-              <header><h2>Review history</h2><span class="soon">Coming soon</span></header>
-              <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><p>Nothing has been reviewed yet.</p></div>
+              <header><h2>Removed notes</h2></header>
+              <ul class="items" id="jot-removed" hidden></ul>
+              <div class="empty" id="jot-no-removed"><svg class="icon" aria-hidden="true"><use href="#i-bin"/></svg><p>Nothing was removed.</p></div>
             </section>
           </div>
         </div>
@@ -607,7 +616,7 @@
       <section><svg class="icon" aria-hidden="true"><use href="#i-cards"/></svg><h3>Learning cards</h3><div class="fill"><p>None yet. Short cards you want to repeat will be listed here.</p></div></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-brain"/></svg><h3>EREN experience</h3><div class="fill"><dl class="rows" id="learned-numbers"><div><dt>Verified</dt><dd>None yet</dd></div><div><dt>Unverified</dt><dd>None yet</dd></div></dl></div></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><h3>Summaries</h3><div class="fill"><p>None yet. Short summaries of what you collected will be listed here.</p></div></section>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><h3>Recently added</h3><div class="fill"><p>None yet. New notes, cards and references will be listed here.</p></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><h3>Recently added</h3><div class="fill"><ul class="items choices" id="jot-newest" hidden></ul><p id="jot-no-newest">None yet. Your newest notes will be listed here.</p></div></section>
     </div>
   </aside>
 

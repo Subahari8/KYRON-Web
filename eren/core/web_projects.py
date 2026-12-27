@@ -23,6 +23,7 @@ from eren.engines.code import CodeProblem, CodeProjects
 from eren.engines.files import SystemFiles
 from eren.engines.programs import Programs, Work
 from eren.engines.projects import TooMany, UserProjects, kind_of
+from eren.files.finder import Found
 from eren.files.kinds import category_of
 from shared.storage.user_projects import MOST_CARDS, Card
 
@@ -80,6 +81,7 @@ class ProjectControl:
         self._question: tuple[int, float] | None = None  # the project that waits for a yes to be taken off the list
         self._out: tuple[int, tuple[str, str]] | None = None  # the file that was taken out last, and from which project
         self._talked = -TALK_SECONDS  # when the talk was about a project
+        self.open_note: Callable[[], Found | None] = lambda: None  # the file of the note that is open
         self.step_of: Callable[[], int] = lambda: 0  # the project whose step EREN is doing now
 
     @property
@@ -212,8 +214,11 @@ class ProjectControl:
 
     def _add(self, card: Card) -> AppAnswer:
         at = self._places.at
-        if at.place == "learn" and at.item:
+        if at.place == "learn" and at.tab == "galaxy" and at.item:
             return self._add_file(card, at.item)
+        if at.place == "learn" and at.tab == "notes" and (note := self.open_note()) is not None:
+            new = self._projects.link_file(card.number, note)
+            return _said((ADDED if new else ADDED_ALREADY).format(what=note.record.name, name=card.name), "added")
         here = self._written.here() if at.place == "develop" else None
         if here is None:
             return _no(NOTHING_CHOSEN, "nothing chosen")

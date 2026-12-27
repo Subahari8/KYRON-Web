@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from eren.conversation import experience, programs, projects
+from eren.conversation import experience, notes, programs, projects
 from eren.conversation.control import interrupted_wanted, resume_wish, voice_wish
 from eren.conversation.home import place_wish, plan_wish
 from eren.core.web_steps import is_step
@@ -34,5 +34,5 @@ def offers(message: str) -> tuple[str, ...]:
 def _is_command(words: str) -> bool:
     wish = programs.understand(words)
     plan = plan_wish(words)
-    return (is_step(words) or interrupted_wanted(words) or place_wish(words) is not None or plan is not None and plan.what not in ("new", "change") or projects.understand(words) is not None or wish is not None and wish.what not in ("new", "change") or bool(resume_wish(words)) or voice_wish(words) is not None
+    return (is_step(words) or interrupted_wanted(words) or place_wish(words) is not None or plan is not None and plan.what not in ("new", "change") or projects.understand(words) is not None or (note := notes.understand(words)) is not None and note.what not in ("write", "append", "change") or wish is not None and wish.what not in ("new", "change") or bool(resume_wish(words)) or voice_wish(words) is not None
             or experience.understand(words) is not None or words.casefold().startswith("open "))

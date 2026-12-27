@@ -45,6 +45,7 @@ from eren.core.web_knowledge import KnowledgeControl
 from eren.core.web_code import CodeControl
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import Notifications
+from eren.core.web_notes import NoteControl
 from eren.core.web_places import PlaceControl
 from eren.core.web_plans import PlanControl
 from eren.core.web_power import PowerControl
@@ -65,6 +66,7 @@ from eren.engines.code_runs import CodeRuns
 from eren.engines.knowledge import SystemKnowledge
 from eren.engines.games import GameWatch
 from eren.engines.power import SystemPower
+from eren.engines.notes import Notes
 from eren.engines.programs import Programs
 from eren.engines.projects import UserProjects
 from eren.engines.sound import SystemSound
@@ -86,6 +88,7 @@ from shared.configuration.original_guard import PathIsolationError, guard_is_act
 from shared.storage.downloads import DownloadSettingStore
 from shared.storage.experience import ExperienceStore
 from shared.storage.knowledge import KnowledgeStore
+from shared.storage.collections import CollectionStore
 from shared.storage.plans import PlanStore
 from shared.storage.projects import ProjectStore
 from shared.storage.quick import QuickStore
@@ -139,6 +142,12 @@ def create_code(projects: Path, applications: Applications) -> CodeProjects:
 def create_code_runs(projects: CodeProjects) -> CodeRuns:
     """Return what runs code. A test replaces this function to use the real lock."""
     return CodeRuns(projects)
+
+
+def create_notes(files: SystemFiles, collections: Path) -> Notes:
+    """Return the user's notes in the C workspace. The workspaces of a test are stand-ins, so none reads or writes a real note."""
+    place = next((Path(one.path) for one in files.workspaces if one.letter == "C"), None)
+    return Notes(lambda: place, CollectionStore(collections))
 
 
 def create_typing(applications: Applications) -> SystemTyping:
@@ -197,6 +206,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     code_file = _required(paths, planned, "projects")
     plan_file = _required(paths, planned, "plans")
     cards_file = _required(paths, planned, "user_projects")
+    collection_file = _required(paths, planned, "collections")
     files = _required(paths, planned, "files_root")
     _required(paths, planned, "backups")
     _required(paths, planned, "forgotten")
@@ -258,6 +268,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     own_projects = ProjectControl(kept, written, projects, code, places, workspace_files, lambda: modes.mode == GAMING, explorer=workspace_files.show_folder)
     own_projects.step_of = plans.begun_in
     programs.done = own_projects.worked
+    own_notes = NoteControl(create_notes(workspace_files, collection_file), places, workspace_files, chat, lambda: modes.mode == GAMING)
+    places.in_notes, own_projects.open_note = own_notes.about_open, own_notes.file_of_open
     return WebFacade(
         RequestHandler(_LazyBrain()),
         missions=manager,
@@ -269,6 +281,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         places=places,
         plans=plans,
         projects=own_projects,
+        own_notes=own_notes,
         keeper=own_space,
         code=code,
         programs=programs,

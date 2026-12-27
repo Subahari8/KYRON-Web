@@ -609,7 +609,7 @@ def test_what_does_not_work_yet_says_so_and_nothing_is_invented(tab):
     way(tab, "learn")
     for name in ("notes", "flashcards", "galaxy"):
         tab.run(f"document.getElementById('tab-{name}').click()")
-        assert ("Coming soon" in tab.text(name)) is (name != "flashcards")  # EREN's experience works (Web E1)
+        assert ("Coming soon" in tab.text(name)) is (name == "galaxy")  # EREN's experience works since Web E1, notes since NO-1
         assert tab.run("[...document.querySelectorAll('#place-learn [role=tabpanel]')].filter(e => !e.hidden)"
                        ".map(e => e.id)") == [name]
 
@@ -1072,7 +1072,7 @@ def test_a_message_from_home_opens_the_conversation_for_the_answer(tab, site):
     tab.until(MODE)
     site.messages.on_result(result(1, "the answer"))
     tab.shows("the answer")
-    assert not seen(tab, "#tools button") and tab.run("document.querySelectorAll('textarea:not(#lesson-solution)').length") == 1
+    assert not seen(tab, "#tools button") and tab.run("document.querySelectorAll('textarea:not(#lesson-solution, #jot-text)').length") == 1
     press(tab, "k", ctrlKey=True)
     assert not tab.run(MODE) and seen(tab, "#text") and seen(tab, "#name") and not tab.run(NEW)
 
@@ -1249,7 +1249,7 @@ def test_the_quick_actions_only_lead_to_what_is_there(create):
 
 
 def test_the_conversation_is_one_and_the_same_everywhere(create, site):
-    count = "['[role=log]', 'textarea:not(#lesson-solution)', 'nav', 'aside'].map(e => document.querySelectorAll(e).length)"
+    count = "['[role=log]', 'textarea:not(#lesson-solution, #jot-text)', 'nav', 'aside'].map(e => document.querySelectorAll(e).length)"
     assert create.run(count) == [1, 1, 1, 1]
     press(create, "k", ctrlKey=True)
     create.write("one")
@@ -1870,15 +1870,14 @@ def test_the_galaxy_still_works_under_the_panel(learn):
     assert seen(learn, "#folder-name")  # as it was left
 
 
-def test_the_notes_are_ready_for_notes_and_claim_none(learn):
+def test_the_notes_begin_empty_and_claim_none(learn):  # they work since Web NO-1: tests/webui/test_own_notes.py
     learn.run("document.getElementById('tab-notes').click()")
     titles = "[...document.querySelectorAll('#%s h2')].map(e => e.textContent)"
-    assert learn.run(titles % "notes") == ["Notes", "Note", "Related notes", "Collections", "Review history"]
+    assert learn.run(titles % "notes") == ["Notes", "Note", "Related notes", "Collections", "Removed notes"]
     text = learn.text("notes")
-    for word in ("Search notes", "All notes", "Editing workflows", "Software commands", "Research", "Tutorials",
-                 "Project ideas", "Personal knowledge", "Technical documentation", "New note", "No note is open"):
+    for word in ("None yet", "New note", "No note is open", "Nothing was removed"):
         assert word in text, word
-    assert learn.run("[...document.querySelectorAll('#notes button')].every(e => e.disabled)")
+    assert "Coming soon" not in text and not seen(learn, "#jot-save") and not seen(learn, "#jot-text")
     assert seen(learn, "#missions h2") and learn.text("missions").startswith("LEARNING")
 
 

@@ -31,6 +31,7 @@ KEY_HEADER = "X-KYRON-Key"
 CODE_SECONDS = 60.0
 MAX_BODY = 16 * 1024  # bytes; EREN's longest message needs about half
 MAX_CODE = 2_200_000  # bytes; a file of the largest size in JSON; only for ``Route.CODE``
+MAX_NOTE = 400_000  # bytes; the longest note in JSON; only for ``Route.HOME``
 MAX_FILE = 64 * 1024 * 1024  # bytes of one file that the user gives to a program; only for ``Route.GIVE``
 MAX_NUMBER = 2**53  # the largest whole number that a page can count to safely
 
@@ -119,6 +120,7 @@ _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path 
     "/api/give": ("POST", Route.GIVE),
     EDITOR: ("GET", Route.EDITOR),
 }
+_MOST = {Route.CODE: MAX_CODE, Route.HOME: MAX_NOTE}
 _FIELDS: dict[Route, tuple[str, type]] = {
     Route.SIGN_IN: ("code", str), Route.MESSAGE: ("text", str), Route.UPDATES: ("after", int),
     Route.CANCEL: ("request", int), Route.APPS: ("show", str), Route.APP_ON: ("app", str), Route.APP_OFF: ("app", str),
@@ -225,7 +227,7 @@ class Gate:
             return Admitted(route, _length(found.get("content-length"), MAX_FILE + MAX_BODY))
         if found.get("content-type") != "application/json":
             raise Refused(415, "The content must be JSON.")
-        return Admitted(route, _length(found.get("content-length"), MAX_CODE if route is Route.CODE else MAX_BODY))
+        return Admitted(route, _length(found.get("content-length"), _MOST.get(route, MAX_BODY)))
 
     def file(self, body: bytes) -> tuple[int, str, bytes]:
         """Return the number of the program, the name and the content of a given file: a line ``12 photo.jpg`` and then the file as it is.
@@ -253,7 +255,7 @@ class Gate:
         """
         if route not in _FIELDS:
             raise ValueError(f"{route} takes no content.")
-        if len(body) > (MAX_CODE if route is Route.CODE else MAX_BODY):
+        if len(body) > _MOST.get(route, MAX_BODY):
             raise _too_long()
         name, kind = _FIELDS[route]
         try:

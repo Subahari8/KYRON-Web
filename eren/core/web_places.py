@@ -29,7 +29,7 @@ FOR = {
     "projects": "Projects holds your projects, each with its plan, programs, files and history.",
     "system": "System shows how this computer and KYRON are doing, and which applications I may open.",
 }
-TAB_FOR = {"notes": "Here your notes will be. They are not connected yet.", "flashcards": "Here your learning cards will be. They are not connected yet."}
+TAB_FOR = {"notes": "Here are your notes and collections. Tell me \"write this down: ...\", and I keep it.", "flashcards": "Here your learning cards will be. They are not connected yet."}
 NOW_IN = "We are in {name} now."
 ALREADY = "We are in {name} already."
 MISSIONS_OPEN = "Mission Center is open."
@@ -41,7 +41,7 @@ GONE = "This is not there any more, or it has changed. Please open the folder ag
 
 @dataclass(frozen=True)
 class At:
-    """Where the page is: ``folder`` is a fixed place or a number, ``item`` the number of a file, or 0."""
+    """Where the page is: ``folder`` is a fixed place or a number, ``item`` the number of a file, or of the open note in the tab with the notes, or 0."""
 
     place: str = "home"
     tab: str = "galaxy"
@@ -59,6 +59,7 @@ class PlaceControl:
         self._at = At()
         self._question: tuple[int, float] | None = None  # the file that waits for a yes to its program
         self.wanted = (0, "")  # a number that changes, and where the page shall go
+        self.in_notes: Callable[[], AppAnswer | None] = lambda: None  # which note is open
         self.in_develop: Callable[[], AppAnswer | None] = lambda: None  # what is open there
         self.changed: Callable[[], None] = lambda: None
 
@@ -82,7 +83,7 @@ class PlaceControl:
 
     def go(self, to: str) -> None:
         """Let the page go to a workspace, to ``learn/notes``, ``projects/files`` or Mission Center, or show a file by its number: ``develop/123``."""
-        place, _, tab = to.partition("/")
+        place, tab = (to + "/").split("/")[:2]
         with self._guard:
             self.wanted = (self.wanted[0] + 1, to)
         if place in PLACES:
@@ -168,7 +169,7 @@ class PlaceControl:
         if at.place != "learn":
             return _said(FOR[at.place], "about")
         if at.tab != "galaxy":
-            return _said(TAB_FOR[at.tab], "about")
+            return (self.in_notes() if at.tab == "notes" else None) or _said(TAB_FOR[at.tab], "about")
         if at.item:
             file = self._knowledge.about(at.item)
             return _said(_file(file, file["names"]), "about a file") if file is not None else AppAnswer(ResultStatus.UNSUPPORTED, GONE, "gone")

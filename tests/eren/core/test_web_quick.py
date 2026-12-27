@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from eren.conversation import experience, home, programs
+from eren.conversation import experience, home, notes, programs
 from eren.core.web_quick import NOT_SAVED, UNREADABLE, QuickMessages
 from eren.core.web_steps import judge
 from shared.storage.quick import FIRST, LONGEST, PLACES, QuickStore, filled
@@ -25,7 +25,7 @@ def test_the_first_ones_are_commands_and_nothing_is_written_yet(tmp_path):
     assert one.do("show") == {"places": ALL, "told": ""} and list(tmp_path.iterdir()) == []
     assert set(FIRST) == {"home", "create", "develop", "record", "learn", "projects", "system"} and all(3 < len(first) <= PLACES for first in FIRST.values())
     for words in {words for first in FIRST.values() for words in first}:
-        assert judge(words) in ("yes", "last") or experience.understand(words) or programs.understand(words) or home.plan_wish(words), words
+        assert judge(words) in ("yes", "last") or experience.understand(words) or programs.understand(words) or home.plan_wish(words) or notes.understand(words), words
 
 
 def test_only_the_changed_workspace_is_kept_and_nothing_is_logged(tmp_path, caplog):

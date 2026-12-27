@@ -19,6 +19,7 @@ from typing import Any, Protocol
 
 from eren.ai import plans as ai_words
 from eren.ai.web import Asked
+from eren.conversation import notes, projects
 from eren.conversation.home import PLACES, PlanWish, goal_in, no_plans, plan_wish
 from eren.conversation.programs import more_about_it, understand
 from eren.core.contracts import ResultStatus
@@ -225,12 +226,12 @@ class PlanControl:
                             " ".join(text.split()) if _DIFFERENT.fullmatch(text.strip()) and "?" not in text else ""):
                         return self._begin(f"{question.plan.goal}. {more}", new=question.new)
             wish = plan_wish(text)
-            if wish is not None:
-                return self._wish(wish)
+            if wish is not None and (told := self._wish(wish)) is not None:
+                return told
             if asked is not None and self._clock() - asked < QUESTION_SECONDS:
                 if no_plans(text):
                     return _said(REST, "no plans")
-                if is_step(text) or understand(text) is not None:
+                if is_step(text) or understand(text) is not None or notes.understand(text) is not None or projects.understand(text) is not None:
                     self._asked_for_plans = asked  # a command in between
                 elif goal := goal_in(text):
                     return self._begin(goal, new=True)

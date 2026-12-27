@@ -278,6 +278,8 @@ function show(updates, known) { // known: the conversation so far, which is no n
   go_seen = updates.go;
   if (known || updates.projects !== cards_news) ask_projects("show");
   cards_news = updates.projects;
+  if (known || updates.notes !== jots_news) renew_jots();
+  jots_news = updates.notes;
   if (code_seen && updates.code !== code_news) ask_results(!known);
   else if (!known && updates.code !== code_news && !document.hidden) ask_results(true); // EREN was asked before Develop was opened
   code_news = updates.code;
@@ -533,6 +535,8 @@ function show_place(name) {
   tell_place();
   tell_where();
   if (name === "projects" && key !== null) ask_projects("show"); // also if an answer was lost
+  if (name === "learn" && key !== null) ask_jots("show");
+  else if (key !== null) save_jot(); // not while the page is still being made
   show_ways();
   open_missions(false);
   draw();
@@ -554,6 +558,7 @@ function show_tab(name, all) {
   }
   if (all === TABS) document.body.dataset.tab = name; // the galaxy uses the whole window
   if (all === TABS) tell_where();
+  if (all === TABS && name !== "notes" && key !== null) save_jot();
   draw();
   if (all === TABS) count_stars();
 }
@@ -2502,6 +2507,224 @@ async function now_in_front(number) { // so that EREN knows what the user looks 
   }
 }
 
+// -- the user's notes: normal text files; KYRON keeps every text before a change --
+
+let jots_news = 0; // the last change that KYRON has told
+let jots = {notes: [], collections: [], removed: []};
+let jot = null; // the open note, as KYRON has it
+let jots_asked = 0; // counts the questions, so that an older answer changes nothing
+let jots_shown = 0;
+let jot_found = null; // the numbers of the notes that fit the search, or null
+let jot_only = 0; // the collection that is shown alone, or 0
+let sure_of_jot = ""; // what is removed with the next press
+const jot_dirty = () => jot !== null && part("jot-text").value !== jot.text;
+
+async function ask_jots(what) { // returns the answer, or null
+  const mine = jots_asked += 1;
+  const data = await ask_home("notes " + what);
+  if (data !== null && mine > jots_shown) {
+    jots_shown = mine;
+    jots = {notes: data.notes, collections: data.collections, removed: data.removed};
+    show_jots();
+  }
+  return data;
+}
+
+function tell_jot(words, problem = false) {
+  part("jot-told").textContent = words;
+  part("jot-told").toggleAttribute("data-problem", problem);
+}
+
+async function do_jot(what) { // something that the user does; the answer can hold the note that is open then
+  sure_of_jot = "";
+  const data = await ask_jots(what);
+  if (data === null) tell_jot("KYRON did not answer. Please try again.", true);
+  else {
+    if ("open" in data) show_jot(data.open);
+    tell_jot(data.told, Boolean(data.problem));
+  }
+  return data !== null && !data.problem;
+}
+
+function show_jot(one) { // null: none is open
+  const same = one !== null && jot !== null && jot.key === one.key;
+  jot = one;
+  for (const name of ["jot-title", "jot-text", "jot-ways"]) part(name).hidden = one === null;
+  part("jot-empty").hidden = one !== null;
+  if (one !== null) {
+    part("jot-title").value = one.title;
+    if (!same || part("jot-text").value !== one.text) part("jot-text").value = one.text;
+  }
+  jot_state();
+  show_jots();
+  tell_where();
+}
+
+function jot_state() {
+  if (jot_dirty()) addEventListener("beforeunload", ask_before_leaving);
+  else removeEventListener("beforeunload", ask_before_leaving);
+  part("jot-save").disabled = !jot_dirty();
+  part("jot-undo").disabled = jot === null || jot.versions < 2 || jot_dirty();
+  part("jot-remove").textContent = sure_of_jot === "note" ? "Press again" : "Remove";
+}
+
+async function save_jot() { // returns whether nothing is left to save
+  if (!jot_dirty()) return true;
+  const text = part("jot-text").value;
+  const key = jot.key;
+  const data = await ask_jots("save " + JSON.stringify({key, mark: jot.mark, text}));
+  if (jot === null || jot.key !== key) return true;
+  if (data === null || data.problem) {
+    tell_jot(data === null ? "KYRON did not answer, so this is not saved. Your text is still here." : data.told, true);
+    return false;
+  }
+  jot = data.open; // what was typed meanwhile stays
+  jot_state();
+  tell_jot(jot_dirty() ? "" : "Saved.");
+  return true;
+}
+
+async function open_jot(key) {
+  if (jot !== null && jot.key === key && jot_dirty()) return;
+  if (await save_jot()) await do_jot("open " + key);
+}
+
+async function renew_jots() { // EREN or another page has changed something
+  await ask_jots("show");
+  if (jot === null) return;
+  const now = jots.notes.find(one => one.key === jot.key);
+  if (!now && jots.notes.length < 500) {
+    if (jot_dirty()) tell_jot("This note was removed. Your text is still here.", true);
+    else show_jot(null);
+  } else if (now && now.changed !== jot.changed) {
+    if (jot_dirty()) tell_jot("This note was changed meanwhile. Your text is still here, but not saved.", true);
+    else {
+      const data = await ask_jots("open " + jot.key);
+      if (data !== null && data.open && jot !== null && jot.key === data.open.key && !jot_dirty()) show_jot(data.open);
+    }
+  }
+}
+
+function jot_line(one, at) {
+  const line = document.createElement("li");
+  const way = made("button", one.title, {"data-at": at + one.key, title: one.title, "aria-pressed": jot !== null && jot.key === one.key});
+  way.addEventListener("click", () => {
+    show_tab("notes", TABS);
+    go("learn");
+    open_jot(one.key);
+  });
+  line.append(way);
+  return line;
+}
+
+function show_jots() {
+  const chosen = jots.collections.find(one => one.number === jot_only);
+  if (!chosen) jot_only = 0;
+  let shown = chosen ? jots.notes.filter(one => chosen.notes.includes(one.key)) : jots.notes;
+  if (jot_found !== null) shown = jot_found.map(key => shown.find(one => one.key === key)).filter(Boolean);
+  part("jot-only").hidden = !chosen;
+  if (chosen) part("jot-only").firstElementChild.textContent = "Collection: " + chosen.name;
+  const lines = shown.map(one => {
+    const line = jot_line(one, "note");
+    line.firstElementChild.append(made("small", day_of(one.changed) + (one.begins ? ", " + one.begins : "")));
+    return line;
+  });
+  if (chosen && jot_found === null) chosen.files.forEach((file, at) => {
+    const line = document.createElement("li");
+    const way = made("button", file.name, {"data-at": "file" + at, title: file.name});
+    way.append(made("small", file.key ? "File in the galaxy" : "File, not there now"));
+    way.disabled = !file.key;
+    way.addEventListener("click", async () => {
+      const data = await ask_galaxy("open-item", {item: String(file.key)});
+      tell_jot(data === null ? "This is not possible now." : data.ask ? "Please open this file in the galaxy, because it needs your yes to its program." : data.told);
+    });
+    line.append(way);
+    lines.push(line);
+  });
+  renew("jot-list", lines);
+  part("jot-none").hidden = lines.length > 0;
+  part("jot-none").textContent = jot_found !== null ? "No note fits." : chosen ? "This collection is still empty." : "None yet. Tell EREN: \"write this down: ...\"";
+  const related = jot === null ? [] : jot.related.map(key => jots.notes.find(one => one.key === key)).filter(Boolean);
+  renew("jot-related", related.map(one => jot_line(one, "near")));
+  part("jot-no-related").hidden = related.length > 0;
+  renew("jot-collections", jots.collections.map(one => {
+    const line = document.createElement("li");
+    if (jot !== null) {
+      const box = made("input", "", {type: "checkbox", "data-at": "in" + one.number, "aria-label": "The open note is in " + one.name});
+      box.checked = one.notes.includes(jot.key);
+      box.addEventListener("change", async () => { if (await save_jot()) do_jot(box.checked ? "collect " + jot.key + " " + one.name : "out " + jot.key + " " + one.number); });
+      line.append(box);
+    }
+    const name = made("button", one.name + " (" + (one.notes.length + one.files.length) + ")", {class: "name", "data-at": "show" + one.number, title: "Show only this collection"});
+    name.addEventListener("click", () => { jot_only = one.number; jot_found = null; part("jot-find").value = ""; show_jots(); });
+    const away = made("button", sure_of_jot === "collection" + one.number ? "Press again" : "Remove", {class: "small", "data-at": "away" + one.number, "aria-label": "Remove the collection " + one.name});
+    away.addEventListener("click", () => {
+      if (sure_of_jot === "collection" + one.number) do_jot("forget " + one.number);
+      else {
+        sure_of_jot = "collection" + one.number;
+        tell_jot("Its notes and files stay.");
+        show_jots();
+      }
+    });
+    line.append(name, away);
+    return line;
+  }));
+  renew("jot-removed", jots.removed.map((title, at) => {
+    const line = document.createElement("li");
+    const back = made("button", "Bring back", {class: "small", "data-at": "back" + at, "aria-label": "Bring back " + title});
+    back.addEventListener("click", async () => { if (await save_jot()) do_jot("back " + title); });
+    line.append(made("span", title), back);
+    return line;
+  }));
+  part("jot-no-removed").hidden = jots.removed.length > 0;
+  renew("jot-newest", jots.notes.slice(0, 5).map(one => jot_line(one, "new")));
+  part("jot-no-newest").hidden = jots.notes.length > 0;
+  jot_state();
+}
+
+part("jot-new").addEventListener("click", async () => {
+  if (await save_jot() && await do_jot("new")) part("jot-title").select();
+});
+part("jot-save").addEventListener("click", save_jot);
+part("jot-text").addEventListener("input", () => { sure_of_jot = ""; tell_jot(""); jot_state(); });
+part("notes").addEventListener("keydown", event => {
+  if (event.key.toLowerCase() !== "s" || !event.ctrlKey) return;
+  event.preventDefault();
+  save_jot();
+});
+part("jot-title").addEventListener("change", async () => {
+  const words = part("jot-title").value.trim();
+  if (jot === null || !words || words === jot.title) part("jot-title").value = jot === null ? "" : jot.title;
+  else if (!await save_jot() || !await do_jot("rename " + jot.key + " " + words)) part("jot-title").value = jot.title;
+});
+part("jot-undo").addEventListener("click", () => do_jot("undo " + jot.key));
+part("jot-remove").addEventListener("click", async () => {
+  if (sure_of_jot === "note") do_jot("remove " + jot.key);
+  else if (await save_jot()) {
+    sure_of_jot = "note";
+    tell_jot("You can bring it back afterwards.");
+    jot_state();
+  }
+});
+part("jot-every").addEventListener("click", () => { jot_only = 0; show_jots(); });
+part("jot-collect").addEventListener("submit", async event => {
+  event.preventDefault();
+  const words = part("jot-collection").value.trim();
+  if (words && await do_jot("collection " + words)) part("jot-collection").value = "";
+});
+let jot_typed = 0;
+part("jot-find").addEventListener("input", async () => {
+  const mine = jot_typed += 1;
+  await pause(0.25);
+  if (mine !== jot_typed) return;
+  const words = part("jot-find").value.trim();
+  const data = words ? await ask_jots("find " + words) : null;
+  if (mine !== jot_typed) return;
+  jot_found = words ? data === null ? [] : data.found || [] : null;
+  show_jots();
+});
+const ask_before_leaving = event => event.preventDefault(); // only while something is not saved
+
 // -- the user's projects: cards that connect a plan, programs and files; nothing here changes a file --
 
 let cards_news = 0; // the last change that KYRON has told
@@ -2756,7 +2979,7 @@ let texts_sent = 0; // messages of this page
 let go_seen = 0; // where EREN has gone last
 
 function go_along(where) { // EREN goes to another workspace, and the conversation comes along
-  const [name, tab] = where.split("/");
+  const [name, tab, one] = where.split("/");
   if (name === "missions") {
     open_missions(true);
     return;
@@ -2764,6 +2987,7 @@ function go_along(where) { // EREN goes to another workspace, and the conversati
   docked = true;
   if (TABS.includes(tab)) show_tab(tab, TABS);
   go(name);
+  if (tab === "notes" && one) open_jot(Number(one));
   if (name === "develop" && tab && file_now !== Number(tab)) open_file(Number(tab));
   if (tab === "files") {
     show_assets();
@@ -2804,7 +3028,7 @@ let telling_where = false;
 
 async function tell_where() { // what "this" and "here" mean: only fixed words and KYRON's own numbers, no name; one after the other
   const now = () => JSON.stringify({place, tab: TABS.find(one => !part(one).hidden), folder: place === "learn" && folder.length ? folder_way.at(-1) : "",
-    item: place === "learn" && folder.length ? (about_item ? about_item.key : touched_item) : 0});
+    item: place === "learn" && !part("notes").hidden ? jot ? jot.key : 0 : place === "learn" && folder.length ? (about_item ? about_item.key : touched_item) : 0});
   if (telling_where) return;
   telling_where = true;
   try {
