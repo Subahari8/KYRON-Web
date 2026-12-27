@@ -35,6 +35,7 @@ from eren.core.facade import _LazyBrain
 from eren.core.web_apps import AppControl
 from eren.core.web_backups import ManagedBackups
 from eren.core.web_data import protected_files
+from eren.core.web_details import DetailControl
 from eren.core.web_downloads import DownloadControl
 from eren.core.web_experience import Experience, ExperienceControl
 from eren.core.web_facade import WebFacade
@@ -62,6 +63,7 @@ from eren.core.web_steps import StepControl
 from eren.core.web_typing import TypingControl
 from eren.core.web_windows import WindowControl
 from eren.engines.apps import Applications
+from eren.engines.details import ComputerDetails
 from eren.engines.downloads import Downloads
 from eren.engines.flashcards import Flashcards
 from eren.engines.files import SystemFiles
@@ -158,6 +160,11 @@ def create_computer(files: SystemFiles, kyron: Path) -> Computer:
     others = {"Downloads": Path(r"E:\Downloads"), "KYRON": kyron, "Backups of KYRON": Path(r"E:\KYRON_WEB_BACKUPS"),
               "AI models": Path(os.environ.get("OLLAMA_MODELS") or home / ".ollama" / "models"), "Temporary files": Path(tempfile.gettempdir())}
     return Computer(spaces if os.environ.get("KYRON_TEST_NO_PROGRAMS") else {**spaces, **others})
+
+
+def create_details(logs: Path) -> ComputerDetails:
+    """Return what tells about this computer itself. In tests its layer to Windows is locked."""
+    return ComputerDetails(logs, Path(r"E:\KYRON_WEB_BACKUPS") if not os.environ.get("KYRON_TEST_NO_PROGRAMS") else logs)
 
 
 def create_notes(files: SystemFiles, collections: Path) -> Notes:
@@ -261,6 +268,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     registry.add(code_runs)
     computer = create_computer(workspace_files, paths.runtime.parent)
     registry.add(computer.executor)
+    details = create_details(paths.logs)
+    registry.add(details.executor)
     centre = Notifications(NotificationStore(notifications))
     downloads = create_downloads(centre.download_ready)
     registry.add(downloads.executor)
@@ -305,6 +314,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         own_notes=own_notes,
         own_cards=own_cards,
         computer=ComputerControl(computer, manager),
+        details=DetailControl(details, manager),
         keeper=own_space,
         code=code,
         programs=programs,

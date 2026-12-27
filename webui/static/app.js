@@ -280,7 +280,10 @@ function show(updates, known) { // known: the conversation so far, which is no n
   cards_news = updates.projects;
   if (known || updates.notes !== jots_news) renew_jots();
   jots_news = updates.notes;
-  if (place === "system" && updates.computer !== computer_news) ask_computer("show");
+  if (place === "system" && updates.computer !== computer_news) {
+    ask_computer("show");
+    ask_details("show");
+  }
   computer_news = updates.computer;
   if (known || updates.cards !== flash_news) ask_flash("show");
   flash_news = updates.cards;
@@ -530,7 +533,7 @@ function show_place(name) {
   const about = part("missions-" + name) ? name : "now"; // what Mission Center tells about
   for (const set of document.querySelectorAll("#missions > div")) set.hidden = set.id !== "missions-" + about;
   const title = name === "learn" ? "Learning" : "Mission Center";
-  part("missions").querySelector(".soon").hidden = about === "now" || about === "projects"; // the others are not connected yet
+  part("missions").querySelector(".soon").hidden = ["now", "projects", "system"].includes(about); // the others are not connected yet
   part("missions").querySelector("h2").textContent = part("show-missions").textContent = title;
   part("missions").setAttribute("aria-label", title);
   left_at = document.activeElement; // the keyboard stays at what led here
@@ -539,7 +542,10 @@ function show_place(name) {
   tell_place();
   tell_where();
   if (name === "projects" && key !== null) ask_projects("show"); // also if an answer was lost
-  if (name === "system" && key !== null) ask_computer("show");
+  if (name === "system" && key !== null) {
+    ask_computer("show");
+    ask_details("show");
+  }
   if (name === "learn" && key !== null) {
     ask_flash("show");
     ask_jots("show");
@@ -2592,6 +2598,7 @@ function show_computer(data) {
     return line;
   }));
   drives.hidden = !data.drives.length;
+  part("pc-storage").textContent = data.drives.length ? size_of(data.drives.reduce((sum, one) => sum + one.total, 0)) + " in " + amount(data.drives.length, "drive") : "Not known";
   const places = data.places.length ? data.places : [{name: "Folders", size: null}];
   part("known-places").replaceChildren(...places.map(one => {
     const line = document.createElement("div");
@@ -2603,6 +2610,83 @@ function show_computer(data) {
   part("measure-places").disabled = data.measuring;
   part("measure-places").textContent = data.measuring ? "Measuring ..." : "Measure folders";
 }
+let details_asked = 0; // counts the questions, so that an older answer changes nothing
+let details_shown = 0;
+let sure_of_plan = ""; // the power plan that is used with the next press
+const day_named = day => day ? new Date(day + "T00:00").toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}) : "Not known";
+
+async function ask_details(what) {
+  const mine = details_asked += 1;
+  const data = await ask_home("details " + what);
+  if (data !== null && mine > details_shown && "windows" in data) {
+    details_shown = mine;
+    show_details(data);
+  }
+  return data;
+}
+
+async function do_details(what) {
+  sure_of_plan = "";
+  const data = await ask_details(what);
+  part("computer-told").textContent = data === null ? "KYRON did not answer. Please try again." : data.told;
+}
+
+function show_details(data) {
+  const told = (name, words, low = false) => {
+    part(name).textContent = words || "Not known";
+    part(name).title = words || "";
+    part(name).toggleAttribute("data-low", low);
+  };
+  for (const name of ["windows", "processor", "graphics", "board", "display"]) told("pc-" + name, data[name]);
+  told("pc-memory", data.memory && Math.round(data.memory / 1024 ** 3) + " GB");
+  const hours = Math.floor(data.running / 3600);
+  told("pc-running", data.running !== null && (hours >= 48 ? amount(Math.floor(hours / 24), "day") : hours ? amount(hours, "hour") : "Under an hour"));
+  told("pc-restart", data.restart === null ? "" : data.restart ? "Restart needed" : "No restart", data.restart === true);
+  part("pc-updated").textContent = data.updated ? "Last " + day_named(data.updated) : "Windows updates";
+  told("pc-last-update", data.updated && day_named(data.updated));
+  told("pc-needs-restart", data.restart === null ? "" : data.restart ? "Yes" : "No", data.restart === true);
+  const health = {good: "On", poor: "Needs attention", off: "Off"};
+  told("pc-firewall", health[data.firewall], data.firewall !== "good" && data.firewall !== "");
+  told("pc-antivirus", health[data.antivirus], data.antivirus !== "good" && data.antivirus !== "");
+  const states = [data.firewall, data.antivirus];
+  told("pc-safe", states.includes("") ? "" : states.every(one => one === "good") ? "Both on" : "Please look", states.some(one => one === "poor" || one === "off"));
+  for (const kind of ["graphics", "chipset", "audio", "network"]) {
+    const driver = data.drivers.find(one => one.kind.toLowerCase() === kind);
+    told("driver-" + kind, driver && driver.version + (driver.made ? ", " + day_named(driver.made) : ""));
+    if (driver) part("driver-" + kind).title = driver.name + ", " + part("driver-" + kind).textContent;
+  }
+  told("pc-problems", data.problems === null ? "" : data.problems ? String(data.problems) : "None", data.problems > 0);
+  const minutes = number => number === null ? "" : number === 0 ? "Never" : "After " + amount(number, "minute");
+  for (const name of ["screen", "sleep", "hibernate"]) told("power-" + name, minutes(data.power[name]));
+  told("power-plan", data.power.plans.find(one => one.active)?.name);
+  show_plans(data.power.plans);
+  part("plan-line").hidden = data.power.plans.length > 0; // the list says it already
+  told("pc-bin", data.recycle_bin === null ? "" : data.recycle_bin ? size_of(data.recycle_bin) : "Empty");
+  told("pc-logs", data.logs !== null && size_of(data.logs));
+  told("pc-backup", data.backup ? day_named(data.backup) : "None found");
+  part("pc-next-backup").textContent = "When you say so";
+}
+
+function show_plans(plans) {
+  renew("power-plans", plans.map((one, at) => {
+    const line = made("li", "", {"data-on": one.active});
+    line.append(made("span", one.name, {title: one.name}));
+    if (one.active) line.append(made("small", "On"));
+    else {
+      const way = made("button", sure_of_plan === one.name ? "Press again" : "Use", {class: "small", "data-at": one.name, "aria-label": "Use the power plan " + one.name});
+      way.addEventListener("click", () => {
+        if (sure_of_plan === one.name) do_details("use " + at);
+        else {
+          sure_of_plan = one.name;
+          show_plans(plans);
+        }
+      });
+      line.append(way);
+    }
+    return line;
+  }));
+}
+for (const way of document.querySelectorAll("[data-tool]")) way.addEventListener("click", () => do_details("open " + way.dataset.tool));
 part("measure-places").addEventListener("click", () => do_computer("measure"));
 for (const way of document.querySelectorAll("[data-page]")) way.addEventListener("click", () => do_computer("page " + way.dataset.page));
 

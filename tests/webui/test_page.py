@@ -603,7 +603,7 @@ def test_what_does_not_work_yet_says_so_and_nothing_is_invented(tab):
         if name == "develop" and seen(tab, "#side-tabs"):  # in a narrow window half of it lies behind the other side
             tab.run("document.querySelector('#side-tabs [data-side=tools]').click()")
         text = tab.text(f"place-{name}")
-        assert name in ("home", "projects") or "Coming soon" in (text if name != "develop" else str(tab.run("document.getElementById('place-develop').textContent")))
+        assert name in ("home", "projects", "system") or "Coming soon" in (text if name != "develop" else str(tab.run("document.getElementById('place-develop').textContent")))
         everything = str(tab.run("document.body.innerText")).replace("127.0.0.1:4710", "").replace("3D", "")
         assert not re.search(r"[0-9]", everything), (name, everything)  # no share, size, date or count
     way(tab, "learn")
@@ -718,11 +718,12 @@ def test_the_corrected_wording(tab, name, says, not_any_more):
     assert says in tab.text(f"place-{name}") and not_any_more not in tab.text(f"place-{name}")
 
 
-def test_settings_is_still_listed_as_coming_soon(tab):
+def test_settings_is_a_real_button_since_the_quick_tools_work(tab):  # Web SY-8; it was "Coming soon" before
     way(tab, "system")
     size(tab, 1920, 1080)
     tools = tab.text("quick-tools")
-    assert "Settings" in tools and "Coming soon" in tools
+    assert "Settings" in tools and "Coming soon" not in tools
+    assert tab.run("[...document.querySelectorAll('#quick-tools li')].every(e => e.querySelector('button[data-tool]:not(:disabled)'))")
 
 
 APP_ROWS = ("[...document.querySelectorAll('#app-list li')].map(e => [e.querySelector('b').textContent, "
@@ -1491,7 +1492,7 @@ HUBS = {
         "This month": ["None yet", "Activity"]}),
     "system": ("System Hub", "Optimize. Secure. Maintain.", {
         "System health": ["Not checked", "Press Check health"], "Uptime": ["Not measured", "Since the last start"],
-        "Updates": ["Not checked", "Coming soon"], "Security": ["Not checked", "No scan is connected"]}),
+        "Updates": ["Not checked", "Windows updates"], "Security": ["Not checked", "Firewall, antivirus"]}),
 }
 
 
@@ -1594,12 +1595,12 @@ def test_the_workspace_pretends_nothing(tab, name):
     size(tab, 1920, 1080)
     way(tab, name)
     sections = tab.run(f"[...document.querySelectorAll('#place-{name} .row > section, #missions-{name} > section')]"
-                       ".filter(e => e.getClientRects().length).map(e => e.innerText)")
+                       ".filter(e => e.getClientRects().length && !e.querySelector('[data-tool]')).map(e => e.innerText)")  # those only open windows of Windows
     honest = ("coming soon", "not connected", "not measured", "not available", "not checked", "none yet")
     assert all(any(word in text.lower() for word in honest) for text in sections), sections
     values = tab.run(f"[...document.querySelectorAll(':is(#place-{name}, #missions-{name}) :is(dd:not(.known), .rings small, "
                      ".mixer small, .fact > b)')].map(e => e.textContent)")
-    assert len(values) > 15 and set(values) <= {"None", "None yet", "Not connected", "Not measured", "Not available", "Not checked",
+    assert len(values) > 15 and set(values) <= {"None", "None yet", "Not known", "Not connected", "Not measured", "Not available", "Not checked",
                                                 "Coming soon", "Connect OBS Studio"}, values  # not one invented value
     said = tab.run(f"document.getElementById('place-{name}').textContent + "
                    f"document.getElementById('missions-{name}').textContent").lower()
@@ -1608,7 +1609,8 @@ def test_the_workspace_pretends_nothing(tab, name):
         assert claim not in said, claim
     assert tab.run(f"[...document.querySelectorAll('#place-{name} button, #missions-{name} button:not(.turn)')]"
                    ".filter(e => !e.disabled).map(e => e.id)") == (
-                       ["show-apps", "show-health", "measure-places", "startup-page", "network-page", "clean-page", "starts-page"] if name == "system" else [])  # Web M5-A, HC-1, SY-1
+                       ["show-apps", "show-health", "measure-places", "startup-page", "network-page", "tool-settings", "tool-control-panel", "tool-terminal", "tool-task-manager", "tool-device-manager", "tool-system-restore",
+                        "clean-page", "starts-page", "updates-page", "power-page"] if name == "system" else [])  # Web M5-A, HC-1, SY-1 to SY-8
     assert tab.run(f"document.querySelectorAll(':is(#place-{name}, #missions-{name}) "
                    ":is(input, textarea, select, form, a, iframe)').length") == 0
 

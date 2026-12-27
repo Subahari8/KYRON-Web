@@ -532,9 +532,9 @@
           <div class="words"><h1 id="h-system">System Hub</h1><p>Optimize. Secure. Maintain.</p><span class="ways"><button type="button" id="show-apps" class="quiet"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Applications</button> <button type="button" id="show-health" class="quiet"><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg>Check health</button></span></div>
           <div class="facts">
             <div class="fact" id="health-fact"><h3>System health</h3><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg><b>Not checked</b><small>Press Check health</small></div>
-            <div class="fact"><h3>Uptime</h3><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><b>Not measured</b><small>Since the last start</small></div>
-            <div class="fact"><h3>Updates</h3><svg class="icon" aria-hidden="true"><use href="#i-turn"/></svg><b>Not checked</b><small>Coming soon</small></div>
-            <div class="fact"><h3>Security</h3><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><b>Not checked</b><small>No scan is connected</small></div>
+            <div class="fact"><h3>Uptime</h3><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><b id="pc-running">Not measured</b><small>Since the last start</small></div>
+            <div class="fact"><h3>Updates</h3><svg class="icon" aria-hidden="true"><use href="#i-turn"/></svg><b id="pc-restart">Not checked</b><small id="pc-updated">Windows updates</small></div>
+            <div class="fact"><h3>Security</h3><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><b id="pc-safe">Not checked</b><small>Firewall, antivirus</small></div>
           </div>
         </div>
         <div class="row r-system-top">
@@ -550,8 +550,8 @@
         </div>
         <div class="row r-system-mid">
           <section>
-            <header><h2>System information</h2><span class="soon">Coming soon</span></header>
-            <dl class="rows"><div><dt>EREN Core</dt><dd class="known" id="system-core">Unknown</dd></div><div><dt>AI model</dt><dd class="known" id="system-model">Not connected</dd></div><div><dt>Operating system</dt><dd>Not checked</dd></div><div><dt>Processor</dt><dd>Not checked</dd></div><div><dt>GPU</dt><dd>Not checked</dd></div><div><dt>Motherboard</dt><dd>Not checked</dd></div><div><dt>RAM</dt><dd>Not checked</dd></div><div><dt>Storage</dt><dd>Not checked</dd></div><div><dt>Display</dt><dd>Not checked</dd></div></dl>
+            <header><h2>System information</h2></header>
+            <dl class="rows"><div><dt>EREN Core</dt><dd class="known" id="system-core">Unknown</dd></div><div><dt>AI model</dt><dd class="known" id="system-model">Not connected</dd></div><div><dt>Windows</dt><dd id="pc-windows">Not checked</dd></div><div><dt>Processor</dt><dd id="pc-processor">Not checked</dd></div><div><dt>GPU</dt><dd id="pc-graphics">Not checked</dd></div><div><dt>Motherboard</dt><dd id="pc-board">Not checked</dd></div><div><dt>RAM</dt><dd id="pc-memory">Not checked</dd></div><div><dt>Storage</dt><dd id="pc-storage">Not checked</dd></div><div><dt>Display</dt><dd id="pc-display">Not checked</dd></div></dl>
           </section>
           <section>
             <header><h2>Startup apps</h2><button type="button" class="small" id="startup-page" data-page="startup">Windows page</button></header>
@@ -565,16 +565,17 @@
         </div>
         <div class="row r-system-low">
           <section>
-            <header><h2>Drivers</h2><span class="soon">Coming soon</span></header>
-            <dl class="rows"><div><dt>Graphics</dt><dd>Not checked</dd></div><div><dt>Chipset</dt><dd>Not checked</dd></div><div><dt>Audio</dt><dd>Not checked</dd></div><div><dt>Network</dt><dd>Not checked</dd></div></dl>
+            <header><h2>Drivers</h2></header>
+            <dl class="rows"><div><dt>Graphics</dt><dd id="driver-graphics">Not checked</dd></div><div><dt>Chipset</dt><dd id="driver-chipset">Not checked</dd></div><div><dt>Audio</dt><dd id="driver-audio">Not checked</dd></div><div><dt>Network</dt><dd id="driver-network">Not checked</dd></div><div><dt>Problems</dt><dd id="pc-problems">Not checked</dd></div></dl>
           </section>
           <section id="quick-tools">
-            <header><h2>Quick tools</h2><span class="soon">Coming soon</span></header>
-            <ul class="tiles"><li><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg>Settings</li><li><svg class="icon" aria-hidden="true"><use href="#i-turn"/></svg>System restore</li><li><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Disk check</li><li><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg>Repair files</li><li><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>Terminal</li><li><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Control panel</li></ul>
+            <header><h2>Quick tools</h2></header>
+            <ul class="tiles"><li><button type="button" id="tool-settings" data-tool="settings"><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg>Settings</button></li><li><button type="button" id="tool-control-panel" data-tool="control panel"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Control panel</button></li><li><button type="button" id="tool-terminal" data-tool="terminal"><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>Terminal</button></li><li><button type="button" id="tool-task-manager" data-tool="task manager"><svg class="icon" aria-hidden="true"><use href="#i-rise"/></svg>Task manager</button></li><li><button type="button" id="tool-device-manager" data-tool="device manager"><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg>Device manager</button></li><li><button type="button" id="tool-system-restore" data-tool="system restore"><svg class="icon" aria-hidden="true"><use href="#i-turn"/></svg>System restore</button></li></ul>
           </section>
           <section>
-            <header><h2>Power management</h2><span class="soon">Coming soon</span></header>
-            <dl class="rows"><div><dt>Power plan</dt><dd>Not checked</dd></div><div><dt>Screen off</dt><dd>Not checked</dd></div><div><dt>Sleep</dt><dd>Not checked</dd></div><div><dt>Hibernate</dt><dd>Not checked</dd></div></dl>
+            <header><h2>Power management</h2></header>
+            <ul class="starts" id="power-plans" hidden></ul>
+            <dl class="rows"><div id="plan-line"><dt>Power plan</dt><dd id="power-plan">Not checked</dd></div><div><dt>Screen off</dt><dd id="power-screen">Not checked</dd></div><div><dt>Sleep</dt><dd id="power-sleep">Not checked</dd></div><div><dt>Hibernate</dt><dd id="power-hibernate">Not checked</dd></div></dl>
           </section>
         </div>
       </section>
@@ -640,10 +641,10 @@
       <section><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg><h3>Project assets</h3><div class="fill"><dl class="rows"><div><dt>Programs</dt><dd id="assets-programs">None yet</dd></div><div><dt>Videos</dt><dd id="assets-videos">None yet</dd></div><div><dt>Pictures</dt><dd id="assets-images">None yet</dd></div><div><dt>Other files</dt><dd id="assets-other">None yet</dd></div></dl><button type="button" class="turn" id="show-assets" disabled>Show them</button></div></section>
     </div>
     <div id="missions-system" hidden>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg><h3>System controls</h3><div class="fill"><p id="computer-told" role="status"></p><ul class="tiles"><li><button type="button" id="clean-page" data-page="storage"><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Clean drive</button></li><li><svg class="icon" aria-hidden="true"><use href="#i-rise"/></svg>Optimize</li><li><button type="button" id="starts-page" data-page="startup"><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>Startup apps</button></li><li><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Services</li><li><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Tasks</li><li><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Power</li></ul><span class="soon">Coming soon</span></div></section>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg><h3>System security</h3><div class="fill"><dl class="rows"><div><dt>Real-time protection</dt><dd>Not checked</dd></div><div><dt>Firewall</dt><dd>Not checked</dd></div><div><dt>Windows updates</dt><dd>Not checked</dd></div><div><dt>Web protection</dt><dd>Not checked</dd></div></dl></div></section>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg><h3>System maintenance</h3><div class="fill"><dl class="rows"><div><dt>Junk files</dt><dd>Not measured</dd></div><div><dt>Temporary files</dt><dd id="temporary-files">Not measured</dd></div><div><dt>Cache</dt><dd>Not measured</dd></div><div><dt>Logs</dt><dd>Not measured</dd></div></dl><span class="soon">Coming soon</span></div></section>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><h3>Backup &amp; restore</h3><div class="fill"><dl class="rows"><div><dt>Last backup</dt><dd>Not checked</dd></div><div><dt>Next backup</dt><dd>None yet</dd></div></dl><span class="soon">Coming soon</span></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg><h3>System controls</h3><div class="fill"><p id="computer-told" role="status"></p><ul class="tiles"><li><button type="button" id="clean-page" data-page="storage"><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Clean drive</button></li><li><button type="button" id="starts-page" data-page="startup"><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>Startup apps</button></li><li><button type="button" id="updates-page" data-tool="updates"><svg class="icon" aria-hidden="true"><use href="#i-turn"/></svg>Updates</button></li><li><button type="button" id="power-page" data-tool="power"><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Power</button></li></ul></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg><h3>System security</h3><div class="fill"><dl class="rows"><div><dt>Virus protection</dt><dd id="pc-antivirus">Not checked</dd></div><div><dt>Firewall</dt><dd id="pc-firewall">Not checked</dd></div><div><dt>Last update</dt><dd id="pc-last-update">Not checked</dd></div><div><dt>Restart needed</dt><dd id="pc-needs-restart">Not checked</dd></div></dl></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg><h3>System maintenance</h3><div class="fill"><dl class="rows"><div><dt>Temporary files</dt><dd id="temporary-files">Not measured</dd></div><div><dt>Recycle bin</dt><dd id="pc-bin">Not measured</dd></div><div><dt>Logs of KYRON</dt><dd id="pc-logs">Not measured</dd></div></dl></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><h3>Backup &amp; restore</h3><div class="fill"><dl class="rows"><div><dt>Last backup of KYRON</dt><dd id="pc-backup">Not checked</dd></div><div><dt>Next backup</dt><dd id="pc-next-backup">None yet</dd></div></dl></div></section>
     </div>
     <div id="missions-learn" hidden>
       <section><svg class="icon" aria-hidden="true"><use href="#i-cards"/></svg><h3>Learning cards</h3><div class="fill"><dl class="rows"><div><dt>Cards</dt><dd id="fc-total">None yet</dd></div><div><dt>Due today</dt><dd id="fc-due">None</dd></div></dl></div></section>

@@ -150,7 +150,7 @@ def test_the_panel_has_the_keyboard_until_it_is_closed(tab, site):  # noqa: F811
 def test_only_home_shows_them_and_the_others_say_coming_soon(tab, site):  # noqa: F811
     site.eren.report_missions(ended=many(2))
     tab.until(FEED + ".length === 2")
-    for name in ("create", "develop", "record", "system"):  # Projects is connected since Web PR-1
+    for name in ("create", "develop", "record"):  # Projects is connected since Web PR-1, System since SY-6
         way(tab, name)
         assert not tab.run("document.querySelector('#missions header .soon').hidden") and not seen(tab, "#feed"), name
     way(tab, "home")

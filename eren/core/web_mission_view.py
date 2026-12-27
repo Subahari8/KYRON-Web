@@ -12,7 +12,7 @@ from datetime import datetime
 from eren.execution.models import ActionRecord, ActionStatus, MissionSnapshot, MissionsView, MissionStatus
 
 DONE, FAILED, STOPPED, UNKNOWN, RUNNING, WAITING = "done", "failed", "stopped", "unknown", "running", "waiting"
-OWN = frozenset({"WINDOWS", "DESK", "FILES", "SOUND", "TYPING", "POWER", "DOWNLOADS", "KNOWLEDGE", "KEEPER", "CODE", "STARTUP"})
+OWN = frozenset({"WINDOWS", "DESK", "FILES", "SOUND", "TYPING", "POWER", "DOWNLOADS", "KNOWLEDGE", "KEEPER", "CODE", "STARTUP", "POWERPLAN"})
 OTHER_WORK = "Work with another program"
 INTERRUPTED = "KYRON ended before this was finished, so the result is not known."
 STOPPED_BY_USER = "You stopped it."

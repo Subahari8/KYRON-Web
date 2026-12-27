@@ -168,7 +168,8 @@ def blocked_operations() -> tuple[str, ...]:
     return tuple(_blocked)
 
 
-WINDOWS_PAGES = frozenset(("ms-settings:storagesense", "ms-settings:startupapps", "ms-settings:network-status"))  # pages of Windows' settings (Web SY-2, SY-3): no files, and only exactly these
+WINDOWS_PAGES = frozenset(("ms-settings:storagesense", "ms-settings:startupapps", "ms-settings:network-status", "ms-settings:", "ms-settings:powersleep", "ms-settings:windowsupdate"))
+"""Pages of Windows' settings (Web SY-2, SY-3, SY-12): no files, and only exactly these."""
 
 
 def _watch(event: str, arguments: tuple[object, ...]) -> None:

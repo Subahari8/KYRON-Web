@@ -55,6 +55,8 @@ ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender
                                "eren/engines/system.py": {"integrations.windows.system"},
                                # Web SY-1 to SY-4: drives, startup apps and the network; it switches only startup entries of the user (Owner decision SY-3).
                                "eren/engines/computer.py": {"integrations.windows.computer"},
+                               # Web SY-6 to SY-10: what this computer is, and its power plan; it changes only the active plan (Owner decision SY-7).
+                               "eren/engines/details.py": {"integrations.windows.details"},
                                # Web M5-F2: which program is in front and whether it is a game (Owner decision MO-9).
                                "eren/engines/games.py": {"integrations.windows.games"},
                                # Web VO2: EREN's voice, in a program of its own (Owner decisions VO-9 to VO-16).
@@ -139,13 +141,13 @@ def test_the_core_of_kyron_web_holds_nothing_of_the_windows_launcher(package: st
         assert "_programs" not in attributes and "spawn" not in attributes and "_desk" not in attributes, path.name
 
 
-def test_only_twelve_engines_use_the_windows_layer() -> None:
+def test_only_thirteen_engines_use_the_windows_layer() -> None:
     """For applications (M5-A), open windows (M5-B1), sound (M5-B4), files (M5-B3), Notepad (M5-B2), power (M5-B5), downloads (M5-E1), measurements (M5-F1), storage, startup apps and network (SY-1), games (M5-F2), each its own part of it."""
     users = [_relative(path) for folder in ("eren", "webui", "desktop", "shared", "integrations")
              for path in (REPO_ROOT / folder).rglob("*.py")
              if any(name.startswith("integrations.windows") for name in _imports(ast.parse(path.read_text(encoding="utf-8"))))]
     assert [user for user in users if not user.startswith("integrations/windows/")] == [
-        "eren/engines/apps.py", "eren/engines/computer.py", "eren/engines/downloads.py", "eren/engines/files.py", "eren/engines/games.py", "eren/engines/keeper.py", "eren/engines/knowledge.py", "eren/engines/power.py", "eren/engines/sound.py",
+        "eren/engines/apps.py", "eren/engines/computer.py", "eren/engines/details.py", "eren/engines/downloads.py", "eren/engines/files.py", "eren/engines/games.py", "eren/engines/keeper.py", "eren/engines/knowledge.py", "eren/engines/power.py", "eren/engines/sound.py",
         "eren/engines/system.py", "eren/engines/typing.py", "eren/engines/windows.py"]
 
 

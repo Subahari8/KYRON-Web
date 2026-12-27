@@ -71,6 +71,8 @@ class FakeEren:
         self.asked_home = [*getattr(self, "asked_home", []), what]
         if what.startswith("projects "):
             return self.own_projects(what[9:]) if hasattr(self, "own_projects") else {"projects": [], "present": 0, "chosen": None, "events": [], "month": 0, "told": ""}
+        if what.startswith("details "):
+            return self.own_details(what[8:]) if hasattr(self, "own_details") else {"told": ""}
         if what.startswith("cards "):
             return self.own_cards(what[6:]) if hasattr(self, "own_cards") else {"cards": [], "queue": [], "removed": [], "told": ""}
         if what.startswith("computer "):

@@ -47,6 +47,7 @@ from eren.core.contracts import ErenRequest, ErenResult, FacadeState, FacadeStat
 from eren.core.facade import ERROR_MESSAGE, ErenFacade
 from eren.core.web_answers import Answers, Question
 from eren.core.web_apps import AppAnswer, AppControl
+from eren.core.web_details import DetailControl
 from eren.core.web_downloads import DownloadControl
 from eren.core.web_experience import ExperienceControl
 from eren.core.web_flashcards import FlashcardControl
@@ -146,7 +147,7 @@ class WebFacade(ErenFacade):
                  alerts: Alerts | None = None, health: Health | None = None,
                  knowledge: KnowledgeControl | None = None, keeper: KeeperControl | None = None,
                  experience: ExperienceControl | None = None, code: CodeControl | None = None, quick: QuickMessages | None = None, guesser: Guesser | None = None, programs: ProgramControl | None = None,
-                 places: PlaceControl | None = None, plans: PlanControl | None = None, projects: ProjectControl | None = None, own_notes: NoteControl | None = None, computer: ComputerControl | None = None, own_cards: FlashcardControl | None = None, **parts: Any) -> None:
+                 places: PlaceControl | None = None, plans: PlanControl | None = None, projects: ProjectControl | None = None, own_notes: NoteControl | None = None, computer: ComputerControl | None = None, own_cards: FlashcardControl | None = None, details: DetailControl | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
@@ -159,7 +160,7 @@ class WebFacade(ErenFacade):
         ``quick`` the user's own messages on the buttons, ``guesser`` finds the command that a sentence could mean,
         ``programs`` writes programs, ``places`` knows where the user is in KYRON, ``plans`` gives the briefing and keeps the user's plan,
         ``projects`` keeps the user's projects, ``own_notes`` their notes and collections,
-        ``computer`` tells about storage, startup apps and the network, ``own_cards`` keeps the user's flashcards."""
+        ``computer`` tells about storage, startup apps and the network, ``own_cards`` keeps the user's flashcards, ``details`` tells what this computer is."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -181,6 +182,7 @@ class WebFacade(ErenFacade):
         self._own_notes, self._last_said = own_notes, ""
         self._computer = computer
         self._own_cards = own_cards
+        self._details = details
         if own_cards is not None:
             own_cards.last_answer = lambda: self._last_said
         if own_notes is not None:
@@ -325,13 +327,15 @@ class WebFacade(ErenFacade):
         """``hello``: a page is open, so give the briefing, once in every run of KYRON; returns the number of that answer, or 0.
         ``at`` and where the page is now, as JSON. ``projects`` and what the user does there (``ProjectControl.do``),
         ``notes`` the same for the notes (``NoteControl.do``), ``computer`` for storage, startup apps and the network (``ComputerControl.do``),
-        ``cards`` for the flashcards (``FlashcardControl.do``). Raises ``ValueError`` if ``what`` is nothing of that."""
+        ``cards`` for the flashcards (``FlashcardControl.do``), ``details`` for this computer itself (``DetailControl.do``). Raises ``ValueError`` if ``what`` is nothing of that."""
         if what.startswith("at ") and self._places is not None:
             self._places.told(what[3:])
         elif what.startswith("projects "):
             return self._cards.do(what[9:]) if self._cards is not None else {"projects": [], "present": 0, "chosen": None, "events": [], "month": 0, "told": NOT_NOW}
         elif what.startswith("computer "):
             return self._computer.do(what[9:]) if self._computer is not None else {"drives": [], "places": [], "apps": [], "network": None, "measuring": False, "told": NOT_NOW}
+        elif what.startswith("details "):
+            return self._details.do(what[8:]) if self._details is not None else {"told": NOT_NOW}
         elif what.startswith("cards "):
             return self._own_cards.do(what[6:]) if self._own_cards is not None else {"cards": [], "queue": [], "removed": [], "told": NOT_NOW}
         elif what.startswith("notes "):
@@ -365,7 +369,7 @@ class WebFacade(ErenFacade):
 
     def computer_news(self) -> int:
         """Return a number that changes with every measured folder and every switched startup app."""
-        return self._computer.news if self._computer is not None else 0
+        return (self._computer.news if self._computer is not None else 0) + (self._details.news if self._details is not None else 0)
 
     def card_news(self) -> int:
         """Return a number that changes with every change of a flashcard."""
@@ -516,6 +520,8 @@ class WebFacade(ErenFacade):
             self._own_cards.begin(self._notify_status)
         if self._computer is not None:
             self._computer.begin(self._notify_status)
+        if self._details is not None:
+            self._details.begin(self._notify_status)
         if self._downloads is not None:
             self._downloads.begin(self._keeper.notice if self._keeper is not None else lambda: None)
         if self._modes is not None:
@@ -586,6 +592,8 @@ class WebFacade(ErenFacade):
             self._own_cards.cancel()
         if self._computer is not None:
             self._computer.close()
+        if self._details is not None:
+            self._details.close()
         if self._cards is not None:
             self._cards.close()
         if self._code is not None:
@@ -748,7 +756,7 @@ class WebFacade(ErenFacade):
             self._kind, self._name = EXPERIENCE_RESULT_KIND, "experience"
             if self._steps is not None:
                 self._steps.drop()
-            for part in (self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows, self._code, self._places, self._plans, self._cards, self._own_notes, self._computer, self._own_cards):
+            for part in (self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows, self._code, self._places, self._plans, self._cards, self._own_notes, self._computer, self._own_cards, self._details):
                 if part is not None and not (part is self._apps and answer.reason == "question: enable"):  # that one was asked just now
                     part.drop_question()
         return answer
@@ -819,7 +827,7 @@ class WebFacade(ErenFacade):
             self._steps.drop()
         if self._experience is not None:
             self._experience.drop()
-        for part in (self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows, self._code, self._places, self._cards if name != "project" else None, self._own_notes if name != "note" else None, self._computer, self._own_cards if name != "flashcard" else None):
+        for part in (self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows, self._code, self._places, self._cards if name != "project" else None, self._own_notes if name != "note" else None, self._computer, self._details, self._own_cards if name != "flashcard" else None):
             if part is not None:
                 part.drop_question()
 
@@ -866,11 +874,17 @@ class WebFacade(ErenFacade):
         typing, files, sound, windows."""
         if self._places is not None and (at := self._places.answer(text)) is not None:
             self._kind, self._name = PLACE_RESULT_KIND, "place"
-            for part in (self._computer, self._code, self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows):
+            for part in (self._computer, self._details, self._code, self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows):
                 if part is not None:
                     part.drop_question()
             return at
         if self._computer is not None and (told := self._computer.answer(text)) is not None:
+            self._kind, self._name = COMPUTER_RESULT_KIND, "computer"
+            for part in (self._details, self._code, self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows):
+                if part is not None:
+                    part.drop_question()
+            return told
+        if self._details is not None and (told := self._details.answer(text)) is not None:
             self._kind, self._name = COMPUTER_RESULT_KIND, "computer"
             for part in (self._code, self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows):
                 if part is not None:
