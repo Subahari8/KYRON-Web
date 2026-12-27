@@ -1,4 +1,4 @@
-"""Web QM-1: the user's own quick messages are kept in one small file."""
+"""Web QM-1 and QM-4: every workspace has its own message buttons; what the user has changed is kept in one small file."""
 
 from __future__ import annotations
 
@@ -6,37 +6,54 @@ import json
 
 import pytest
 
+from eren.conversation import experience, programs
 from eren.core.web_quick import NOT_SAVED, UNREADABLE, QuickMessages
 from eren.core.web_steps import judge
-from shared.storage.quick import FIRST, LONGEST, PLACES, QuickStore
+from shared.storage.quick import FIRST, LONGEST, PLACES, QuickStore, filled
 
-NEW = ["Open  Brave", "", "Zebrafinch\ttime", "Mute", "", "Normal mode"]
+NEW = ["Open  Brave", "", "Zebrafinch\ttime", "Mute", "", "", "", "", "Normal mode"]
+KEPT = ("Open Brave", "", "Zebrafinch time", "Mute", "", "", "", "", "Normal mode")
+ALL = {place: filled(first) for place, first in FIRST.items()}
+
+
+def saved(place: str, messages: object) -> str:
+    return json.dumps({"place": place, "messages": messages})
 
 
 def test_the_first_ones_are_commands_and_nothing_is_written_yet(tmp_path):
     one = QuickMessages(QuickStore(tmp_path / "quick.json"))
-    assert one.do("show") == {"messages": FIRST, "told": ""} and len(FIRST) == PLACES and all(judge(words) == "yes" for words in FIRST)
-    assert list(tmp_path.iterdir()) == []
+    assert one.do("show") == {"places": ALL, "told": ""} and list(tmp_path.iterdir()) == []
+    assert set(FIRST) == {"home", "create", "develop", "record", "learn", "projects", "system"} and all(3 < len(first) <= PLACES for first in FIRST.values())
+    for words in {words for first in FIRST.values() for words in first}:
+        assert judge(words) in ("yes", "last") or experience.understand(words) or programs.understand(words), words
 
 
-def test_they_are_kept_and_not_logged(tmp_path, caplog):
+def test_only_the_changed_workspace_is_kept_and_nothing_is_logged(tmp_path, caplog):
     caplog.set_level("DEBUG")
-    kept = ("Open Brave", "", "Zebrafinch time", "Mute", "", "Normal mode")
-    assert QuickMessages(QuickStore(tmp_path / "quick.json")).do(json.dumps(NEW)) == {"messages": kept, "told": ""}
-    assert QuickMessages(QuickStore(tmp_path / "quick.json")).do("show")["messages"] == kept and "ebrafinch" not in caplog.text
+    path = tmp_path / "quick.json"
+    assert QuickMessages(QuickStore(path)).do(saved("develop", NEW)) == {"places": {**ALL, "develop": KEPT}, "told": ""}
+    assert QuickMessages(QuickStore(path)).do("show")["places"] == {**ALL, "develop": KEPT} and list(json.loads(path.read_text(encoding="utf-8"))["places"]) == ["develop"]
+    assert QuickMessages(QuickStore(path)).do(saved("develop", None))["places"] == ALL and "ebrafinch" not in caplog.text
 
 
-@pytest.mark.parametrize("wrong", ["", "save", "[]", "{}", "null", json.dumps(["x"] * 5), json.dumps(["x"] * 7), json.dumps(["x"] * 5 + [1]), json.dumps(["x" * (LONGEST + 1)] + [""] * 5)])
+def test_the_six_of_before_become_those_of_home(tmp_path):
+    (tmp_path / "quick.json").write_text(json.dumps({"format": 1, "messages": ["Check your health", "Open Brave", "", "", "", "Mute"]}))
+    places = QuickMessages(QuickStore(tmp_path / "quick.json")).do("show")["places"]
+    assert places["home"][:6] == ("Check your health", "Open Brave", "", "", "", "Mute") and places["develop"] == ALL["develop"]
+
+
+@pytest.mark.parametrize("wrong", ["", "save", "[]", "{}", "null", json.dumps(["x"] * 9), saved("kitchen", NEW), saved("home", NEW[:8]), saved("home", [*NEW[:8], 1]),
+                                   saved("home", ["x" * (LONGEST + 1), *NEW[1:]]), json.dumps({"place": "home"}), json.dumps({"place": "home", "messages": NEW, "x": 1})])
 def test_anything_else_is_refused(tmp_path, wrong):
     with pytest.raises(ValueError):
         QuickMessages(QuickStore(tmp_path / "quick.json")).do(wrong)
     assert list(tmp_path.iterdir()) == []
 
 
-@pytest.mark.parametrize("content", [b"", b"{", b"\xff", b'{"format": 2, "messages": ["", "", "", "", "", ""]}', b'{"format": 1}', b'{"format": 1, "messages": [1]}'])
+@pytest.mark.parametrize("content", [b"", b"{", b"\xff", b'{"format": 3, "places": {}}', b'{"format": 2}', b'{"format": 2, "places": {"home": [1]}}', b'{"format": 2, "places": {"kitchen": []}}', b'{"format": 1}'])
 def test_an_unusable_file_is_kept(tmp_path, content):
     (tmp_path / "quick.json").write_bytes(content)
-    assert QuickMessages(QuickStore(tmp_path / "quick.json")).do("show")["messages"] == FIRST
+    assert QuickMessages(QuickStore(tmp_path / "quick.json")).do("show")["places"] == ALL
     assert (tmp_path / "quick.unusable-1.json").read_bytes() == content
 
 
@@ -47,6 +64,6 @@ def test_a_file_that_cannot_be_read_or_written_stays(tmp_path, monkeypatch):
         raise OSError("full")
     with monkeypatch.context() as broken:
         broken.setattr("shared.storage.quick.write_safely", full)
-        assert one.do(json.dumps(NEW)) == {"messages": FIRST, "told": NOT_SAVED}
+        assert one.do(saved("home", NEW)) == {"places": ALL, "told": NOT_SAVED}
     (tmp_path / "quick.json").mkdir()
-    assert one.do(json.dumps(NEW)) == {"messages": FIRST, "told": UNREADABLE}
+    assert one.do(saved("home", NEW)) == {"places": ALL, "told": UNREADABLE}

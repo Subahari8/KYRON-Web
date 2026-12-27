@@ -63,6 +63,18 @@ require(["vs/editor/editor.main"], () => {
       if (old && old.dirty) tell({is: "changed", key, dirty: false});
       tell({is: "opened", key});
     },
+    renew({key, text}) { // EREN has changed the file; the place stays, and "undo" in the editor still knows the text before
+      const file = files.get(key);
+      if (!file || file.dirty || file.model.getValue() === text) return;
+      const view = now === key ? editor.saveViewState() : file.view;
+      file.saved = NaN; // so that the change itself is not taken for something typed
+      file.model.setEOL(text.includes("\r\n") ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF);
+      file.model.pushEditOperations([], [{range: file.model.getFullModelRange(), text}], () => null);
+      file.saved = file.model.getAlternativeVersionId();
+      file.dirty = true;
+      look_at(key, file);
+      if (now === key && view) editor.restoreViewState(view);
+    },
     go({key, line}) {
       const file = files.get(key);
       if (!file) return;

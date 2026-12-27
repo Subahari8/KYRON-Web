@@ -54,7 +54,8 @@ def test_a_name_from_the_ai_is_always_a_plain_one(world, wanted, name):
 def test_every_change_keeps_the_version_before(world):
     for number in (1, 2, 3):
         world.keep("snake", f"print({number})\n", f"change {number}", wish="a snake")
-    assert world.record("snake") == p.Record("a snake", (), ("change 1", "change 2", "change 3"), 3)
+    record = world.record("snake")
+    assert (record.wish, record.why, record.now) == ("a snake", ("change 1", "change 2", "change 3"), 3)
     assert world.back("snake") == "change 3" and world.read("snake") == "print(2)\n"
     assert world.back("snake") == "change 2" and world.read("snake") == "print(1)\n"
     assert world.back("snake") == "" and world.read("snake") == "print(1)\n"
@@ -121,7 +122,7 @@ def test_there_is_a_limit(world, monkeypatch):
     world.give("notes", "a", b"12345")
     with pytest.raises(CodeProblem, match="as many files"):
         world.give("notes", "b", b"1")
-    monkeypatch.setattr(p, "MOST_VERSIONS", 1)
+    monkeypatch.setattr("eren.engines.history.MOST_VERSIONS", 1)
     with pytest.raises(CodeProblem, match="versions"):
         world.keep("notes", "print(2)\n", "x")
     assert world.read("notes") == "print(1)\n"

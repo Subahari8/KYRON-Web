@@ -52,7 +52,7 @@ from eren.core.web_guess import Guesser
 from eren.core.web_health import Health
 from eren.core.web_interrupted import Interrupted
 from eren.core.web_keeper import KeeperControl
-from eren.core import web_code
+from eren.core import web_code, web_offers
 from eren.core.web_code import CodeControl
 from eren.core.web_knowledge import NOT_NOW, NOTHING, KnowledgeControl
 from eren.core.web_modes import ModeControl
@@ -279,13 +279,17 @@ class WebFacade(ErenFacade):
         """Do what the user does on the page with a code project. Raises ``ValueError`` if ``what`` is not understood."""
         return self._code.do(what) if self._code is not None else dict(web_code.NOT_NOW)
 
+    def offers(self, message: str) -> tuple[str, ...]:
+        """Return the commands that EREN names in an answer, for buttons on the page."""
+        return web_offers.offers(message)
+
     def give_file(self, program: int, name: str, content: bytes) -> dict[str, object]:
         """Copy a file that the user has chosen on the page into a program of EREN."""
         return self._writer.give(program, name, content) if self._writer is not None else dict(web_code.NOT_NOW)
 
     def quick(self, what: str) -> dict[str, object]:
         """Return the messages on the user's buttons, or change them. Raises ``ValueError`` if ``what`` is not understood."""
-        return self._quick.do(what) if self._quick is not None else {"messages": [], "told": NOT_NOW}
+        return self._quick.do(what) if self._quick is not None else {"places": {}, "told": NOT_NOW}
 
     def code_news(self) -> int:
         """Return a number that changes with everything about the code projects that a page should show."""

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import base64
 import json
+import time
 
 import pytest
 
 from eren.core.contracts import FacadeState, FacadeStatus
-from tests.webui.test_develop import work  # noqa: F401
+from tests.webui.test_develop import FRAME, work  # noqa: F401
 from tests.webui.test_page import SIZES, boxes, brave, seen, site, size, tab, until, way  # noqa: F401
 from webui import gate
 from webui.gate import Refused
@@ -119,3 +120,114 @@ def test_the_gate_for_a_file(monkeypatch):
         with pytest.raises(Refused) as refused:
             door.admit("POST", "/api/give", headers)
         assert refused.value.status == status
+
+
+# -- Web V4: tabs and what EREN changes ------------------------------------------------------------------------------------
+
+
+def opened(tab, name: str) -> None:  # noqa: F811
+    tab.run(f"[...document.querySelectorAll('#tree button, #recent-files button')].find(e => e.innerText.trim() === {json.dumps(name)}).click()")
+    tab.until(f"document.querySelector('#open-files [data-now]')?.innerText.trim() === {json.dumps(name)}")
+
+
+def test_kyron_knows_the_tabs_and_the_one_in_front(tab, work, site):  # noqa: F811
+    (work / "words.py").write_text("HELLO = 1\n")
+    size(tab, 1920, 1080)
+    way(tab, "develop")
+    tab.until("document.querySelectorAll('#tree [data-file]').length === 2")
+    control, projects = site.eren.projects, site.eren.projects._projects
+    opened(tab, "main.py")
+    opened(tab, "words.py")
+    assert until(lambda: projects.way(projects.present()[1]) == "words.py" and len(control.tabs) == 2)
+    tab.run("[...document.querySelectorAll('#open-files li')].find(e => e.innerText.trim() === 'main.py').querySelector('button').click()")
+    assert until(lambda: projects.way(projects.present()[1]) == "main.py")
+    for number in range(6):  # quickly, one after the other: the last choice counts
+        tab.run(f"[...document.querySelectorAll('#open-files li')].find(e => e.innerText.trim() === '{'main.py' if number % 2 else 'words.py'}').querySelector('button').click()")
+    time.sleep(0.6)
+    assert projects.way(projects.present()[1]) == "main.py"
+    control.touched([key for key, _ in control.tabs])  # tabs that renew themselves are not in front by that
+    time.sleep(0.6)
+    assert projects.way(projects.present()[1]) == "main.py"
+    tab.run("[...document.querySelectorAll('#open-files li')].find(e => e.innerText.trim() === 'words.py').querySelector('.shut').click()")
+    assert until(lambda: [projects.way(key) for key, _ in control.tabs] == ["main.py"])
+
+
+def test_open_tabs_show_what_eren_has_changed_and_a_deleted_file_is_closed(tab, work, site):  # noqa: F811
+    (work / "words.py").write_text("HELLO = 1\n")
+    size(tab, 1920, 1080)
+    way(tab, "develop")
+    tab.until("document.querySelectorAll('#tree [data-file]').length === 2")
+    control, projects = site.eren.projects, site.eren.projects._projects
+    opened(tab, "words.py")
+    opened(tab, "main.py")
+    keys = {projects.way(key): key for key, _ in control.tabs} if until(lambda: len(control.tabs) == 2) else {}
+    (work / "main.py").write_bytes(b"changed_by_eren = 1\n")
+    (work / "words.py").unlink()
+    control.touched(keys.values())
+    tab.until("document.querySelectorAll('#open-files li').length === 1 && document.querySelectorAll('#tree [data-file]').length === 1")
+    in_editor = (f"new Promise(done => {{ const hear = event => {{ if (event.data?.is === 'text') {{ removeEventListener('message', hear); done(event.data.text); }} }};"
+                 f"addEventListener('message', hear); setTimeout(() => done(''), 1500); {FRAME}.contentWindow.postMessage({{do: 'text', key: {keys['main.py']}}}, '*'); }})")
+    assert until(lambda: tab.run(in_editor) == "changed_by_eren = 1\n") and not tab.run("document.querySelector('#open-files [data-unsaved]')")
+
+
+def test_a_project_of_the_user_gets_no_button_for_copies(tab, programs):  # noqa: F811
+    size(tab, 1920, 1080)
+    way(tab, "develop")
+    programs.tell(ours=False, front="words.py")
+    tab.until("document.getElementById('give-files').hidden && document.getElementById('program-front').textContent === 'In front: words.py'")
+    assert seen(tab, "#program-folder") and seen(tab, "#program-back")
+
+
+def test_the_panel_of_eren_follows_the_tab(tab, work, site):  # noqa: F811
+    """The Owner's test of 2026-12-27: after another tab was chosen the panel still showed the program before."""
+    from eren.core.web_programs import ProgramControl
+    from eren.engines.programs import Programs
+    control, projects = site.eren.projects, site.eren.projects._projects
+    place = projects.programs_place(make=True)
+    for name in ("snake game", "photo list"):
+        (place / name).mkdir()
+        (place / name / "main.py").write_text("print(1)\n")
+    writer = control.programs = ProgramControl(Programs(projects), site.runs, control, None, lambda: False)
+    site.eren.code_news = lambda: control.news + writer.news
+    writer.changed = lambda: site.messages.on_status(site.eren.status())
+    for name in ("photo list", "snake game"):
+        control.do(f"open {projects.program_key(name)}")
+    projects.shown(projects.program_key("snake game"))
+    size(tab, 1920, 1080)
+    way(tab, "develop")
+    for name in ("photo list", "snake game"):
+        tab.until(f"[...document.querySelectorAll('#recent-files button')].some(e => e.innerText.trim() === '{name}')")
+        tab.run(f"[...document.querySelectorAll('#recent-files button')].find(e => e.innerText.trim() === '{name}').click()")
+        tab.until(f"document.getElementById('program-name').textContent === '{name}'")
+    for name in ("photo list", "snake game", "photo list"):
+        tab.run(f"[...document.querySelectorAll('#open-files li')].find(e => e.innerText.trim() === '{name}').querySelector('button').click()")
+        tab.until(f"document.getElementById('program-name').textContent === '{name}'")
+        assert tab.text("program-front") == ""  # every program has a main.py, so its name tells nothing
+        assert f"• {name}, in front" in writer.answer("which files are open").message
+
+
+def test_a_program_that_was_brought_back_is_in_the_list_again(tab, work, site):  # noqa: F811
+    """The Owner's test of 2026-12-27: it was there again, but not among the project files."""
+    from eren.core.web_programs import ProgramControl
+    from eren.engines.programs import Programs
+    control, projects = site.eren.projects, site.eren.projects._projects
+    place = projects.programs_place(make=True)
+    for name in ("snake game", "photo list 2"):
+        (place / name).mkdir()
+        (place / name / "main.py").write_text("print(1)\n")
+    writer = control.programs = ProgramControl(Programs(projects), site.runs, control, None, lambda: False)
+    site.eren.code_news = lambda: control.news + writer.news
+    writer.changed = lambda: site.messages.on_status(site.eren.status())
+    projects.shown(projects.program_key("photo list 2"))
+    size(tab, 1920, 1080)
+    way(tab, "develop")
+    listed = "[...document.querySelectorAll('#tree button')].map(e => e.innerText.trim())"
+    tab.until(f"{listed}.includes('photo list 2')")
+    assert until(lambda: control.place == "develop")
+    writer.answer("delete photo list 2")
+    writer.answer("yes")
+    tab.until(f"!{listed}.includes('photo list 2') && {listed}.includes('snake game')")
+    writer.answer("bring back photo list 2")
+    tab.until(f"{listed}.includes('photo list 2') && document.querySelector('#open-files [data-now]')?.innerText.trim() === 'photo list 2'")
+    way(tab, "learn")
+    assert until(lambda: control.place == "other")

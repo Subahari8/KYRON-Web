@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from eren.conversation.programs import ProgramWish, about_existing, more_about_it, perhaps_a_change, understand
+from eren.conversation.programs import ProgramWish, about_existing, more_about_it, named_things, perhaps_a_change, understand
 from eren.core.web_steps import judge
 
 
@@ -53,7 +53,7 @@ NAMES = ("snake game", "snake game 2", "photo list", "calculator")
     ("make a New Game button in snake game", "snake game"), ("add new game button in Snake Game", "snake game"), ("in snake game 2 add a new game button", "snake game 2"), ("the snake game is too fast", "snake game"),
     ("i need a new game button for the snake game", "snake game"), ("open snake game and add new game button", "snake game"), ("change the snake game: add a button", "snake game"),
     ("create a pause button for the calculator", "calculator"), ("create new game button for this game", ""), ("can you add a new game button to the game", ""), ("add a restart button to main.py", ""),
-    ("the game needs a new game button", ""), ("update main.py with a new game button", ""), ("add a button in this file", "")])
+    ("the game needs a new game button", ""), ("update main.py with a new game button", ""), ("add a button in this file", ""), ("this file needs a title", "")])
 def test_a_program_that_is_there_already_is_changed_and_no_new_one_is_made(text, name):
     assert about_existing(text, NAMES) == (name, text) and judge(text) == ""
 
@@ -64,7 +64,7 @@ def test_a_new_one_stays_a_new_one(text):
 
 
 @pytest.mark.parametrize("text", ["open the calculator", "start the program snake game", "how do i play the snake game", "what is in this file", "make a video about the snake game", "write a poem about this game",
-                                  "show my files", "i love this game", "mute", "delete the snake game", "is the snake game good?", "open the app", ""])
+                                  "show my files", "i love this game", "mute", "delete the snake game", "is the snake game good?", "open the app", "open snake game folder", ""])
 def test_what_changes_nothing(text):
     assert about_existing(text, NAMES) is None
 
@@ -72,3 +72,16 @@ def test_what_changes_nothing(text):
 @pytest.mark.parametrize("text", ["add new game button", "make a new game button", "create a new game button", "i want a restart button"])
 def test_a_part_alone_is_no_program_but_must_be_asked(text):
     assert understand(text) is None and about_existing(text, NAMES) is None and perhaps_a_change(text)
+
+
+@pytest.mark.parametrize("text, wish", [
+    ("delete this file", ProgramWish("delete this", "file")), ("delete the open tab", ProgramWish("delete this", "tab")), ("please delete it", ProgramWish("delete this", "")), ("delete this game", ProgramWish("delete this", "game")),
+    ("delete snake game 2", ProgramWish("delete", "snake game 2")), ("delete the program snake game 2", ProgramWish("delete", "snake game 2")), ("remove words.py from this project", ProgramWish("delete", "words.py")),
+    ("delete a.py, b.py and c.py", ProgramWish("delete", "a.py, b.py and c.py")), ("bring back snake game 2", ProgramWish("restore", "snake game 2")), ("bring back the old version", ProgramWish("back")),
+    ("which files are open?", ProgramWish("which")), ("what is open in develop", ProgramWish("which")), ("show me the files of this project", ProgramWish("which")), ("which file is open", ProgramWish("which"))])
+def test_files_and_programs_can_be_named(text, wish):
+    assert understand(text) == wish
+
+
+def test_single_names():
+    assert named_things('a.py, "b c.py" and the d.py') == ("a.py", "b c.py", "d.py")

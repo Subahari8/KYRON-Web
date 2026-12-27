@@ -205,7 +205,7 @@ def test_the_page_starts_only_after_a_yes(world):
     world.wait(lambda: world.runs.state().ended == "well")
     results = world.control.do("results")
     assert results["run"]["output"] == "hello\n" and results["run"]["running"] is False and world.control.do("stop") == {"stopped": False}
-    assert world.control.do(f"check {world.key}") == {} and world.control.do(f"now {file}") == {}
+    assert world.control.do(f"check {world.key}") == {} and world.control.do(f"now {file}")["projects"][0]["key"] == world.key
     for wrong in ("run", "run x", "run 1 now", "test 5 yes yes", "results all", "stop 1"):
         with pytest.raises(ValueError):
             world.control.do(wrong)

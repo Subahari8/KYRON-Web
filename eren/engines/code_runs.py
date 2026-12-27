@@ -142,7 +142,7 @@ class CodeRuns:
             return refused("You stopped me before anything was started.")
         if action.action == TRY:
             assert alone is not None
-            result = self._try(alone, stop)
+            result = self._try(alone, stop, str(file.relative_to(alone)) if file is not None else "main.py")
         else:
             if action.action == RUN:
                 self._ours, self._ran = alone is not None, key
@@ -207,10 +207,10 @@ class CodeRuns:
                 return State(now.what, now.name, "", program.seconds, _shown(program))
             return now
 
-    def check(self, key: int) -> tuple[Problem, ...]:
+    def check(self, key: int, below: str = "") -> tuple[Problem, ...]:
         """Look for mistakes in the writing of all Python files of a project. This carries out nothing."""
         found: list[Problem] = []
-        for number, name, text in self._projects.python_files(key, MOST_FILES):
+        for number, name, text in self._projects.python_files(key, MOST_FILES, below):
             try:
                 ast.parse(text)
             except SyntaxError as error:
@@ -286,11 +286,11 @@ class CodeRuns:
             return completed("Your program is running. Say \"stop the program\" to end it.")
         return self._over(program, folder)
 
-    def _try(self, folder: Path, stop: threading.Event) -> ActionResult:
+    def _try(self, folder: Path, stop: threading.Event, start: str = "main.py") -> ActionResult:
         """Try a program in its throw-away folder. The page shows nothing of it."""
         self.tried = Tried()
         try:
-            program = self._trial = self._runner.tried(folder, lambda: None)
+            program = self._trial = self._runner.tried(folder, lambda: None, start)
         except RunError as error:
             return ActionResult(ActionOutcome.FAILED, _not_started(error), PartialChanges.NO)
         try:

@@ -128,21 +128,21 @@ class Runner:
     def __init__(self, launch: Launch = _launch, lock: Lock | None = None) -> None:
         self._launch, self._lock = launch, lock if lock is not None else Lock()
 
-    def locked(self, folder: Path, file: Path, changed: Callable[[], None]) -> Program:
+    def locked(self, folder: Path, file: Path, changed: Callable[[], None], *more: str) -> Program:
         """Start a program of EREN in the lock, where it reaches nothing but ``folder``. Raises ``RunError``."""
         try:
-            process, job = self._lock.start(folder, [str(file)])
+            process, job = self._lock.start(folder, [str(file), *more])
         except LockError as error:
             raise RunError(f"lock: {error}") from None
         return Program(process, job, changed)
 
-    def tried(self, folder: Path, changed: Callable[[], None]) -> Program:
-        """Try the program in the throw-away ``folder``, in the lock too. Raises ``RunError``."""
+    def tried(self, folder: Path, changed: Callable[[], None], start: str = "main.py") -> Program:
+        """Try the program in the throw-away ``folder``, in the lock too; ``start`` is its file. Raises ``RunError``."""
         try:
             shutil.copyfile(_TRY, folder / TRY_NAME)
         except OSError as error:
             raise RunError(type(error).__name__) from None
-        return self.locked(folder, folder / TRY_NAME, changed)
+        return self.locked(folder, folder / TRY_NAME, changed, start)
 
     def python(self, folder: Path) -> Path | None:
         """Return the project's own Python, otherwise the one of this computer; never KYRON's own environment."""

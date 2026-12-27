@@ -87,10 +87,21 @@ def end_now():
     os._exit(1 if wrong else 0)
 
 
+def uses_windows():
+    """Whether any file of the program shows a window."""
+    for here, _, names in os.walk("."):
+        for name in names:
+            if name.endswith((".py", ".pyw")) and name != os.path.basename(__file__):
+                with open(os.path.join(here, name), encoding="utf-8", errors="replace") as text:
+                    if "tkinter" in (words := text.read()) or "turtle" in words:
+                        return True
+    return False
+
+
 if __name__ == "__main__":
-    sys.argv = ["main.py"]
-    sys.path[0] = os.getcwd()
-    with open("main.py", encoding="utf-8") as text:
-        if "tkinter" in (words := text.read()) or "turtle" in words:
-            watch_windows()
-    runpy.run_path("main.py", run_name="__main__")
+    start = sys.argv[1] if len(sys.argv) > 1 else "main.py"
+    sys.argv = [start]
+    sys.path[0] = os.path.dirname(os.path.abspath(start))
+    if uses_windows():
+        watch_windows()
+    runpy.run_path(start, run_name="__main__")

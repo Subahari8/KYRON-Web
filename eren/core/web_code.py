@@ -12,7 +12,8 @@ from __future__ import annotations
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections import deque
+from collections.abc import Callable, Iterable
 from dataclasses import asdict
 from typing import Protocol
 
@@ -34,6 +35,7 @@ _NAMED = re.compile(_NUMBER + r" (.{1,200})")
 _LINE = re.compile(_NUMBER + r" ([0-9]{1,7})")
 _AGREED = re.compile(_NUMBER + r"( yes)?")
 _PLAIN = re.compile(_NUMBER)
+_TABS = re.compile(rf"(?:{_NUMBER}\*?(?: |$)){{0,60}}")
 NOT_NOW: dict[str, object] = {"problem": "This is not possible now.", "projects": [], "recent": []}
 
 
@@ -60,6 +62,8 @@ class ProgramView(Protocol):
 
     def looked(self) -> None: ...
 
+    def start_key(self) -> int: ...
+
 
 class CodeControl:
     """What the page and the conversation may do with the user's code projects."""
@@ -71,8 +75,12 @@ class CodeControl:
         self._closing = threading.Event()
         self._guard = threading.Lock()
         self._stop: threading.Event | None = None
-        self._shown, self._show = 0, (0, 0)
+        self._shown, self._show, self._wishes = 0, (0, 0), 0
         self._last_folder = ""
+        self.place = ""  # the workspace that the page shows, as far as it matters here
+        self.tabs: tuple[tuple[int, bool], ...] = ()  # the files that are open in Develop, and whether something in them is not saved
+        self._touches = 0  # how often EREN has changed files
+        self._touched: deque[int] = deque(maxlen=60)  # and which ones last: a page may miss one of two quick changes
         self.programs: ProgramView | None = None  # what the page shows about a program of EREN (Web V3)
         self._last_git: tuple[int, dict[str, object]] = (0, {"there": False})
 
@@ -158,8 +166,16 @@ class CodeControl:
             return _said(ASK_ANSWER, "question: run")
         return self._mission(RUN if wish.what == "run" else TEST, project)
 
+    def _below(self) -> str:
+        """The program of EREN that is in front: only its files belong together, not all programs."""
+        project, file = self._projects.present()
+        parts = self._projects.way(file).split("\\") if file and self._projects.is_ours(project) else []
+        return parts[0] if len(parts) > 1 else ""
+
     def _to_run(self, project: int, file: int) -> int | AppAnswer:
         """The file the user looks at, if it is a Python file; otherwise the project's main.py."""
+        if self.programs is not None and (start := self.programs.start_key()):  # a part of a project that only helps others is not started
+            return start
         if file:
             path = self._projects.behind(file)[1]
             if path is not None and path.suffix.lower() in (".py", ".pyw"):
@@ -182,7 +198,7 @@ class CodeControl:
         if isinstance(chosen, AppAnswer):
             return chosen
         self._projects.shown(chosen)
-        self._shown, self._show = self._shown + 1, (chosen, wish.line)
+        self._shown, self._show, self._wishes = self._shown + 1, (chosen, wish.line), self._wishes + 1
         assert self._runs is not None
         self._runs.changed()
         line = f", line {wish.line}" if wish.line else ""
@@ -191,7 +207,7 @@ class CodeControl:
     def _check(self, project: int) -> AppAnswer:
         assert self._runs is not None
         state = self._runs.state()
-        problems = self._runs.check(project)
+        problems = self._runs.check(project, self._below())
         if not problems and state.problems and state.what:  # the writing is right, so what the last run has found still counts
             self._runs.restore(state)
             return _said("The writing of your Python files is right, but the last " + ("run" if state.what == RUN else "tests") + " found this:\n"
@@ -215,7 +231,15 @@ class CodeControl:
     def show(self, key: int) -> None:
         """Let Develop show a file."""
         self._projects.shown(key)
-        self._shown, self._show = self._shown + 1, (key, 0)
+        self._shown, self._show, self._wishes = self._shown + 1, (key, 0), self._wishes + 1
+        if self._runs is not None:
+            self._runs.changed()
+
+    def touched(self, keys: Iterable[int]) -> None:
+        """EREN has changed, made or deleted these files: open tabs must show it."""
+        self._touches += 1
+        self._touched.extend(keys)
+        self._shown += 1
         if self._runs is not None:
             self._runs.changed()
 
@@ -292,7 +316,7 @@ class CodeControl:
         state, project = self._runs.state(), self._projects.present()[0]
         key, line = self._show
         return {"run": {**asdict(state), "running": self._runs.running}, "git": self._git(project),
-                "show": {"number": self._shown, "key": key, "line": line}, "program": self.programs.view() if self.programs is not None else {"name": ""}}
+                "show": {"number": self._wishes, "key": key, "line": line}, "touched": {"number": self._touches, "keys": sorted(set(self._touched))}, "program": self.programs.view() if self.programs is not None else {"name": ""}}
 
     def do(self, what: str) -> dict[str, object]:
         """Do one thing and return its result, or a ``problem`` in words for the user.
@@ -314,6 +338,12 @@ class CodeControl:
             return {"stopped": self._runs.stop()}
         if word in ("run", "test") and self._runs is not None and (match := _AGREED.fullmatch(rest)):
             return self._start(RUN if word == "run" else TEST, int(match[1]), match[2] is not None)
+        if word == "place" and rest in ("develop", "other"):
+            self.place = rest
+            return {}
+        if word == "tabs" and (match := _TABS.fullmatch(rest)):
+            self.tabs = tuple((int(one.rstrip("*")), one.endswith("*")) for one in rest.split())
+            return {}
         if word == "program" and self.programs is not None:
             return self.programs.do(rest)
         if word == "show" and not rest:
@@ -339,15 +369,15 @@ class CodeControl:
             if word == "folder":
                 lines, more = projects.look(key)
                 return {"lines": [asdict(line) for line in lines], "more": more}
-            if word == "open":
-                return asdict(projects.read(key))
+            if word in ("open", "look"):
+                return asdict(projects.read(key, opened=word == "open"))
             if word == "now":
                 projects.shown(key)
                 if self.programs is not None:
                     self.programs.looked()
-                return {}
+                return self._state()
             if word == "check" and self._runs is not None:
-                self._runs.check(key)
+                self._runs.check(key, self._below())
                 return {}
             if word == "project":
                 projects.use(key)

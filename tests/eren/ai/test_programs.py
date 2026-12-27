@@ -107,3 +107,25 @@ def test_a_loop_that_a_button_can_start_twice_is_doubtful():
         assert p.doubtful(LOOP.format(fine)) == ""
     assert p.doubtful("print(1)") == "" == p.doubtful("print(") and p.doubtful(LOOP.split("    def new_game")[0]) == ""
     assert "start() starts tick()" in p.doubtful("def tick():\n    r.after(1000, tick)\ndef start():\n    tick()\n")
+
+
+@pytest.mark.parametrize("answer, files", [
+    ("Sure.\nFILE: helper.py\n```python\nx = 1\n```\n\n**File: `ui/main.py`**\n```python\nimport helper\n```\nDone.", {"helper.py": "x = 1\n", "ui\\main.py": "import helper\n"}),
+    ("```python\n# helper.py\nx = 1\n```", {"helper.py": "# helper.py\nx = 1\n"}), ("Here:\n```python\nx = 1\n```", {"main.py": "x = 1\n"}),
+    ("### scores.py\n```\na = 1\n```\nHELPER.py:\n```python\nb\n```", {"scores.py": "a = 1\n", "helper.py": "b\n"}), ("I cannot do that.", {}), ("", {}),
+    ("FILE: ..\\other\\main.py\n```python\nx\n```", {"..\\other\\main.py": "x\n"}), ("FILE: C:\\x.py\n```python\nx\n```", {"C:\\x.py": "x\n"})])
+def test_the_files_in_an_answer(answer, files):
+    assert p.files_in(answer, ("main.py", "helper.py", "ui\\main.py"), "main.py") == files
+
+
+@pytest.mark.parametrize("way", ["..\\other\\main.py", "C:\\x.py", "\\x.py", ".earlier\\x.py", "files\\a.py", "a.exe", "a", "sub\\\\x.py"])
+def test_only_texts_of_the_project_can_be_written(way):
+    assert p.not_usable([way]) and p.not_usable(["main.py", "sub\\x.py", "notes.txt"]) == ""
+
+
+def test_what_the_lock_does_not_have():
+    own = frozenset({"words"})
+    assert not p.foreign_parts(["import words, json\nfrom . import a"], own)
+    for code in ("import requests", "import subprocess", "input()", "x = ("):
+        assert p.foreign_parts([code], own)
+    assert p.mistakes_in("import words\nwords.go()", own) == "" and "no module words" in p.mistakes_in("import words\nwords.go()") and p.mistakes_in("x = 1", part=True) == ""

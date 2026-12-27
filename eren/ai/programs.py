@@ -9,6 +9,7 @@ import ast
 import json
 import re
 import sys
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -42,6 +43,18 @@ _RULES = """You write small, complete Python 3.12 programs for a person who cann
 - Whatever starts something again (new game, reset, start) must bring back everything: positions, points and also every key that was unbound with unbind(). Better never unbind keys, but keep a flag
   such as self.running and look at it. Keep the number that after() returns and call after_cancel() with it before a loop is started again, otherwise two loops run and everything gets twice as fast.
 - Think of every import, and check that every name you use is defined."""
+_ONE_BLOCK = "- Answer with exactly one ```python code block that holds the whole program, and nothing else.\n"
+_MANY_BLOCKS = ("- Answer only with the files that you change or add. Before each one write a line with FILE: and its name, then one code block that holds the whole file:\n"
+                "FILE: helper.py\n```python\n...\n```\n")
+_OWN_RULES = """You change small Python projects for a person who cannot code. Rules:
+""" + _ONE_BLOCK + """- Keep to the way the project is written, and use only modules that it uses already or Python's standard library.
+- Never delete the person's files, and never write outside of the project.
+- Think of every import, and check that every name you use is defined."""
+_KINDS = {"py": "python", "pyw": "python", "json": "json", "html": "html", "htm": "html", "css": "css", "js": "javascript", "md": "markdown", "txt": "text", "csv": "text", "ini": "ini", "toml": "toml",
+          "cfg": "ini", "xml": "xml", "yaml": "yaml", "yml": "yaml", "sql": "sql", "bat": "bat", "ps1": "powershell"}
+_NAMED_BLOCK = re.compile(r"(?:^[ \t#*>-]*(?:(?:FILE|File|Datei)[ \t*`]*:[ \t]*(?P<path>[^\r\n]{1,200}?)|`?(?P<name>[\w][\w ./\\-]{0,100}\.[A-Za-z]{1,5})[`*: \t]*)[ \t]*\r?\n+)?"
+                          r"^```[\w+-]*[ \t]*\r?\n(?P<code>.*?)(?:^```|\Z)", re.MULTILINE | re.DOTALL)
+_FIRST_LINE = re.compile(r"(?:#|//|<!--)\s*(?:FILE:\s*)?([\w./\\-]+\.\w{1,5})")
 _NOT_ALLOWED = {**dict.fromkeys(("socket", "ssl", "http", "urllib", "ftplib", "smtplib", "imaplib", "poplib", "xmlrpc", "socketserver", "webbrowser"), "It has no internet."),
                 **dict.fromkeys(("subprocess", "multiprocessing", "ctypes", "winreg", "_winapi", "msvcrt"), "It cannot use other programs or Windows itself.")}
 _FILES = re.compile(r"\b(?:files?|folders?|photos?|pictures?|images?|videos?|documents?|pdfs?|songs?|music|notes?|csv|txt|excel|tables?)\b|\.\w{2,4}\b", re.IGNORECASE)
@@ -119,10 +132,72 @@ def change(code: str, wish: str, does: tuple[str, ...], what: str, trouble: str 
             "Find the reason in the code first. Then write the whole program again with exactly this put right, and leave everything else as it is. Check also what the new part touches: does everything still work the second time?")]
 
 
+def change_files(shown: Mapping[str, str], others: tuple[str, ...], open_file: str, wish: str, what: str, *, locked: bool, start: str = "", trouble: str = "") -> list[Message]:
+    """Return what the coding model is told to change a project with several files. ``shown`` are given whole, of ``others`` only the names."""
+    texts = "\n\n".join(f"FILE: {way}\n```{_KINDS.get(way.rpartition('.')[2].lower(), '')}\n{text.rstrip()}\n```" for way, text in shown.items())
+    more = f"\nThere are also these files, which are not shown: {', '.join(others[:40])}\n" if others else ""
+    bad = f"\nThe last time it ended with this error:\n{trouble[-900:]}\n" if trouble else ""
+    about = f"The program was made for this wish: {wish}\n" if wish else ""
+    begin = f"The program starts with {start}. A new file does something only if another file imports it.\n" if start else ""
+    front = f"The person has the file {open_file} open in front of them. \"This file\" means that one.\n" if open_file else ""
+    return [Message("system", (_RULES if locked else _OWN_RULES).replace(_ONE_BLOCK, _MANY_BLOCKS)), Message("user", f"{about}These files belong together, they are one project:\n\n{texts}\n{more}{begin}{front}{bad}"
+            f"The person now says: {what}\n\nFind the right places in the files first. Then write every file that has to change, whole, and no other file. Names that other files use must still fit.")]
+
+
+def files_in(answer: str, known: Iterable[str], open_file: str) -> dict[str, str]:
+    """Return the files in ``answer`` by their way. A block without a name is the file that is open, if there is only one."""
+    ways = {way.lower().replace("/", "\\"): way for way in known}
+    found: dict[str, str] = {}
+    nameless = []
+    for one in _NAMED_BLOCK.finditer(answer):
+        code = one["code"].replace("\r\n", "\n").strip("\n")
+        name = (one["path"] or one["name"] or "").strip().strip("`*: ").replace("/", "\\").removeprefix(".\\")
+        if not name and (first := _FIRST_LINE.match(code)) and first[1].replace("/", "\\").lower() in ways:
+            name = first[1].replace("/", "\\")
+        if not code.strip():
+            continue
+        if name:
+            found[ways.get(name.lower(), name)] = code + "\n"
+        else:
+            nameless.append(code + "\n")
+    if not found and nameless and open_file:
+        found[open_file] = max(nameless, key=len)
+    return found
+
+
+def not_usable(ways: Iterable[str]) -> str:
+    """Return what is wrong with the names of files that the AI wants to write, or an empty text."""
+    for way in ways:
+        parts = way.split("\\")
+        if ".." in parts or ":" in way or way.startswith("\\") or any(part.startswith(".") or not part for part in parts) or parts[0].lower() == "files":
+            return f"The file {way} cannot be written. Write only files of the project, with their names as they are."
+        if way.rpartition(".")[2].lower() not in _KINDS:
+            return f"The file {way} cannot be written, because it is no text."
+    return ""
+
+
+def foreign_parts(codes: Iterable[str], own: frozenset[str]) -> bool:
+    """Whether a project needs anything that the lock does not have, so that it cannot be tried there."""
+    for code in codes:
+        try:
+            tree = ast.parse(code)
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            return True
+        for node in ast.walk(tree):
+            names = [one.name for one in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) and not node.level else []
+            if any((name := one.partition(".")[0]) not in own and (name in _NOT_ALLOWED or name not in sys.stdlib_module_names) for one in names):
+                return True
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "input":
+                return True
+    return False
+
+
 def repair(messages: list[Message], code: str, wrong: str) -> list[Message]:
     """Return what the coding model is told after a trial has gone wrong; only the last try is kept, so that everything fits."""
-    return [*messages[:2], Message("assistant", f"```python\n{code.rstrip()}\n```"),
-            Message("user", f"I tried it. This is wrong:\n{_PLACE.sub(lambda one: f'File {one[1]}', wrong)[-1200:]}\nWrite the whole corrected program.")]
+    said = code if code.lstrip().startswith("FILE: ") else f"```python\n{code.rstrip()}\n```"
+    return [*messages[:2], Message("assistant", said),
+            Message("user", f"I tried it. This is wrong:\n{_PLACE.sub(lambda one: f'File {one[1]}', wrong)[-1200:]}\n"
+                            + ("Write every file that has to change once more, whole, each with its FILE line." if said is code else "Write the whole corrected program."))]
 
 
 def code_in(answer: str) -> str:
@@ -132,17 +207,24 @@ def code_in(answer: str) -> str:
     return code.strip("\r\n").replace("\r\n", "\n") + "\n" if code.strip() else ""
 
 
-def mistakes_in(code: str) -> str:
-    """Return what is wrong with ``code`` in words for the AI, as far as reading it shows; otherwise an empty text. It runs nothing."""
+def mistakes_in(code: str, own: frozenset[str] = frozenset(), *, locked: bool = True, part: bool = False) -> str:
+    """Return what is wrong with ``code`` in words for the AI, as far as reading it shows; otherwise an empty text. It runs nothing.
+
+    ``own``: the names of the other files of the project. ``locked``: it will run in the lock. ``part``: it only helps another file.
+    """
     try:
         tree = ast.parse(code)
     except (SyntaxError, ValueError, RecursionError, MemoryError) as error:
         place = f" in line {error.lineno}: {(error.text or '').strip()}" if isinstance(error, SyntaxError) else ""
         return f"{type(error).__name__}: {getattr(error, 'msg', 'the code cannot be read')}{place}"
+    if not locked:
+        return ""
     found = []
     for node in ast.walk(tree):
         names = [one.name for one in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
         for name in (one.partition(".")[0] for one in names):
+            if name in own or isinstance(node, ast.ImportFrom) and node.level:
+                continue
             if name in _NOT_ALLOWED:
                 found.append(f"The module {name} cannot be used. {_NOT_ALLOWED[name]}")
             elif name not in sys.stdlib_module_names:
@@ -157,7 +239,7 @@ def mistakes_in(code: str) -> str:
             found.append("input() cannot be used, because nobody can type there. Use a window with tkinter, or ask nothing.")
     if _NO_COLOUR.search(code):
         found.append("On Windows a ttk button ignores its colour. Use tk.Button with bg and fg for it.")
-    if not found and not any(isinstance(node, ast.Call) for node in ast.walk(tree)):
+    if not found and not part and not any(isinstance(node, ast.Call) for node in ast.walk(tree)):
         return "The program does nothing."
     return "\n".join(dict.fromkeys(found))
 
@@ -175,6 +257,15 @@ def misses_files(wish: str, code: str) -> str:
         return "The program never reads the folder \"files\", where the copies of the person's files are. Read them from there, with os.listdir(\"files\"), at the start and without a button."
     if ".endswith(" in code and ".lower()" not in code and ".casefold()" not in code:
         return "Files that end with .JPG are not found. Compare endings with name.lower().endswith(...)."
+    return ""
+
+
+def json_mistake(text: str) -> str:
+    """Return what is wrong with a file of settings, or an empty text."""
+    try:
+        json.loads(text)
+    except (ValueError, RecursionError) as error:
+        return f"This is no valid JSON: {error}"
     return ""
 
 

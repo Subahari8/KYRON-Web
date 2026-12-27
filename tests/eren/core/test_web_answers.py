@@ -78,7 +78,7 @@ def test_questions_and_steps_work_meanwhile(made):
 
 def test_the_model_answers_in_order_and_knows_what_came_before(made):
     first, second = made.send("tell me about rivers"), made.send("and about seas")
-    assert made.writes() and made.eren.status().pending == 1
+    assert made.writes() and wait_for(lambda: made.eren.status().pending == 1)  # EREN first looks for a command in the second one
     made.gate.set()
     assert made.of(second) and [one.request_id for one in made.results.results] == [first, second]
     assert [m["content"] for m in chats(made.ollama)[1]["messages"][1:]] == ["tell me about rivers", "hi", "and about seas"]

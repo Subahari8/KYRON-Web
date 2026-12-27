@@ -1365,7 +1365,7 @@ def test_develop_asks_the_server_only_for_projects_and_the_editor(develop, site)
     known = {"/api/sign-in", "/api/updates", "/api/missions", "/api/health", "/api/experience", "/app.js", "/style.css", "/logo.webp",
              "/api/code", "/api/quick", "/editor/"}
     assert set(asked) - {"/favicon.ico"} <= known  # Brave itself looks for a favicon, in every workspace
-    assert site.eren.asked_code == ["show", "results"]
+    assert site.eren.asked_code == ["place develop", "show", "results"]
     script = (REPO_ROOT / "webui" / "static" / "app.js").read_text(encoding="utf-8")
     assert set(re.findall(r'ask\("([a-z-]+)"', script)) == {
         "sign-in", "updates", "message", "cancel", "apps", "system", "missions", "health", "experience", "speaks", "speaks-alerts",

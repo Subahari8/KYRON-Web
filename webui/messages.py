@@ -62,6 +62,7 @@ class Event:
     text: str
     status: str | None = None  # of an answer: completed, unsupported or error
     asks: bool = False  # whether EREN waits for a yes or no
+    offers: tuple[str, ...] = ()  # commands that EREN names in it
 
 
 @dataclass(frozen=True)
@@ -317,13 +318,15 @@ class Messages:
     def on_result(self, result: ErenResult) -> None:
         """Keep the answer, without EREN's internal details."""
         with self._changed:
+            own = result.kind not in ("chat", "card")  # the words of the AI model never become buttons
+            offers = tuple(getattr(self._eren, "offers", lambda _: ())(result.message)) if own and _YES_OR_NO.search(result.message) is None else ()
             if not self._closing:
                 self._add("card" if result.kind == "card" else "answer", result.request_id, result.message, result.status.value,
-                          result.kind not in ("chat", "card") and _YES_OR_NO.search(result.message) is not None)
+                          own and _YES_OR_NO.search(result.message) is not None, offers)
 
-    def _add(self, kind: str, request: int, text: str, status: str | None = None, asks: bool = False) -> None:
+    def _add(self, kind: str, request: int, text: str, status: str | None = None, asks: bool = False, offers: tuple[str, ...] = ()) -> None:
         self._latest += 1
-        self._events.append(Event(self._latest, kind, request, text, status, asks))
+        self._events.append(Event(self._latest, kind, request, text, status, asks, offers))
         if len(self._events) > self._limit:
             self._dropped = self._events.popleft().number
         self._changed.notify_all()

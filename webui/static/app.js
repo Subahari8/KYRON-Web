@@ -127,6 +127,9 @@ async function begin() {
     popped = 0;
     run = key;
     code_seen = false;
+    tabs_told = "";
+    place_told = "";
+    touched_seen = null;
   }
   say("");
   ask_quick("show");
@@ -182,7 +185,7 @@ const texts = new Map(); // their texts, for an answer that does not stand direc
 let last_line = 0; // the request of the last message, or 0 after an answer
 
 function busy(working, step) { // the first one is the one EREN works on
-  part("busy").querySelector("span").textContent = step ? "EREN is working: " + step.toLowerCase() + "." : "EREN is working on an answer.";
+  part("busy").querySelector("span").textContent = step ? "EREN is working: " + step[0].toLowerCase() + step.slice(1) + "." : "EREN is working on an answer.";
   part("busy").hidden = !working || !waiting.size;
   part("halt").disabled = false;
 }
@@ -246,7 +249,8 @@ function show(updates, known) { // known: the conversation so far, which is no n
       line.append(to);
     }
     line.append(words);
-    if (event.asks) yes_or_no(line);
+    if (event.asks) offer(line, ["Yes", "No"]);
+    else if (event.offers.length) offer(line, event.offers);
     page.append(line);
     if (event.kind === "card") {
       line.classList.add("card");
@@ -520,6 +524,7 @@ function show_place(name) {
   left_at = document.activeElement; // the keyboard stays at what led here
   document.body.classList.toggle("open", docked && name !== "home"); // the dock goes along; Home has its own large field
   part("eren-panel").setAttribute("aria-expanded", docked && name !== "home");
+  tell_place();
   show_ways();
   open_missions(false);
   draw();
@@ -563,19 +568,11 @@ function talk(yes) { // the one conversation takes the place of the workspace, w
   }
 }
 
-const SENTENCES = { // what EREN really can do in a workspace, as sentences that it understands
-  create: ["Show recent videos", "Show recent images", "Open OpenShot"], develop: ["Run it", "Go back", "What is wrong here?"],
-  record: ["Open OBS", "Show recent videos"], learn: ["Show my references", "What have you learned?"], projects: ["Show recent files", "Open my C workspace"],
-  system: ["Check your health", "How busy is my computer?", "Show my windows"],
-};
-
-let quick = []; // the user's own messages; an empty text is a place without a button
-const QUICK_PLACES = 6; // Alt+1 to Alt+6; behind them come the sentences of the workspace, up to Alt+9
+let quick = {}; // for every workspace the messages on its buttons; an empty text is a place without a button
 
 function ways() { // what every shortcut sends now, by its number
   const all = new Map();
-  quick.forEach((words, at) => { if (words) all.set(at + 1, words); });
-  (SENTENCES[place] || []).slice(0, 3).forEach((words, at) => all.set(QUICK_PLACES + 1 + at, words));
+  (quick[place] || []).forEach((words, at) => { if (words) all.set(at + 1, words); });
   return all;
 }
 
@@ -584,7 +581,7 @@ function show_ways() {
   change.type = "button";
   change.id = "change-ways";
   change.textContent = "Change";
-  change.title = "Write your own messages on the buttons";
+  change.title = "Write your own messages on the buttons of this workspace";
   change.addEventListener("click", open_quick);
   part("ways").replaceChildren(...[...ways()].map(([number, words]) => {
     const button = document.createElement("button");
@@ -593,7 +590,6 @@ function show_ways() {
     button.title = words;
     button.dataset.key = "Alt+" + number; // shown by the style, so that the button's words stay the message
     button.setAttribute("aria-keyshortcuts", button.dataset.key);
-    if (number > QUICK_PLACES) button.className = "here";
     button.addEventListener("click", () => send(words));
     return button;
   }), change);
@@ -618,31 +614,38 @@ async function ask_quick(what) { // returns what to tell, or null if it did not 
   if (mine !== session || reply === null) return "KYRON did not answer.";
   if (reply.status === 401) end(SESSION_ENDED);
   if (reply.status !== 200) return reply.data.error;
-  quick = reply.data.messages;
+  quick = reply.data.places;
   show_ways();
   return reply.data.told;
 }
 
 function open_quick() {
   part("quick-problem").textContent = "";
-  document.querySelectorAll("#quick-form input").forEach((field, at) => { field.value = quick[at] || ""; });
+  document.querySelectorAll("#quick-form input").forEach((field, at) => { field.value = (quick[place] || [])[at] || ""; });
+  part("h-quick").textContent = "Your buttons in " + place[0].toUpperCase() + place.slice(1);
   part("own-ways").showModal();
 }
 
 part("close-quick").addEventListener("click", () => part("own-ways").close());
 part("quick-form").addEventListener("submit", async event => {
   event.preventDefault();
-  const told = await ask_quick(JSON.stringify([...document.querySelectorAll("#quick-form input")].map(field => field.value)));
+  const told = await ask_quick(JSON.stringify({place, messages: [...document.querySelectorAll("#quick-form input")].map(field => field.value)}));
   if (told) part("quick-problem").textContent = told;
   else part("own-ways").close();
 });
 
-let choice = null; // the buttons under EREN's question
+part("first-ways").addEventListener("click", async () => {
+  const told = await ask_quick(JSON.stringify({place, messages: null}));
+  if (told) part("quick-problem").textContent = told;
+  else part("own-ways").close();
+});
 
-function yes_or_no(line) { // two buttons under a question; they are gone as soon as something else is said
+let choice = null; // the buttons under EREN's last answer
+
+function offer(line, all) { // buttons for what can be said now: yes and no, or commands that EREN names; they are gone as soon as something else is said
   choice = document.createElement("span");
   choice.className = "asked";
-  for (const words of ["Yes", "No"]) {
+  for (const words of all) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = words;
@@ -2164,6 +2167,7 @@ function to_editor(content) {
 async function open_code() { // when Develop is opened for the first time, and once more after a new start of KYRON
   if (place !== "develop" || key === null || code_seen) return;
   code_seen = true;
+  tell_place();
   if (!part("code-frame").getAttribute("src")) part("code-frame").src = "/editor/"; // before the first file: it takes a moment
   show_projects(await ask_code("show"));
   ask_results(false);
@@ -2175,7 +2179,8 @@ let was_running = false;
 async function ask_results(live) { // live: something has just happened, and it is no old news for a new page
   const data = await ask_code("results");
   if (!data.run) return;
-  const {run, git, show, program} = data;
+  const {run, git, show, program, touched} = data;
+  await renew_files(touched || {number: 0, keys: []}, live);
   if (live && shown_line !== null && show.number !== shown_line && show.key || live && shown_line === null && show.number) {
     if (place !== "develop") go("develop");
     open_file(show.key, show.line);
@@ -2192,7 +2197,7 @@ async function ask_results(live) { // live: something has just happened, and it 
 const MOST_FILE = 64 * 1024 * 1024; // bytes of one file
 let program_now = 0; // the number of its main.py
 
-function show_program({name, does = [], step = "", working = false, version = 0, versions = 0, files = 0, key: number = 0}) {
+function show_program({name, does = [], step = "", working = false, version = 0, versions = 0, files = 0, key: number = 0, ours = true, front = ""}) {
   if (number !== program_now) part("program-told").textContent = "";
   program_now = number;
   part("program-none").hidden = Boolean(name || step);
@@ -2207,6 +2212,8 @@ function show_program({name, does = [], step = "", working = false, version = 0,
     return line;
   }));
   part("program-ways").hidden = !number;
+  part("give-files").hidden = !ours; // a project of the user has its own files already
+  part("program-front").textContent = front && number && !(ours && front === "main.py") ? "In front: " + front : "";
   part("give-files").textContent = files ? "Give it files (" + files + ")" : "Give it files";
   for (const button of part("program-ways").querySelectorAll("button")) button.disabled = working;
   part("program-back").disabled = working || version < 2;
@@ -2445,8 +2452,7 @@ async function open_file(number, line = 0) {
   file_now = number;
   line_now = line || 1;
   show_files();
-  const state = await ask_code("show");
-  if (!state.problem) show_recent(state.recent);
+  now_in_front(number);
 }
 
 function keyboard_to_editor() { // only when the editor is ready: a frame that is still loading takes the keyboard and loses it
@@ -2456,12 +2462,78 @@ function keyboard_to_editor() { // only when the editor is ready: a frame that i
   to_editor({do: "focus"});
 }
 
+let telling_front = false;
+
+async function now_in_front(number) { // so that EREN knows what the user looks at, and to which project it belongs
+  if (telling_front) return; // one after the other: a message that overtakes another would name the wrong file; the last choice counts
+  telling_front = true;
+  try {
+    for (let told = null; number !== null && number !== told; number = file_now) {
+      told = number;
+      const data = await ask_code("now " + number);
+      if (!data.problem && number === file_now && data.projects) show_projects(data);
+    }
+  } finally {
+    telling_front = false;
+  }
+}
+
+let place_told = "";
+
+function tell_place() { // in Develop "open photo list" means a program there
+  const now = place === "develop" ? "develop" : "other";
+  if (key === null || now === place_told || (now === "other" && !place_told)) return;
+  place_told = now;
+  ask_code("place " + now);
+}
+
+let tabs_told = "";
+let telling_tabs = false;
+
+async function tell_tabs() { // which files are open, and which of them hold something that is not saved; also one after the other
+  const now = () => [...files_open].map(([number, one]) => number + (one.dirty ? "*" : "")).join(" ");
+  if (telling_tabs || key === null) return;
+  telling_tabs = true;
+  try {
+    while (now() !== tabs_told && key !== null) {
+      tabs_told = now();
+      await ask_code("tabs " + tabs_told);
+    }
+  } finally {
+    telling_tabs = false;
+  }
+}
+
+let touched_seen = null; // the last change that EREN has made to files, as a number
+
+async function renew_files({number, keys}, live) { // open tabs show what EREN has changed; what is typed and not saved stays
+  if (touched_seen === number) return;
+  const first = touched_seen === null;
+  touched_seen = number;
+  if (!live && first) return;
+  for (const one of keys) {
+    const open = files_open.get(one);
+    if (!open || open.dirty) continue;
+    const data = await ask_code("look " + one);
+    if (files_open.get(one) !== open || open.dirty) continue;
+    if (data.problem) { // it is not there any more
+      close_file(one, true);
+      continue;
+    }
+    open.mark = data.mark;
+    to_editor({do: "renew", key: one, text: data.text});
+  }
+  if (projects.length) show_tree();
+  const state = await ask_code("show");
+  if (!state.problem) show_projects(state);
+}
+
 function choose_file(number) {
   file_now = number;
   code_note("");
   if (number !== null) {
     to_editor({do: "show", key: number});
-    ask_code("now " + number); // so that "run it" means what the user looks at
+    now_in_front(number);
   }
   show_files();
 }
@@ -2489,6 +2561,7 @@ function show_files() { // the tabs over the text, and what depends on the prese
   }));
   part("code-frame").hidden = file_now === null;
   part("no-file").hidden = file_now !== null;
+  tell_tabs();
   mark_file();
   code_ways();
 }

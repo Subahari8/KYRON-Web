@@ -198,7 +198,7 @@ def test_commands_go_on_while_a_program_is_written(made):
     results = Results()
     made.eren.add_observer(results)
     number = made.eren.submit(ErenRequest("yes"))
-    assert wait_for(lambda: made.ai.told) and made.view()["step"] == "Writing it (1 of 4)" and made.view()["name"] == "joke box" and made.eren.progress() == "Writing it (1 of 4)"
+    assert wait_for(lambda: made.ai.told) and made.view()["step"] == "Writing the code" and made.view()["name"] == "joke box" and made.eren.progress() == "Writing the code"
     assert made.say("mute").kind == "sound" and made.say("make a quiz with a window").message == w.BUSY
     assert not any(one.request_id == number for one in results.results)
     made.ai.gate.set()
@@ -215,7 +215,7 @@ def test_stop_ends_it_and_keeps_nothing(made, when):
     results = Results()
     made.eren.add_observer(results)
     number = made.eren.submit(ErenRequest("yes"))
-    assert wait_for(lambda: made.view()["step"].startswith("Trying" if when == "trying" else "Writing"), 10)
+    assert wait_for(lambda: made.view()["step"].startswith("Trying it out" if when == "trying" else "Writing"), 10)
     made.eren.submit(ErenRequest("stop"))
     if made.ai.gate is not None:
         made.ai.gate.set()
@@ -347,6 +347,7 @@ def test_the_program_that_is_open_in_develop_is_meant_also_after_a_restart(made)
     made.eren.code(f"now {made.view()['key']}")  # the user opens it in Develop
     made.ai.codes = ["print('with a button')"]
     assert asked in made.say("add a pause button").message and made.say("yes").reason == "ready" and made.text() == "print('with a button')\n"
+    made.ai.codes = ["print('with two')"]
     assert made.say("add a second button to this program").reason == "ready"
 
 
@@ -355,15 +356,6 @@ def test_a_second_program_with_the_same_name_is_told_before(made):
     plan = made.say(WISH)
     assert "You have \"joke box\" already" in plan.message
     made.say("no")
-
-
-def test_a_file_of_the_users_own_project_is_not_changed_and_that_is_said(made, tmp_path):
-    (tmp_path / "game").mkdir()
-    (tmp_path / "game" / "main.py").write_text("print(1)")
-    projects = made.eren._code._projects
-    projects.shown(projects.find(projects.add(str(tmp_path / "game")), "main.py")[0])
-    assert made.say("add a button to main.py").message == w.NOT_MINE == made.say("change it: add a button").message
-    assert (tmp_path / "game" / "main.py").read_text() == "print(1)" and made.ai.told == []
 
 
 def test_an_older_single_file_of_eren_gets_a_folder_and_can_be_changed(made):

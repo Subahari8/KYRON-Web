@@ -32,7 +32,7 @@ MOST_BYTES = 1_000_000  # of one file
 MOST_LINES = 400  # shown for one folder
 MOST_SEARCHED = 10_000  # files and folders of one project
 EREN_PROGRAMS = "EREN programs"  # the project for code from the conversation; every program has a folder of its own there
-MAIN, EARLIER, TRY = "main.py", ".earlier", ".try"  # of ``eren.engines.programs``
+MAIN, EARLIER, TRY, REMOVED = "main.py", ".earlier", ".try", ".removed"  # of ``eren.engines.programs``
 _ENDINGS = {"python": "py", "py": "py", "": "py", "javascript": "js", "js": "js", "html": "html", "css": "css", "json": "json", "java": "java", "c": "c", "cpp": "cpp", "c++": "cpp",
             "csharp": "cs", "c#": "cs", "bash": "sh", "sh": "sh", "powershell": "ps1", "sql": "sql", "markdown": "md"}
 _EMPTY_WORDS = frozenset("a an the me my i you please can could would write make create build code codes program script file python html javascript simple small new for of to in with and that "
@@ -40,7 +40,7 @@ _EMPTY_WORDS = frozenset("a an the me my i you please can could would write make
 _KYRON = (Path(r"C:\KYRON_WEB"), Path(__file__).resolve().parents[2])
 _APART = (Path(r"E:\KYRON_WEB_BACKUPS"), Path(r"E:\KYRON_RECOVERY_BACKUP_2026-12-20"))
 _SHARED = Path(r"E:\Shared Workspace")
-_HIDDEN = frozenset({".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".idea", EARLIER, TRY})
+_HIDDEN = frozenset({".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".idea", "appdata", EARLIER, TRY, REMOVED})
 _NOT_TEXT = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _BAD_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _DEVICES = re.compile(r"(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\..*)?", re.IGNORECASE)
@@ -179,8 +179,8 @@ class CodeProjects:
         shown = tuple(Line(self.number(folder, os.path.join(way, name)), name, is_folder) for _, _, name, is_folder in found[:MOST_LINES])
         return shown, len(found) > MOST_LINES
 
-    def read(self, key: int) -> Text:
-        """Open a text file."""
+    def read(self, key: int, *, opened: bool = True) -> Text:
+        """Open a text file. ``opened``: the user has opened it; otherwise a tab that is open already only shows what is new."""
         folder, way = self._known(key)
         path = self._inside(folder, way)
         content = _content(path)
@@ -197,7 +197,8 @@ class CodeProjects:
             fixed = "Its lines end in different ways, and saving would change that, so it can only be read here."
         elif not os.access(path, os.W_OK):
             fixed = "It is write-protected."
-        self._remember(folder, way)
+        if opened:
+            self._remember(folder, way)
         return Text(key, path.name, way, text, _mark(content), fixed)
 
     def save(self, key: int, mark: str, text: str) -> str:
@@ -296,12 +297,18 @@ class CodeProjects:
         if not folder.is_dir():
             if not make:
                 return None
+            before = self.projects()
             self.make(EREN_PROGRAMS)
+            if before:  # what the user works on stays the present project
+                self._save((*before, *(one for one in self.projects() if one not in before)))
         elif make and not any(self._is_programs(one.folder) for one in self.projects()):
-            self.add(str(folder))
+            if len(self.projects()) >= MOST_PROJECTS:
+                raise CodeProblem(_TOO_MANY)
+            self._save((*self.projects(), Project(str(self._allowed(folder)))))  # at the end: what the user works on stays the present one
         return self._allowed(folder)
 
-    def _programs_project(self) -> str:
+    def programs_project(self) -> str:
+        """Return the folder of the project with EREN's programs, as it is in the list."""
         if self.programs_place(make=False) is None:
             raise CodeProblem(GONE)
         self.programs_place(make=True)  # it may have been taken off the list; the programs are still there
@@ -310,7 +317,7 @@ class CodeProjects:
     def program_key(self, name: str) -> int:
         """Return the number of the ``main.py`` of one program."""
         way = os.path.join(name if name == TRY else good_name(name), MAIN)
-        project = self._programs_project()
+        project = self.programs_project()
         if not self._inside(project, way).is_file():
             raise CodeProblem(GONE)
         return self.number(project, way)
@@ -343,10 +350,42 @@ class CodeProjects:
         return self.number(now[0].folder), self.number(now[0].folder, now[0].recent[0]) if now[0].recent else 0
 
     def shown(self, key: int) -> None:
-        """The user looks at this file now."""
+        """The user looks at this file now; its project is the present one, also if a tab of another project was in front before."""
         folder, way = self._known(key)
         if way:
-            self._remember(folder, way)
+            with self._lock:
+                self._use(Path(folder))
+                self._remember(folder, way)
+
+    def place(self, project: str, way: str) -> Path:
+        """Return the real path of a file of a chosen project, also of one that is not there yet; it must lie inside. Raises ``CodeProblem``."""
+        parts = Path(way).parts
+        if not parts or any(good_name(part) != part for part in parts):
+            raise CodeProblem("Windows cannot use this name.")
+        path = self._inside(project, way)
+        if path.is_file() and path.stat().st_nlink > 1:
+            raise CodeProblem("This file has a second name in another place, so KYRON does not change it.")
+        return path
+
+    def split(self, key: int) -> tuple[str, str]:
+        """Return the project's folder and the way below it for a number."""
+        return self._known(key)
+
+    def forget_files(self, project: str, below: str) -> None:
+        """A file or folder was removed: it is in no list any more."""
+        with self._lock:
+            self._save(tuple(replace(one, recent=tuple(way for way in one.recent if way != below and not way.startswith(below + os.sep))) if one.folder == project else one
+                             for one in self.projects()))
+
+    def run_again_only_after_a_yes(self, project: str) -> None:
+        """EREN has changed the code of a project of the user: what they have agreed to run was the code before."""
+        with self._lock:
+            self._save(tuple(replace(one, runs=False) if one.folder == project else one for one in self.projects()))
+
+    def ways_below(self, project: str, below: str) -> Iterator[str]:
+        """Return the ways of all files of a project, or of one folder in it, without the machinery and without links."""
+        start = below + os.sep if below else ""
+        return (way for way in self._ways(project, below) if way.startswith(start))
 
     def behind(self, key: int) -> tuple[Path, Path | None]:
         """Return the project's folder and the file behind a number; ``None`` for the project itself."""
@@ -390,18 +429,18 @@ class CodeProjects:
         wanted = name.lower().replace("/", "\\")
         return tuple(self.number(folder, way) for way in self._ways(folder) if wanted in (way.lower(), way.lower().rpartition("\\")[2]))
 
-    def python_files(self, key: int, most: int) -> Iterator[tuple[int, str, str]]:
-        """Return number, way and text of the project's Python files, not more than ``most``."""
+    def python_files(self, key: int, most: int, below: str = "") -> Iterator[tuple[int, str, str]]:
+        """Return number, way and text of the project's Python files, or of those in the folder ``below``, not more than ``most``."""
         folder, _ = self._known(key)
-        for way in itertools.islice((way for way in self._ways(folder) if way.lower().endswith((".py", ".pyw"))), most):
+        for way in itertools.islice((way for way in self.ways_below(folder, below) if way.lower().endswith((".py", ".pyw"))), most):
             try:
                 yield self.number(folder, way), way, _content(self._inside(folder, way)).decode("utf-8-sig")
             except (CodeProblem, UnicodeDecodeError):
                 continue
 
-    def _ways(self, folder: str) -> Iterator[str]:
+    def _ways(self, folder: str, below: str = "") -> Iterator[str]:
         """Return the ways of all files, without the machinery and without links."""
-        waiting, seen = [""], 0
+        waiting, seen = [below], 0
         while waiting:
             way = waiting.pop(0)
             try:
@@ -461,6 +500,10 @@ class CodeProjects:
             one = one or Project(text)
             self._save((one, *(other for other in now if other is not one)))
             return self.number(one.folder)
+
+    def programs_folder(self) -> Path:
+        """Return where EREN's programs belong, whether it is there or not."""
+        return self._allowed(self._new / EREN_PROGRAMS)
 
     def _remember(self, folder: str, way: str) -> None:
         with self._lock:

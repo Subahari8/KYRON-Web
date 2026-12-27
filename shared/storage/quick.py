@@ -1,21 +1,30 @@
-"""The user's own quick messages, the buttons of the conversation (Web QM-1): one small file, replaced as a whole.
+"""The message buttons of every workspace (Web QM-1, QM-4): one small file, replaced as a whole.
 
-They are the user's own words, so nothing of them is logged. A file that cannot be used never stops KYRON: it is kept beside
-the new one, and the first messages count again.
+Only what the user has changed is kept; for every other workspace the first buttons count, which are made here. They are the user's own
+words, so nothing of them is logged. A file that cannot be used never stops KYRON: it is kept beside the new one.
 """
 
 from __future__ import annotations
 
 import json
 import os
+from collections.abc import Mapping
 from pathlib import Path
 
 from shared.storage.safe_file import write_safely
 
-FORMAT = 1
-PLACES = 6  # Alt+1 to Alt+6; an empty text is a place without a button
+FORMAT = 2
+PLACES = 9  # Alt+1 to Alt+9; an empty text is a place without a button
 LONGEST = 200  # characters
-FIRST = ("Check your health", "Show recent files", "Show my downloads", "Gaming mode", "Normal mode", "Mute")
+FIRST: dict[str, tuple[str, ...]] = {  # what makes sense there, and only what EREN really can do
+    "home": ("Check your health", "Show recent files", "Show my downloads", "Show my programs", "Gaming mode", "Normal mode", "Mute"),
+    "create": ("Show recent videos", "Show recent images", "Open OpenShot", "Show my references", "Open my E workspace", "Creation mode"),
+    "develop": ("Run it", "Stop the program", "What is wrong here?", "Go back", "Which files are open", "Show my programs"),
+    "record": ("Open OBS", "Show recent videos", "Creation mode", "What is the volume", "Quiet mode"),
+    "learn": ("Show my references", "Take my shared files", "What have you learned?", "Open the galaxy"),
+    "projects": ("Show my programs", "Show recent files", "Open my C workspace", "Open my E workspace"),
+    "system": ("Check your health", "How busy is my computer?", "Show my windows", "Organise my downloads", "Which mode is on", "Shut down my PC"),
+}
 
 
 class QuickStore:
@@ -25,8 +34,8 @@ class QuickStore:
         """Use ``path``; nothing is read or written yet."""
         self._path = path
 
-    def load(self) -> tuple[str, ...]:
-        """Return the messages; an unusable file is set aside.
+    def load(self) -> dict[str, tuple[str, ...]]:
+        """Return the messages of the workspaces that the user has changed; an unusable file is set aside.
 
         Raises:
             OSError: If the file exists but cannot be read or set aside now.
@@ -34,19 +43,22 @@ class QuickStore:
         try:
             content = self._path.read_bytes()
         except FileNotFoundError:
-            return FIRST
+            return {}
         try:
             data = json.loads(content.decode("utf-8"))
-            if data["format"] != FORMAT:
+            if data["format"] == 1:  # until QM-4 the same six stood everywhere; now they are those of Home
+                old = checked([*data["messages"], *[""] * (PLACES - len(data["messages"]))])
+                return {"home": old}
+            if data["format"] != FORMAT or not isinstance(data["places"], dict) or not set(data["places"]) <= set(FIRST):
                 raise ValueError("another format")
-            return checked(data["messages"])
+            return {place: checked(messages) for place, messages in data["places"].items()}
         except (ValueError, KeyError, TypeError, RecursionError):
             os.rename(self._path, self._free_name())  # on Windows this never replaces a file
-            return FIRST
+            return {}
 
-    def save(self, messages: tuple[str, ...]) -> None:
+    def save(self, places: Mapping[str, tuple[str, ...]]) -> None:
         """Replace the file. Raises ``OSError`` if that fails; the file is then as it was."""
-        write_safely(self._path, json.dumps({"format": FORMAT, "messages": messages}, ensure_ascii=False, indent=1).encode("utf-8"))
+        write_safely(self._path, json.dumps({"format": FORMAT, "places": dict(places)}, ensure_ascii=False, indent=1).encode("utf-8"))
 
     def _free_name(self) -> Path:
         number = 1
@@ -63,3 +75,8 @@ def checked(messages: object) -> tuple[str, ...]:
     if any(len(one) > LONGEST for one in found):
         raise ValueError("too long")
     return found
+
+
+def filled(messages: tuple[str, ...]) -> tuple[str, ...]:
+    """Return ``messages`` with an empty text for every place without a button."""
+    return (*messages, *[""] * (PLACES - len(messages)))

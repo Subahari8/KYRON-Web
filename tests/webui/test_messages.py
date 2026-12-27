@@ -69,9 +69,17 @@ class FakeEren:
 
     def quick(self, what: str) -> dict:
         import json
+
+        from shared.storage.quick import FIRST, filled
+        self.buttons = getattr(self, "buttons", {place: filled(first) for place, first in FIRST.items()})
         if what != "show":
-            self.buttons = json.loads(what)
-        return {"messages": getattr(self, "buttons", ["Check your health", "Show recent files", "Show my downloads", "Gaming mode", "Normal mode", "Mute"]), "told": getattr(self, "quick_told", "")}
+            wish = json.loads(what)
+            self.buttons[wish["place"]] = wish["messages"] or filled(FIRST[wish["place"]])
+        return {"places": self.buttons, "told": getattr(self, "quick_told", "")}
+
+    def offers(self, message: str) -> tuple[str, ...]:
+        from eren.core.web_offers import offers
+        return offers(message)
 
     def add_ai_observer(self, observer) -> None:
         self.model_observers.append(observer)
