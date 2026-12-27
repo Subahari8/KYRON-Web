@@ -365,7 +365,8 @@ def test_t09_source_limits() -> None:
         assert ("QTimer" in names) is (name == "single_instance")  # only the one-shot message limit
     assert "setSingleShot" in _names(NEW_FILES["single_instance"])
     everything = [p for folder in ("desktop", "eren", "integrations", "shared") for p in (REPO_ROOT / folder).rglob("*.py")]
-    assert [p.name for p in everything if "winreg" in _names(p)] == ["launch_at_login.py"]
+    # the second one since Web SY-3 (Owner decision of 2026-12-27): it writes only whether a startup entry of the user is on, see tests/integrations/test_windows_computer.py
+    assert [p.relative_to(REPO_ROOT).as_posix() for p in everything if "winreg" in _names(p)] == ["desktop/system/launch_at_login.py", "integrations/windows/computer.py"]
     assert [p.name for p in everything if "QLocalServer" in _names(p)] == ["single_instance.py"]
 
 
