@@ -265,15 +265,15 @@
           </svg>
           <div class="words"><h1 id="h-record">Recording Hub</h1><p>Capture. Create. (Streaming planned for later)</p></div>
           <div class="facts">
-            <div class="fact"><h3>Recording status</h3><b class="state">Not connected</b><dl><div><dt>File size</dt><dd>None</dd></div><div><dt>Frame rate</dt><dd>None</dd></div></dl></div>
-            <div class="fact"><h3>Session info</h3><dl><div><dt>Project</dt><dd>None</dd></div><div><dt>Scene</dt><dd>None</dd></div><div><dt>Resolution</dt><dd>None</dd></div><div><dt>Frame rate</dt><dd>None</dd></div></dl></div>
-            <div class="fact"><h3>Next step</h3><b>Connect OBS Studio</b><small>KYRON cannot start a recording yet.</small><div class="pair"><button type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-dot"/></svg>Start recording</button><span class="soon">Coming soon</span></div></div>
+            <div class="fact"><h3>Recording status</h3><b class="state" id="rec-state">Not connected</b><dl><div><dt>Time</dt><dd id="rec-time">None</dd></div><div><dt>File size</dt><dd id="rec-size">None</dd></div></dl></div>
+            <div class="fact"><h3>Session info</h3><dl><div><dt>Project</dt><dd id="rec-project">None</dd></div><div><dt>Scene</dt><dd id="rec-scene">None</dd></div><div><dt>Resolution</dt><dd id="rec-shape">None</dd></div><div><dt>Drive</dt><dd id="rec-free">None</dd></div></dl></div>
+            <div class="fact"><h3>Next step</h3><b id="rec-next">Open OBS Studio</b><small id="rec-hint">EREN can do it for you.</small><div class="pair"><button type="button" id="rec-start"><svg class="icon" aria-hidden="true"><use href="#i-dot"/></svg><span>Get ready</span></button></div></div>
           </div>
         </div>
         <div class="row r-record">
           <section>
-            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg>Preview</h2><span class="soon">Coming soon</span></header>
-            <div class="screen"><svg class="waves" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="wav-edge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4A3BFF"/><stop offset=".5" stop-color="#5B2FE0" stop-opacity=".25"/><stop offset="1" stop-color="#D44BFF"/></linearGradient></defs><g fill="none" stroke="url(#wav-edge)" stroke-width="1.5"><path d="M0 20C130 60 200 150 330 150S480 90 600 4" stroke-opacity="0.75"/><path d="M0 29C130 73 200 152 330 151S480 101 600 17" stroke-opacity="0.67"/><path d="M0 38C130 86 200 154 330 152S480 112 600 30" stroke-opacity="0.59"/><path d="M0 47C130 99 200 156 330 153S480 123 600 43" stroke-opacity="0.51"/><path d="M0 56C130 112 200 158 330 154S480 134 600 56" stroke-opacity="0.43"/><path d="M0 65C130 125 200 160 330 155S480 145 600 69" stroke-opacity="0.35"/><path d="M0 74C130 138 200 162 330 156S480 156 600 82" stroke-opacity="0.27"/><path d="M0 83C130 151 200 164 330 157S480 167 600 95" stroke-opacity="0.19"/></g><path d="M0 40C130 90 200 158 330 158S480 130 600 30V160H0z" fill="url(#wav-edge)" fill-opacity=".16"/></svg><div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-playing"/></svg><p>No picture yet.</p><p>OBS Studio is not connected.</p></div></div>
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg>Preview</h2></header>
+            <div class="screen" id="rec-screen"><svg class="waves" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="wav-edge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4A3BFF"/><stop offset=".5" stop-color="#5B2FE0" stop-opacity=".25"/><stop offset="1" stop-color="#D44BFF"/></linearGradient></defs><g fill="none" stroke="url(#wav-edge)" stroke-width="1.5"><path d="M0 20C130 60 200 150 330 150S480 90 600 4" stroke-opacity="0.75"/><path d="M0 29C130 73 200 152 330 151S480 101 600 17" stroke-opacity="0.67"/><path d="M0 38C130 86 200 154 330 152S480 112 600 30" stroke-opacity="0.59"/><path d="M0 47C130 99 200 156 330 153S480 123 600 43" stroke-opacity="0.51"/><path d="M0 56C130 112 200 158 330 154S480 134 600 56" stroke-opacity="0.43"/><path d="M0 65C130 125 200 160 330 155S480 145 600 69" stroke-opacity="0.35"/><path d="M0 74C130 138 200 162 330 156S480 156 600 82" stroke-opacity="0.27"/><path d="M0 83C130 151 200 164 330 157S480 167 600 95" stroke-opacity="0.19"/></g><path d="M0 40C130 90 200 158 330 158S480 130 600 30V160H0z" fill="url(#wav-edge)" fill-opacity=".16"/></svg><div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-playing"/></svg><p>No picture yet.</p><p id="rec-no-picture">OBS Studio is not connected.</p></div></div>
           </section>
           <section>
             <header><h2><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg>Audio mixer</h2><span class="soon">Coming soon</span></header>
@@ -284,20 +284,13 @@
             <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><p>No sources yet.</p><p>Webcam, screen, windows and pictures will be listed here.</p></div>
           </section>
           <section>
-            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-bars"/></svg>Recording metrics</h2><span class="soon">Coming soon</span></header>
-            <dl class="cells"><div><dt>CPU usage</dt><dd>Not measured</dd></div><div><dt>GPU usage</dt><dd>Not measured</dd></div><div><dt>Memory usage</dt><dd>Not measured</dd></div><div><dt>Disk space</dt><dd>Not measured</dd></div><div><dt>Dropped frames</dt><dd>Not measured</dd></div><div><dt>Bitrate</dt><dd>Not measured</dd></div><div><dt>Recording quality</dt><dd>Not measured</dd></div><div><dt>Average FPS</dt><dd>Not measured</dd></div></dl>
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-bars"/></svg>Recording metrics</h2></header>
+            <dl class="cells"><div><dt>OBS, processor</dt><dd id="rec-cpu">Not measured</dd></div><div><dt>OBS, memory</dt><dd id="rec-ram">Not measured</dd></div><div><dt>Free on the drive</dt><dd id="rec-room">Not measured</dd></div><div><dt>Lost pictures</dt><dd id="rec-lost">Not measured</dd></div><div><dt>Data a second</dt><dd id="rec-rate">Not measured</dd></div><div><dt>Pictures a second</dt><dd id="rec-fps">Not measured</dd></div></dl>
           </section>
           <section>
-            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Quick actions</h2><span class="soon">Coming soon</span></header>
-            <ul class="items"><li><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg>Studio mode</li><li><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg>Settings</li><li><svg class="icon" aria-hidden="true"><use href="#i-import"/></svg>Output settings</li><li><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg>Audio settings</li><li><svg class="icon" aria-hidden="true"><use href="#i-cam"/></svg>Start virtual camera</li><li><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg>Open recording folder</li></ul>
-          </section>
-          <section>
-            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Recording schedule</h2><span class="soon">Coming soon</span></header>
-            <div class="calm"><b>No scheduled recordings.</b><p>Plan your recordings in advance.</p></div>
-          </section>
-          <section>
-            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-pdf"/></svg>Export presets</h2><span class="soon">Coming soon</span></header>
-            <ul class="items two"><li><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>YouTube video</li><li><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>YouTube Shorts</li><li><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>Instagram Reels</li><li><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg>Custom export</li></ul>
+            <header><h2><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg>Marks</h2></header>
+            <div class="notes-line"><input id="rec-note" type="text" maxlength="100" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" writingsuggestions="false" placeholder="Note for the mark, if you want one" aria-label="Note for the mark"><button type="button" class="small" id="rec-mark" disabled>Mark this</button><button type="button" class="small" id="rec-private" disabled>Private from here</button></div>
+            <ul class="starts" id="rec-marks" hidden></ul><p id="rec-no-marks">None yet. While something is recorded, your marks are listed here.</p>
           </section>
         </div>
       </section>
@@ -630,10 +623,10 @@
       <section><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><h3>Next steps</h3><p>They will follow from your missions.</p></section>
     </div>
     <div id="missions-record" hidden>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-record"/></svg><h3>Record control</h3><div class="fill"><div class="three"><button type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-dot"/></svg>Start / stop</button><button type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg>Pause</button><button type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg>Save marker</button></div><p>OBS Studio is not connected.</p></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-record"/></svg><h3>Record control</h3><div class="fill"><div class="three"><button type="button" id="rec-main"><svg class="icon" aria-hidden="true"><use href="#i-dot"/></svg><span>Get ready</span></button><button type="button" id="rec-pause" disabled><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg><span>Pause</span></button><button type="button" id="rec-flag" disabled><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg>Mark</button></div><p id="rec-told" role="status">OBS Studio is not connected.</p></div></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg><h3>Scene management</h3><div class="fill"><dl class="rows"><div><dt>Gameplay and webcam</dt><dd>Coming soon</dd></div><div><dt>Gameplay only</dt><dd>Coming soon</dd></div><div><dt>Webcam only</dt><dd>Coming soon</dd></div><div><dt>Desktop only</dt><dd>Coming soon</dd></div></dl></div></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg><h3>Audio levels</h3><div class="fill"><ul class="levels"><li><i aria-hidden="true"></i>Desktop</li><li><i aria-hidden="true"></i>Mic</li><li><i aria-hidden="true"></i>Webcam</li><li><i aria-hidden="true"></i>System</li></ul><p>Not measured</p></div></section>
-      <section id="recent-recordings"><svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg><h3>Recent recordings</h3><div class="fill"><p>None yet. Your finished recordings will be listed here.</p></div></section>
+      <section id="recent-recordings"><svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg><h3>Recent recordings</h3><div class="fill"><ul class="starts" id="rec-list" hidden></ul><p id="rec-none">None yet. Your finished recordings will be listed here.</p></div></section>
     </div>
     <div id="missions-projects" hidden>
       <section><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><h3>Project details</h3><div class="fill"><dl class="rows"><div><dt>Name</dt><dd id="project-name">None yet</dd></div><div><dt>Kind</dt><dd id="project-kind">None yet</dd></div><div><dt>Begun</dt><dd id="project-begun">None yet</dd></div><div><dt>Size</dt><dd id="project-size">Not measured</dd></div><div><dt>Status</dt><dd id="project-state">None yet</dd></div><div><dt>Steps</dt><dd id="project-steps">None yet</dd></div></dl></div></section>
@@ -657,6 +650,7 @@
   <footer>
     <span id="core"><i class="dot" aria-hidden="true"></i>Core: <b>Unknown</b></span>
     <span id="model">AI model: <b>Not connected</b></span>
+    <span id="rec-sign" hidden></span>
     <span id="mode">Mode: <b>Unknown</b></span>
     <button type="button" id="news" hidden>New answer from EREN: Ctrl+K</button>
     <span class="where">Only on this computer, 127.0.0.1:4710</span>

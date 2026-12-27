@@ -35,6 +35,7 @@ from eren.engines.apps import (
     ENGINE,
     OPEN,
     OPEN_ANOTHER,
+    OPEN_HIDDEN,
     SWITCH,
     Applications,
     AppsView,
@@ -73,6 +74,15 @@ NO = re.compile(r"(?:no|nope|nah|cancel|stop|never ?mind|leave it|forget it|don'
 _SWITCH = re.compile(r"(?:please )?(?:switch|switch (?:to )?(?:it|that|the (?:existing|open|old) (?:one|window))|"
                      r"(?:the |use the )?(?:existing|open|old)(?: one| window)?)(?: please)?", re.IGNORECASE)
 _ANOTHER = re.compile(r"(?:please )?(?:open )?(?:a |an )?(?:new|another|second)(?: one| window)?(?: please)?", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class AppNow:
+    """One application now, for another part of EREN."""
+
+    on: bool
+    closed: bool
+    obstacle: str = ""
 
 
 @dataclass(frozen=True)
@@ -152,6 +162,23 @@ class AppControl:
         """KYRON stops: wait for nothing any more."""
         self._closing.set()
         self._applications.close()
+
+    def state(self, app: str) -> AppNow:
+        """Return whether an application may be opened, is open, and what stands in the way; from any thread."""
+        obstacle = self._applications.obstacle(app) or self._applications.settings_problem()
+        now, hidden = self._applications.now(app) if not obstacle else (Now.CLOSED, "")
+        return AppNow(self._applications.is_on(app), now is Now.CLOSED, obstacle or (hidden if now is Now.NOT_VISIBLE else ""))
+
+    def turn_on_and_start(self, app: str) -> str:
+        """After a yes to exactly this: turn the application ON and, if it is closed, start it in the background; return why that did not work, or an empty text."""
+        try:
+            self._applications.set_on(app, True)
+        except SettingsProblem as problem:
+            return NOT_CHANGED.format(problem=problem)
+        if not self.state(app).closed:
+            return ""
+        opened = self._mission(OPEN_HIDDEN, _Wanted(app))
+        return "" if opened.reason == "completed" else opened.message
 
     def drop_question(self) -> None:
         """Another part of EREN has taken the message, so it was no answer."""
@@ -247,7 +274,7 @@ class AppControl:
     def _mission(self, what: str, wanted: _Wanted) -> AppAnswer:
         """Hand one action over and wait for what the executor has seen."""
         name = APPS[wanted.app]
-        title = {OPEN: f"Open {name}", OPEN_ANOTHER: f"Open another window of {name}", SWITCH: f"Switch to {name}"}[what]
+        title = {OPEN: f"Open {name}", OPEN_ANOTHER: f"Open another window of {name}", OPEN_HIDDEN: f"Start {name} in the background", SWITCH: f"Switch to {name}"}[what]
         action = Action(ENGINE, what, (("app", wanted.app),))
         with self._stoppable() as stop:
             try:

@@ -94,6 +94,7 @@ class Updates:
     notes: int = 0  # and about their notes and collections
     cards: int = 0  # changes with every change of a flashcard
     computer: int = 0  # changes with every measured folder and every switched startup app
+    recording: int = 0  # changes when a recording begins, pauses, ends or gets a mark
 
 
 class Messages:
@@ -113,7 +114,7 @@ class Messages:
         self._missions = self._health = self._experience = self._code = 0
         self._place: tuple[int, str] = (0, "")
         self._go: tuple[int, str] = (0, "")
-        self._cards = self._own_notes = self._computer = self._own_cards = 0
+        self._cards = self._own_notes = self._computer = self._own_cards = self._recording = 0
         self._model = ModelStatus()
         self._closing = False
         eren.add_observer(self)
@@ -277,7 +278,7 @@ class Messages:
                            self._state.value, self._model, after < self._dropped, self._closing, self._step, self._news, self._mode,
                            getattr(self._eren, "speaks", lambda: False)(),
                            getattr(self._eren, "speaking_problem", lambda: "Voice is not available.")(),
-                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions, self._health, self._experience, *self._place, self._code, *self._go, self._cards, self._own_notes, self._own_cards, self._computer)
+                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions, self._health, self._experience, *self._place, self._code, *self._go, self._cards, self._own_notes, self._own_cards, self._computer, self._recording)
 
     def close(self) -> None:
         """Free all waiting pages at once and take no more messages; may be called again."""
@@ -297,9 +298,9 @@ class Messages:
             now = (status.state, step, mode, alert, getattr(self._eren, "health_news", int)(), getattr(self._eren, "experience_news", int)(),
                    getattr(self._eren, "place_to_show", lambda: (0, ""))(), getattr(self._eren, "code_news", int)(),
                    getattr(self._eren, "place_to_go", lambda: (0, ""))(), getattr(self._eren, "project_news", int)(),
-                   getattr(self._eren, "note_news", int)(), getattr(self._eren, "computer_news", int)(), getattr(self._eren, "card_news", int)())
-            if now != (self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place, self._code, self._go, self._cards, self._own_notes, self._computer, self._own_cards) and self._state is not FacadeState.STOPPED:
-                self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place, self._code, self._go, self._cards, self._own_notes, self._computer, self._own_cards = now
+                   getattr(self._eren, "note_news", int)(), getattr(self._eren, "computer_news", int)(), getattr(self._eren, "card_news", int)(), getattr(self._eren, "recording_news", int)())
+            if now != (self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place, self._code, self._go, self._cards, self._own_notes, self._computer, self._own_cards, self._recording) and self._state is not FacadeState.STOPPED:
+                self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place, self._code, self._go, self._cards, self._own_notes, self._computer, self._own_cards, self._recording = now
                 self._latest += 1
                 self._changed.notify_all()
 

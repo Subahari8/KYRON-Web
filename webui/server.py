@@ -310,7 +310,7 @@ class LocalServer:
                 raise Refused(400, "The content is not as expected.")
             return _json(self._messages.system() if route is Route.SYSTEM else self._messages.missions())
         if route is Route.PICTURE:
-            return _Content("image/png", self._messages.picture(value))
+            return _Content("image/jpeg" if value == 0 else "image/png", self._messages.picture(value))
         if route in (Route.STARS, Route.KNOWLEDGE, Route.OPEN_ITEM, Route.MAKE_FOLDERS, Route.DESCRIBE):
             return self._galaxy(route, value)
         if route is Route.EXPERIENCE:

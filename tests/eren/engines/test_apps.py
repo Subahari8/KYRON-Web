@@ -237,10 +237,10 @@ def test_the_executor_can_only_open_and_switch(all_on, tmp_path, what):
 
 
 @pytest.mark.parametrize("kind", Launch)
-def test_every_outcome_is_allowed_and_only_a_window_or_an_address_is_a_success(kind):
+def test_every_outcome_is_allowed_and_only_a_window_an_address_or_a_hidden_start_is_a_success(kind):
     result = told("Invented", LaunchResult(kind, 193))
     assert result.is_allowed() and "Invented" in result.message
-    assert result.completed is (kind in (Launch.WINDOW, Launch.HANDED_OVER))
+    assert result.completed is (kind in (Launch.WINDOW, Launch.HANDED_OVER, Launch.HIDDEN))
 
 
 def test_failures_are_told_apart():

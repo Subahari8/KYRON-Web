@@ -167,6 +167,19 @@ class ObsConnection:
             raise
         return response if isinstance(response, dict) else {}
 
+    def ask(self, request: str) -> dict:
+        """Send one request without values and return the answer; for ``integrations.obs.line``, which has the fixed list."""
+        return self._send(request)
+
+    def profile_value(self, category: str, name: str) -> object:
+        """Return one setting of the present profile; it is only read."""
+        return self._send("GetProfileParameter", {"parameterCategory": category, "parameterName": name}).get("parameterValue")
+
+    def screenshot(self, scene: str, width: int, height: int) -> str:
+        """Return a small picture of a scene as OBS gives it: a data address."""
+        value = self._send("GetSourceScreenshot", {"sourceName": scene, "imageFormat": "jpg", "imageWidth": width, "imageHeight": height, "imageCompressionQuality": 60}).get("imageData")
+        return value if isinstance(value, str) else ""
+
     def recording_active(self) -> bool:
         return bool(self._send("GetRecordStatus").get("outputActive"))
 
@@ -211,13 +224,16 @@ class ObsClient:
         password: Callable[[], str | None] = read_password,
         logging_safe: Callable[[], bool] = library_logging_is_safe,
         timeout: float = TIMEOUT_SECONDS,
+        settings: ObsSettings | None = None,
     ) -> None:
-        """Use ``settings_path`` (default: the per-user ``obs.json``); construction performs no I/O."""
-        self._settings_path = settings_path
+        """Use ``settings_path`` (default: the per-user ``obs.json``), or fixed ``settings`` without any file; construction performs no I/O."""
+        self._settings_path, self._fixed = settings_path, settings
         self._connect, self._password, self._logging_safe, self._timeout = connect, password, logging_safe, timeout
 
     def settings(self) -> ObsSettings:
         """The current non-secret settings (read at every call)."""
+        if self._fixed is not None:
+            return self._fixed
         return load_settings(self._settings_path if self._settings_path is not None else default_settings_path())
 
     @contextmanager

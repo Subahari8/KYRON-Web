@@ -71,6 +71,7 @@ class Program:
     comes_back: bool = False  # running without a window, it shows one itself when it is started again: never a second one
     hands_over: bool = False  # the started file ends at once, also with an error code, and another process shows the window
     seconds: float = WINDOW_SECONDS
+    hidden: tuple[str, ...] = ()  # the arguments with which it starts without a window, beside the clock
 
 
 PROGRAMS: MappingProxyType[str, Program] = MappingProxyType({
@@ -80,7 +81,7 @@ PROGRAMS: MappingProxyType[str, Program] = MappingProxyType({
     "brave": Program(((Folder.PROGRAMS, r"BraveSoftware\Brave-Browser\Application\brave.exe"),
                       (Folder.USER, r"BraveSoftware\Brave-Browser\Application\brave.exe")),
                      another=("--new-window",), comes_back=True),
-    "obs": Program(((Folder.PROGRAMS, r"obs-studio\bin\64bit\obs64.exe"),), seconds=SLOW_SECONDS),
+    "obs": Program(((Folder.PROGRAMS, r"obs-studio\bin\64bit\obs64.exe"),), seconds=SLOW_SECONDS, hidden=("--minimize-to-tray",)),
     "vscode": Program(((Folder.USER, r"Programs\Microsoft VS Code\Code.exe"),
                        (Folder.PROGRAMS, r"Microsoft VS Code\Code.exe")),
                       another=("--new-window",), comes_back=True),
@@ -135,6 +136,7 @@ class Launch(Enum):
     WINDOW = "window"  # a new window of the program appeared
     NO_WINDOW = "no window"  # started, but no new window was seen in time
     HANDED_OVER = "handed over"  # an address was given to the browser; whether a page came is not known
+    HIDDEN = "hidden"  # it was started without a window, as it was asked to
     MESSAGE = "message"  # only a message or start window appeared, not the main window
     ENDED = "ended"  # the program ended with an error before it showed a window
     MISSING = "missing"
@@ -227,7 +229,7 @@ class Programs:
         return PROGRAMS[name].comes_back
 
     def start(self, name: str, *, another: bool = False, address: str | None = None,
-              stop: threading.Event | None = None) -> LaunchResult:
+              stop: threading.Event | None = None, hidden: bool = False) -> LaunchResult:
         """Start ``name`` and wait until it shows a new main window. Never raises for what Windows refuses.
 
         Args:
@@ -236,6 +238,7 @@ class Programs:
             address: A web address, for Brave only.
             stop: Set by another thread if the user does not want to wait any more. It ends the waiting, and prevents a
                 start that has not been made; it never ends a program.
+            hidden: Start it without a window, beside the clock; only for those that can do it.
 
         Raises:
             KeyError: If ``name`` is not an approved application.
@@ -244,6 +247,8 @@ class Programs:
         program = PROGRAMS[name]
         if another and program.another is None:
             raise ValueError("this application has no other window")
+        if hidden and not program.hidden:
+            raise ValueError("this application needs its window")
         if address is not None and (name != "brave" or not address.startswith("https://")):
             raise ValueError("this is no address for this application")
         presence, path = self._find(program)
@@ -258,12 +263,14 @@ class Programs:
             if path is None:
                 process = self._windows.activate(program.store)
             else:
-                arguments = [address] if address is not None else list(program.another or ()) if another else []
+                arguments = [address] if address is not None else list(program.another or ()) if another else list(program.hidden) if hidden else []
                 process = self._windows.spawn(path, arguments)
         except OSError as error:
             return self._done(name, _refused_by_windows(error.winerror or 0))
         if address is not None:
             return self._done(name, LaunchResult(Launch.HANDED_OVER))  # a new tab is no new window: nothing to wait for
+        if hidden:
+            return self._done(name, LaunchResult(Launch.HIDDEN))
         return self._done(name, self._wait(program, path, before, process, stop or threading.Event()))
 
     def show_code(self, folder: Path, file: Path | None, line: int) -> bool:

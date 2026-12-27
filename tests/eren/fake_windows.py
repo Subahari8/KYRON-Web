@@ -86,7 +86,9 @@ class FakeWindows:
         self.started.append((what, arguments))
         if self.error is not None:
             raise self.error
-        if self.shows and not any(one.startswith("https://") for one in arguments):
+        if "--minimize-to-tray" in arguments and path is not None:
+            self.background.append(path)
+        elif self.shows and not any(one.startswith("https://") for one in arguments):
             kind = "CabinetWClass" if path and path.name == "explorer.exe" else "Invented"
             if self.shows_late:
                 self.waiting = (path, identity, kind)

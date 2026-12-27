@@ -73,6 +73,8 @@ class FakeEren:
             return self.own_projects(what[9:]) if hasattr(self, "own_projects") else {"projects": [], "present": 0, "chosen": None, "events": [], "month": 0, "told": ""}
         if what.startswith("details "):
             return self.own_details(what[8:]) if hasattr(self, "own_details") else {"told": ""}
+        if what.startswith("record "):
+            return self.own_recording(what[7:]) if hasattr(self, "own_recording") else {"told": ""}
         if what.startswith("cards "):
             return self.own_cards(what[6:]) if hasattr(self, "own_cards") else {"cards": [], "queue": [], "removed": [], "told": ""}
         if what.startswith("computer "):
@@ -83,6 +85,9 @@ class FakeEren:
 
     def card_news(self) -> int:
         return getattr(self, "flash_number", 0)
+
+    def recording_news(self) -> int:
+        return getattr(self, "recording_number", 0)
 
     def computer_news(self) -> int:
         return getattr(self, "computer_number", 0)

@@ -333,8 +333,8 @@ main { grid-area: main; position: relative; min-width: 0; min-height: 0; display
 /* rows of sections: Record, Projects, System and Learn */
 .row { flex: 1 0 auto; display: grid; gap: 8px; margin-top: 8px; }
 /* Record: a large picture, below it two sections, and four beside them */
-.r-record { grid-template: auto auto auto auto / 382fr 258fr 335fr; grid-template-areas: "preview preview mixer" "preview preview sources" "metrics quick schedule" "metrics quick presets"; }
-.r-record > :nth-child(1) { grid-area: preview; } .r-record > :nth-child(2) { grid-area: mixer; } .r-record > :nth-child(3) { grid-area: sources; } .r-record > :nth-child(4) { grid-area: metrics; } .r-record > :nth-child(5) { grid-area: quick; } .r-record > :nth-child(6) { grid-area: schedule; } .r-record > :nth-child(7) { grid-area: presets; }
+.r-record { grid-template: auto auto auto / 382fr 258fr 335fr; grid-template-areas: "preview preview mixer" "preview preview sources" "metrics marks marks"; }
+.r-record > :nth-child(1) { grid-area: preview; } .r-record > :nth-child(2) { grid-area: mixer; } .r-record > :nth-child(3) { grid-area: sources; } .r-record > :nth-child(4) { grid-area: metrics; } .r-record > :nth-child(5) { grid-area: marks; }
 .r-record > :first-child { border-color: #7B4BE8; box-shadow: 0 0 22px rgba(123, 75, 232, .3); }
 .r-projects-mid { grid-template-columns: 305fr 328fr 352fr; } .r-projects-low { grid-template-columns: 190fr 190fr 305fr 290fr; }
 .r-system-top { grid-template-columns: 512fr 452fr; } .r-system-mid { grid-template-columns: 300fr 320fr 335fr; } .r-system-low { grid-template-columns: 270fr 350fr 335fr; }
@@ -608,7 +608,7 @@ footer .dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px;
 #news { padding: 0 8px; border: 1px solid var(--cyan); border-radius: 4px; background: none; color: var(--cyan); }
 #notice { margin-left: auto; color: var(--amber); }
 
-@media (min-width: 1700px) and (min-height: 1000px) { .r-record { grid-template-rows: 250fr 170fr 96fr 120fr; } }
+@media (min-width: 1700px) and (min-height: 1000px) { .r-record { grid-template-rows: 250fr 170fr 216fr; } }
 /* The same content in less room. First: the headers get compact. */
 @media (max-width: 1500px), (max-height: 940px) {
   #create-hub { grid-template-columns: 158px minmax(0, 1fr) auto 146px; row-gap: 4px; padding: 7px 0; background: radial-gradient(circle at 79px 50%, #1A1158, transparent 150px), radial-gradient(circle at calc(100% - 73px) 50%, #151050, transparent 140px), var(--panel); }
@@ -650,7 +650,7 @@ footer .dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px;
   .items { gap: 1px; margin-top: 2px; font-size: 12px; } .items li { gap: 7px; } .items .icon { width: 14px; height: 14px; }
   .tiles { gap: 4px; margin-top: 4px; font-size: 11px; } .tiles li { padding: 3px 1px; gap: 1px; } .tiles .icon { width: 16px; height: 16px; }
   .under { margin-top: 4px; font-size: 13px; }
-  .r-record { grid-template-rows: auto auto auto auto; }
+  .r-record { grid-template-rows: auto auto auto; }
   .screen { margin-top: 4px; } .screen .empty .icon { display: block !important; width: 60px; height: 60px; } .screen .empty p { font-size: 17px !important; } .screen .empty p + p { font-size: 13px !important; }
   #place-record .row h2 { font-size: 14px; } .row h2:has(.icon) { gap: 7px; } .row h2 .icon { width: 16px; height: 16px; } .calm, .calm b { font-size: 12px; }
   .mixer { gap: 2px; } .mixer li { gap: 1px 9px; } .mixer .icon { width: 26px; height: 26px; padding: 5px; } .mixer b { font-size: 12px; } .mixer small { font-size: 11px; }
@@ -934,3 +934,9 @@ noscript { position: fixed; inset: 0; display: grid; place-items: center; backgr
 #place-system .rows dd[title]:not([title=""]) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #power-plans { flex: none; min-height: 0; margin: 6px 0 2px; } #power-plans li { padding: 1px 0; } #pc-problems[data-low], #place-system .fact b[data-low], #missions-system dd[data-low] { color: var(--amber); }
 #missions-system .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } #plan-line[hidden] { display: none; }
 @media (max-height: 800px) { #quick-tools .tiles button { padding: 1px; gap: 1px; font-size: 11px; line-height: 1.2; } #power-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; margin: 2px 0; } #power-plans[hidden] { display: none; } #power-plans li { font-size: 12px; } #power-plans button { padding: 0 6px; font-size: 11px; } }
+.r-record .cells { grid-template-columns: repeat(3, minmax(0, 1fr)); } .notes-line { display: flex; gap: 6px; margin-top: 8px; } .notes-line input { flex: 1; min-width: 0; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--inset); font: inherit; font-size: 13px; color: var(--text); } .notes-line button { white-space: nowrap; }
+#rec-no-marks { margin-top: 6px; font-size: 13px; color: var(--soft); } #rec-marks b { min-width: 52px; font-weight: 600; color: var(--text); } #rec-marks [data-kind="private"] span { color: var(--amber); }
+#rec-list { margin: 0; overflow: visible; } #rec-list li { flex-wrap: wrap; } #missions #recent-recordings .fill { align-self: start; max-height: 100%; overflow-y: auto; min-height: 0; } #missions #recent-recordings { flex: 1 1 0; min-height: 120px; grid-template-rows: auto minmax(0, 1fr); }
+#rec-start, .three button { cursor: pointer; } #rec-start { color: #FF9DB0; } #rec-start:hover, .three button:not(:disabled):hover { border-color: #FF4D6A; } .three button:not(:disabled) { color: var(--text); } #place-record .rows dd, #place-record .fact dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-recording="on"] .state::before { border-color: #FF4D6A; background: #FF4D6A; } body[data-recording="paused"] .state::before { border-color: var(--amber); } #rec-sign { color: #FF7D93; font-weight: 600; } #rec-sign[data-paused] { color: var(--amber); } #rec-lost[data-low], #rec-room[data-low] { color: var(--amber); }
+#rec-screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #05060F; }

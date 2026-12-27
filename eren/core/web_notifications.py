@@ -227,6 +227,10 @@ class Notifications:
         files = "A new file is" if count == 1 else f"{count} new files are"
         self.add(INFORMATION, "Shared Workspace", f"{files} in the Shared Workspace. Say \"take my shared files\" when I shall copy them into my space.")
 
+    def recording_told(self, text: str, good: bool) -> None:
+        """What the key for recording has led to; without any name."""
+        self.add(INFORMATION if good else WARNING, "Recording", text, every_time=True)
+
     def knowledge_unusable(self) -> None:
         """The descriptions of the references cannot be used."""
         self.add(WARNING, "Knowledge", "The descriptions of your references could not be used. An unreadable file was kept, nothing was overwritten. Your files are not affected.")

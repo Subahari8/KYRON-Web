@@ -57,6 +57,7 @@ from eren.core.web_power import PowerControl
 from eren.core.web_programs import ProgramControl
 from eren.core.web_projects import ProjectControl
 from eren.core.web_quick import QuickMessages
+from eren.core.web_recording import RecordControl
 from eren.core.web_research import Research
 from eren.core.web_sound import SoundControl
 from eren.core.web_steps import StepControl
@@ -77,6 +78,7 @@ from eren.engines.power import SystemPower
 from eren.engines.notes import Notes
 from eren.engines.programs import Programs
 from eren.engines.projects import UserProjects
+from eren.engines.recorder import Recorder
 from eren.engines.sound import SystemSound
 from eren.engines.system import SystemState
 from eren.engines.typing import SystemTyping
@@ -101,6 +103,7 @@ from shared.storage.flashcards import FlashcardStore
 from shared.storage.plans import PlanStore
 from shared.storage.projects import ProjectStore
 from shared.storage.quick import QuickStore
+from shared.storage.recordings import RecordingStore
 from shared.storage.user_projects import CardStore
 from shared.storage.file_index import FileIndex
 from shared.storage.games import GameListStore
@@ -167,6 +170,11 @@ def create_details(logs: Path) -> ComputerDetails:
     return ComputerDetails(logs, Path(r"E:\KYRON_WEB_BACKUPS") if not os.environ.get("KYRON_TEST_NO_PROGRAMS") else logs)
 
 
+def create_recorder(applications: Applications, recordings: Path) -> Recorder:
+    """Return what records with OBS. In tests its line to OBS is locked. Nothing connects unless KYRON's start has silenced the library, which would log the password."""
+    return Recorder(applications, RecordingStore(recordings))
+
+
 def create_notes(files: SystemFiles, collections: Path) -> Notes:
     """Return the user's notes in the C workspace. The workspaces of a test are stand-ins, so none reads or writes a real note."""
     place = next((Path(one.path) for one in files.workspaces if one.letter == "C"), None)
@@ -231,6 +239,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     cards_file = _required(paths, planned, "user_projects")
     collection_file = _required(paths, planned, "collections")
     flashcard_file = _required(paths, planned, "flashcards")
+    recording_file = _required(paths, planned, "recordings")
     files = _required(paths, planned, "files_root")
     _required(paths, planned, "backups")
     _required(paths, planned, "forgotten")
@@ -270,6 +279,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     registry.add(computer.executor)
     details = create_details(paths.logs)
     registry.add(details.executor)
+    recorder = create_recorder(applications, recording_file)
+    registry.add(recorder.executor)
     centre = Notifications(NotificationStore(notifications))
     downloads = create_downloads(centre.download_ready)
     registry.add(downloads.executor)
@@ -277,7 +288,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     apps = AppControl(applications, manager, sites)
     system = create_system()
     modes = ModeControl(system, apps.answer, runtime, games=create_games(own_games, system), notes=centre)
-    speaking = create_speaking(paths.speaker, voice_setting, lambda: modes.mode == GAMING)
+    speaking = create_speaking(paths.speaker, voice_setting, lambda: modes.mode == GAMING or recorder.recording)  # so that EREN is in no recording (CR-15)
     file_control = FileControl(workspace_files, manager)
     own_space = KeeperControl(keeper, galaxy, workspace_files, file_control, manager, chat, gaming=lambda: modes.mode == GAMING,
                               other_change=lambda: downloads.done_at, tell=centre.shared_ready)
@@ -293,6 +304,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     plans = PlanControl(PlanStore(plan_file), kept, places, chat, lambda: modes.mode == GAMING, missions=manager, interrupted=interrupted.found,
                         shared=lambda: len(keeper.waiting().files))
     programs.unfinished = plans.program
+    recorder.project = lambda: present.number if (present := kept.present()) is not None else 0
     own_projects = ProjectControl(kept, written, projects, code, places, workspace_files, lambda: modes.mode == GAMING, explorer=workspace_files.show_folder)
     own_projects.step_of = plans.begun_in
     programs.done = own_projects.worked
@@ -300,6 +312,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     own_cards = FlashcardControl(Flashcards(FlashcardStore(flashcard_file)), places, chat, lambda: modes.mode == GAMING)
     own_cards.text_of, plans.cards_due = own_notes.text_of, own_cards.due
     places.in_notes, own_projects.open_note = own_notes.about_open, own_notes.file_of_open
+    recording = RecordControl(recorder, apps, manager, project_name=lambda number: card.name if (card := kept.card(number)) is not None else "", explorer=workspace_files.show_folder)
+    recording.tell = centre.recording_told
     return WebFacade(
         RequestHandler(_LazyBrain()),
         missions=manager,
@@ -315,6 +329,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         own_cards=own_cards,
         computer=ComputerControl(computer, manager),
         details=DetailControl(details, manager),
+        recording=recording,
         keeper=own_space,
         code=code,
         programs=programs,
@@ -331,7 +346,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         speaking=speaking,
         quick=QuickMessages(QuickStore(quick)),
         guesser=Guesser(chat, lambda: modes.mode == GAMING),
-        alerts=Alerts(centre, VoiceSettingStore(alert_setting), speaking, gaming=lambda: modes.mode == GAMING),
+        alerts=Alerts(centre, VoiceSettingStore(alert_setting), speaking, gaming=lambda: modes.mode == GAMING or recorder.recording),
         health=Health(Parts(chat, lambda: modes.mode == GAMING, speaking.problem, apps.view,
                             lambda: str(centre.view()["problem"]), memory, missions)),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),

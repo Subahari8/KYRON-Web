@@ -285,6 +285,8 @@ function show(updates, known) { // known: the conversation so far, which is no n
     ask_details("show");
   }
   computer_news = updates.computer;
+  if (known || updates.recording !== record_news) ask_record("show");
+  record_news = updates.recording;
   if (known || updates.cards !== flash_news) ask_flash("show");
   flash_news = updates.cards;
   if (code_seen && updates.code !== code_news) ask_results(!known);
@@ -533,7 +535,7 @@ function show_place(name) {
   const about = part("missions-" + name) ? name : "now"; // what Mission Center tells about
   for (const set of document.querySelectorAll("#missions > div")) set.hidden = set.id !== "missions-" + about;
   const title = name === "learn" ? "Learning" : "Mission Center";
-  part("missions").querySelector(".soon").hidden = ["now", "projects", "system"].includes(about); // the others are not connected yet
+  part("missions").querySelector(".soon").hidden = ["now", "projects", "system", "record"].includes(about); // the others are not connected yet
   part("missions").querySelector("h2").textContent = part("show-missions").textContent = title;
   part("missions").setAttribute("aria-label", title);
   left_at = document.activeElement; // the keyboard stays at what led here
@@ -546,6 +548,7 @@ function show_place(name) {
     ask_computer("show");
     ask_details("show");
   }
+  if (name === "record" && key !== null) ask_record("show");
   if (name === "learn" && key !== null) {
     ask_flash("show");
     ask_jots("show");
@@ -2531,6 +2534,172 @@ async function now_in_front(number) { // so that EREN knows what the user looks 
     telling_front = false;
   }
 }
+
+// -- recording with OBS --
+
+let record_news = 0; // the last change that KYRON has told
+let record_asked = 0; // counts the questions, so that an older answer changes nothing
+let record_shown = 0;
+let record = null; // what KYRON has told last
+let record_at = 0; // and when
+let record_yes = ""; // what the next press on "start" allows
+let record_waits = false;
+let record_was_on = false;
+let record_told = ""; // what the last press has led to
+let record_before = null; // two sizes of the file make the data a second
+const RECORD_SECONDS = 1.5;
+const clock_of = milliseconds => {
+  const seconds = Math.floor(milliseconds / 1000), rest = String(seconds % 60).padStart(2, "0");
+  return seconds < 3600 ? Math.floor(seconds / 60) + ":" + rest : Math.floor(seconds / 3600) + ":" + String(Math.floor(seconds % 3600 / 60)).padStart(2, "0") + ":" + rest;
+};
+const records = () => record !== null && record.status !== null && record.status.active;
+
+async function ask_record(what) {
+  const mine = record_asked += 1;
+  const data = await ask_home("record " + what);
+  if (data !== null && mine > record_shown && "recordings" in data) {
+    record_shown = mine;
+    record = data;
+    record_at = performance.now();
+    show_record();
+  }
+  return data;
+}
+
+async function do_record(what) {
+  if (record_waits) return;
+  record_waits = true;
+  record_yes = "";
+  record_told = what.startsWith("start ") ? "Please wait. Opening OBS can take half a minute." : "";
+  show_record();
+  const data = await ask_record(what);
+  record_waits = false;
+  record_yes = data?.ask ?? "";
+  record_told = data === null ? "KYRON did not answer. Please look at OBS." : data.told;
+  show_record();
+}
+
+function show_record() {
+  if (record === null) return;
+  const {status, marks} = record, on = records(), paused = on && status.paused;
+  const told = (name, words, low = false) => {
+    part(name).textContent = words;
+    part(name).title = words;
+    part(name).toggleAttribute("data-low", low);
+  };
+  document.body.dataset.recording = paused ? "paused" : on ? "on" : "";
+  const ready = !on && record.ready;
+  if (on && !record_was_on) hush(); // nothing that EREN still says shall be in the recording
+  record_was_on = on;
+  told("rec-state", paused ? "Paused" : on ? "Recording" : status !== null ? "Ready" : record.problem ? "Please look at OBS" : "Not connected");
+  told("rec-size", on ? size_of(status.size) : "None");
+  told("rec-project", record.project || "None");
+  told("rec-scene", status !== null && status.scene || "None");
+  told("rec-shape", status !== null && status.width ? status.width + " x " + status.height : "None");
+  told("rec-free", status !== null && status.free !== null ? size_of(status.free) + " free" : "None");
+  const none = "Not measured";
+  told("rec-cpu", status === null || status.processor === null ? none : status.processor.toFixed(1) + " %");
+  told("rec-ram", status === null || status.memory === null ? none : size_of(status.memory));
+  told("rec-room", status === null || status.free === null ? none : size_of(status.free), status !== null && status.free !== null && status.free < 10 * 1024 ** 3);
+  told("rec-lost", !on || status.lost === null ? none : status.lost + (status.pictures ? " (" + (100 * status.lost / status.pictures).toFixed(1) + " %)" : ""), on && status.lost > 0);
+  told("rec-fps", status === null || status.rate === null ? none : status.rate.toFixed(0));
+  if (!on || paused) record_before = null;
+  else if (record_before === null || status.milliseconds < record_before.at) record_before = {at: status.milliseconds, size: status.size, rate: ""};
+  else if (status.milliseconds - record_before.at >= 1000) record_before = {at: status.milliseconds, size: status.size, rate: size_of(Math.max(0, status.size - record_before.size) * 1000 / (status.milliseconds - record_before.at))};
+  told("rec-rate", record_before?.rate || none);
+  told("rec-next", on ? "Stop when you are done" : record_yes ? "Please confirm" : record.problem ? "OBS needs you" : ready ? "Press " + (record.keys.start || "Start") + " to start" : status !== null ? "Get ready to record" : record.open ? "Connect OBS Studio" : "Open OBS Studio");
+  part("rec-told").textContent = record_told || (status !== null ? "OBS Studio is connected." : "OBS Studio is not connected.");
+  part("rec-no-picture").textContent = mode === "gaming" ? "It is off in Gaming Mode." : status !== null ? "It comes in a moment." : "OBS Studio is not connected.";
+  if (status === null || mode === "gaming") drop_preview();
+  told("rec-hint", record.problem || (on ? [record.keys.stop && record.keys.stop + " ends it.", record.keys.mark && record.keys.mark + " sets a mark."].filter(Boolean).join(" ") : ready ? (record.keys.stream ? "Careful: " + record.keys.stream + " starts a live stream in OBS." : "It works in every program, also in a game.") : record_yes ? "Press again for yes." : status !== null ? "OBS records what its scene shows." : "EREN can do it for you."));
+  const start = record_waits ? "Please wait" : on ? "Stop recording" : record_yes ? "Yes" : ready ? "Start recording" : "Get ready";
+  part("rec-start").querySelector("span").textContent = start;
+  part("rec-main").querySelector("span").textContent = record_waits ? "Wait" : on ? "Stop" : record_yes ? "Yes" : ready ? "Start" : "Get ready";
+  part("rec-main").setAttribute("aria-label", start);
+  for (const name of ["rec-start", "rec-main"]) part(name).disabled = record_waits;
+  part("rec-pause").querySelector("span").textContent = ready ? "Cancel" : paused ? "Go on" : "Pause";
+  for (const name of ["rec-pause", "rec-flag", "rec-mark", "rec-private"]) part(name).disabled = record_waits || !on && !(ready && name === "rec-pause");
+  const is_private = marks.filter(one => one.kind !== "mark").at(-1)?.kind === "private";
+  part("rec-private").textContent = is_private ? "Private end" : "Private from here";
+  part("rec-private").dataset.what = is_private ? "public" : "private";
+  renew("rec-marks", marks.map(one => {
+    const line = made("li", "", {"data-kind": one.kind});
+    line.append(made("b", clock_of(one.at)), made("span", one.kind === "private" ? "Private from here" : one.kind === "public" ? "Private end" : one.note || "Mark", {title: one.note}));
+    return line;
+  }).reverse());
+  part("rec-no-marks").hidden = marks.length > 0;
+  renew("rec-list", record.recordings.map(one => {
+    const line = made("li"), day = new Date(one.started).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+    const more = [clock_of(one.milliseconds), one.found ? size_of(one.size) : "file not found", one.marks ? amount(one.marks, "mark") : "", one.project].filter(Boolean).join(", ");
+    line.append(made("span", day + ": " + more, {title: day + ": " + more}));
+    if (one.found) {
+      const way = made("button", "Folder", {class: "small", "data-at": String(one.number), "aria-label": "Open the folder of the recording of " + day});
+      way.addEventListener("click", () => do_record("folder " + one.number));
+      line.append(way);
+    }
+    return line;
+  }));
+  part("rec-none").hidden = record.recordings.length > 0;
+  tick_record();
+}
+
+function tick_record() { // the time goes on between two answers of KYRON
+  const on = records(), paused = on && record.status.paused;
+  const time = on ? clock_of(record.status.milliseconds + (paused ? 0 : Math.min(performance.now() - record_at, 10000))) : "";
+  part("rec-time").textContent = time || "None";
+  part("rec-sign").hidden = !on;
+  part("rec-sign").toggleAttribute("data-paused", paused);
+  part("rec-sign").textContent = on ? (paused ? "Paused " : "Recording ") + time : "";
+}
+
+let preview_waits = false;
+
+function drop_preview() {
+  document.querySelector("#rec-screen canvas")?.remove();
+}
+
+async function show_preview() { // what OBS shows now, only while somebody looks at it
+  if (preview_waits || document.hidden || key === null || place !== "record" || mode === "gaming" || !record?.status) return;
+  preview_waits = true;
+  try {
+    const reply = await fetch("/api/picture", {method: "POST", headers: {"Content-Type": "application/json", "X-KYRON-Key": key}, body: JSON.stringify({key: 0})});
+    const data = reply.status === 200 ? await reply.blob() : null;
+    if (!data?.size || !record?.status) return;
+    const small = await createImageBitmap(data);
+    let canvas = document.querySelector("#rec-screen canvas");
+    if (canvas === null) {
+      canvas = made("canvas", "", {role: "img", "aria-label": "What OBS shows now"});
+      part("rec-screen").append(canvas);
+    }
+    if (canvas.width !== small.width || canvas.height !== small.height) [canvas.width, canvas.height] = [small.width, small.height];
+    canvas.getContext("2d").drawImage(small, 0, 0);
+    small.close();
+  } catch { // the next one comes soon
+  } finally {
+    preview_waits = false;
+  }
+}
+setInterval(show_preview, 700);
+
+function press_record() {
+  do_record(records() ? "stop" : record_yes ? "start " + record_yes : "start");
+}
+
+function press_mark() {
+  const note = part("rec-note").value.trim();
+  part("rec-note").value = "";
+  do_record(note ? "mark " + note : "mark");
+}
+part("rec-start").addEventListener("click", press_record);
+part("rec-main").addEventListener("click", press_record);
+part("rec-pause").addEventListener("click", () => do_record(!records() ? "cancel" : record.status.paused ? "go on" : "pause"));
+part("rec-flag").addEventListener("click", press_mark);
+part("rec-mark").addEventListener("click", press_mark);
+part("rec-note").addEventListener("keydown", event => { if (event.key === "Enter" && !event.isComposing && !part("rec-mark").disabled) press_mark(); });
+part("rec-private").addEventListener("click", () => do_record(part("rec-private").dataset.what));
+setInterval(tick_record, 500);
+setInterval(() => { if (!document.hidden && key !== null && !record_waits && place === "record") ask_record("show"); }, RECORD_SECONDS * 1000);
+setInterval(() => { if (!document.hidden && key !== null && !record_waits && place !== "record" && records()) ask_record("show"); }, 5000);
 
 // -- storage, startup apps and the network of this computer --
 

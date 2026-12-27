@@ -98,13 +98,13 @@ class Alerts:
             self._missed = 0
         return True, ON if on else OFF
 
-    def game_is_over(self) -> None:
-        """Gaming Mode has ended: say in one sentence whether something important happened."""
+    def game_is_over(self, what: str = "game") -> None:
+        """Gaming Mode or a recording has ended: say in one sentence whether something important happened."""
         with self._guard:
             missed, self._missed = self._missed, 0
         if missed:
             many = f"{missed} important notifications came" if missed > 1 else "one important notification came"
-            self._offer((f"During your game, {many}.", "You see it under Notifications." if missed == 1 else "You see them under Notifications."))
+            self._offer((f"During your {what}, {many}.", "You see it under Notifications." if missed == 1 else "You see them under Notifications."))
 
     def sound(self, number: int, piece: int) -> bytes:
         """Return the sound of sentence number ``piece``, counted from 0, of one alert, or nothing.
@@ -169,7 +169,7 @@ def spoken(note: Note, *, quiet: bool) -> tuple[str, ...]:
     """Return what to say for a notification, or nothing."""
     if note.source in _SILENT or (quiet and note.level != CRITICAL):
         return ()
-    if note.level not in (WARNING, CRITICAL) and note.source != "Downloads":
+    if note.level not in (WARNING, CRITICAL) and note.source not in ("Downloads", "Recording"):
         return ()
     if note.source == "Recovery":
         return sentences_of(RECOVERY)  # its lines tell places of files

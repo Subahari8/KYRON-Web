@@ -41,11 +41,11 @@ def test_every_workspace_has_its_own_buttons(tab, site, name):  # noqa: F811
 def test_a_shortcut_sends_its_message_from_everywhere_and_shows_the_answer(tab, site):  # noqa: F811
     way(tab, "record")
     assert not tab.run(MODE)
-    alt(tab, 5)
+    alt(tab, 8)
     assert until(lambda: site.eren.requests == ["Quiet mode"]) and tab.run(MODE)
     tab.run("document.getElementById('text').value = 'half a sentence'")
     tab.until("!document.getElementById('send').disabled")
-    alt(tab, 1)
+    alt(tab, 7)
     assert until(lambda: site.eren.requests == ["Quiet mode", "Open OBS"])
     assert tab.run("document.getElementById('text').value") == "half a sentence"  # what is being written stays
 
@@ -56,7 +56,7 @@ def test_what_is_no_shortcut_sends_nothing(tab, site):  # noqa: F811
     alt(tab, 5, modifiers=3)  # Ctrl and Alt together, as AltGr
     alt(tab, 5, modifiers=9)
     alt(tab, 5, code="Numpad")
-    alt(tab, 9)  # Record has only five
+    alt(tab, 9)  # Record has only eight
     tab.run("document.getElementById('apps').showModal()")
     alt(tab, 5)
     tab.run("document.getElementById('apps').close(); document.getElementById('own-ways').showModal()")
@@ -79,10 +79,10 @@ def test_the_user_writes_own_messages_for_one_workspace(tab, site):  # noqa: F81
     tab.talk()
     tab.run("document.getElementById('change-ways').click()")
     fields = "[...document.querySelectorAll('#quick-form input')]"
-    assert seen(tab, "#own-ways") and tab.text("h-quick") == "Your buttons in Record" and tab.run(f"{fields}.map(e => e.value)") == [*FIRST["record"], "", "", "", ""]
+    assert seen(tab, "#own-ways") and tab.text("h-quick") == "Your buttons in Record" and tab.run(f"{fields}.map(e => e.value)") == [*FIRST["record"], ""]
     tab.run(f"{fields}[0].value = 'Open <b>Brave</b>'; {fields}[1].value = ''; document.querySelector('#quick-form [type=submit]').click()")
     tab.until("!document.getElementById('own-ways').open")
-    assert json.loads(tab.run(WAYS))[:2] == [["Alt+1", "Open <b>Brave</b>"], ["Alt+3", "Creation mode"]]  # words stay words, and the places stay
+    assert json.loads(tab.run(WAYS))[:2] == [["Alt+1", "Open <b>Brave</b>"], ["Alt+3", "Pause recording"]]  # words stay words, and the places stay
     alt(tab, 2)
     alt(tab, 1)
     assert until(lambda: site.eren.requests == ["Open <b>Brave</b>"])

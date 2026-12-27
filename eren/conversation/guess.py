@@ -17,13 +17,13 @@ show recent files|show recent videos|show recent images|open my c workspace|open
 take my shared files|show my windows|minimise this window|maximise this window|close this window|switch back|show my notifications
 clear notifications|quiet mode|normal notifications|gaming mode|creation mode|normal mode|which mode is on|show my games|is a game running
 increase volume|decrease volume|mute|unmute|what is the volume|open brave|open obs|open openshot|open notepad|open steam|open calculator
-go to home|go to develop|go to create|go to record|go to learn|go to projects|go to system|where am i|how much space is free|what takes up so much space|show my startup apps|am i online
+go to home|go to develop|go to create|go to record|go to learn|go to projects|go to system|where am i|how much space is free|what takes up so much space|show my startup apps|start recording|stop recording|show my recordings|am i online
 open file explorer|open youtube|open google|open gmail|run it|run the tests|what is wrong here|shut down my pc|put the pc to sleep
 """.strip().replace("\n", "|").split("|"))
 _MEANS = {  # for the AI only: what the words alone do not tell
     "quiet mode": "no pop-up notifications for now", "normal notifications": "show pop-up notifications again", "gaming mode": "before playing a game",
     "creation mode": "before making or editing videos", "normal mode": "end gaming mode or creation mode, for example after playing",
-    "unmute": "sound on again", "open brave": "the web browser", "open obs": "to record the screen", "open openshot": "to edit a video",
+    "unmute": "sound on again", "open brave": "the web browser", "open obs": "to record the screen", "start recording": "record the screen with OBS", "stop recording": "end the recording", "show my recordings": "the newest ones", "open openshot": "to edit a video",
     "show my notifications": "messages and alerts, what is new", "run it": "start the program in Develop", "run the tests": "test the program in Develop",
     "what is wrong here": "look for mistakes in the program in Develop", "switch back": "to the window before",
     "go to develop": "the workspace for programs", "go to create": "the workspace for videos and pictures", "go to record": "the workspace for recording", "go to learn": "the workspace with the Knowledge Galaxy",

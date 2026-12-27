@@ -126,7 +126,7 @@ def test_eren_is_composed_without_touching_a_file_or_starting_a_thread(guarded, 
 
 def test_every_store_has_its_own_explicit_runtime_path(guarded, paths):
     assert paths_held(create_web_facade(paths)) == {
-        paths.memory, paths.missions, paths.briefing, paths.forgotten, paths.backup_config, paths.notifications, paths.knowledge, paths.experience, paths.projects, paths.plans, paths.user_projects, paths.collections, paths.flashcards, paths.logs,
+        paths.memory, paths.missions, paths.briefing, paths.forgotten, paths.backup_config, paths.notifications, paths.knowledge, paths.experience, paths.projects, paths.plans, paths.user_projects, paths.collections, paths.flashcards, paths.recordings, paths.logs, Path(),
         Path(r"C:\Kyron WorkSpace D-C\Development"),  # where the user's own new code projects go (Web V1); nothing of KYRON is kept there
         paths.experience.with_suffix(".json"),  # the first file of Web E1, taken over once
         paths.apps_config, paths.web_config, paths.games_config, paths.downloads_config, paths.voice_config, paths.alerts_config, paths.quick_config,  # Web M5-A, M5-F2, M5-E3, VO2, VO3, QM-1
@@ -495,7 +495,7 @@ assert ask(eren, "remember my test word is invented").status is ResultStatus.COM
 assert "invented" in ask(eren, "what is my test word").message
 eren.start_briefing()
 assert not any(app.on for app in eren.apps().apps)
-for text in ("start recording", "yes", "open youtube", "yes", "search google for kyron", "tell me something nice"):
+for text in ("start recording", "open openshot", "yes", "open youtube", "yes", "search google for kyron", "tell me something nice"):
     ask(eren, text)
 windows = made[0][1]
 assert {app.id for app in eren.apps().apps if app.on} == {"openshot", "brave"}

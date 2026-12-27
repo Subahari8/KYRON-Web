@@ -20,7 +20,7 @@ FIRST: dict[str, tuple[str, ...]] = {  # what makes sense there, and only what E
     "home": ("What is unfinished?", "Show my plan", "Check your health", "Show recent files", "Show my downloads", "Show my programs", "Gaming mode", "Normal mode", "Mute"),
     "create": ("Show recent videos", "Show recent images", "Open OpenShot", "Show my references", "Open my E workspace", "Creation mode"),
     "develop": ("Run it", "Stop the program", "What is wrong here?", "Go back", "Which files are open", "Show my programs"),
-    "record": ("Open OBS", "Show recent videos", "Creation mode", "What is the volume", "Quiet mode"),
+    "record": ("Start recording", "Mark this", "Pause recording", "Resume recording", "Stop recording", "Show my recordings", "Open OBS", "Quiet mode"),
     "learn": ("Quiz me", "Show my flashcards", "Show my notes", "New note", "Show my collections", "Show my references", "Take my shared files", "What have you learned?", "Open the galaxy"),
     "projects": ("Show my projects", "Show my plan", "Go on with my plan", "Show my programs", "Show recent files", "Open my C workspace", "Open my E workspace"),
     "system": ("Check your health", "How busy is my computer?", "Show my windows", "Organise my downloads", "Which mode is on", "How much space is free?", "Show my startup apps", "Shut down my PC"),

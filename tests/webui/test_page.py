@@ -1483,9 +1483,9 @@ def test_develop_and_its_conversation_fit_every_size(develop, width, height):
 
 HUBS = {
     "record": ("Recording Hub", "Capture. Create. (Streaming planned for later)", {
-        "Recording status": ["Not connected", "File size", "None", "Frame rate", "None"],
-        "Session info": ["Project", "None", "Scene", "None", "Resolution", "None", "Frame rate", "None"],
-        "Next step": ["Connect OBS Studio", "KYRON cannot start a recording yet.", "Start recording", "Coming soon"]}),
+        "Recording status": ["Not connected", "Time", "None", "File size", "None"],
+        "Session info": ["Project", "None", "Scene", "None", "Resolution", "None", "Drive", "None"],
+        "Next step": ["Open OBS Studio", "EREN can do it for you.", "Get ready"]}),  # it works since Web CR-10
     "projects": ("Projects Hub", "Your work. Organized. Always ready.", {
         "Total projects": ["None yet", "All time"], "Active projects": ["None yet", "In progress"],
         "Completed projects": ["None yet", "Completed"], "Total size": ["Not measured", "Across all projects"],
@@ -1512,7 +1512,7 @@ def test_the_header_tells_only_what_is_known(tab, name):
         assert claim not in header, claim
     assert not re.search(r"[0-9%]", header)
     assert tab.run(f"[...document.querySelectorAll('#place-{name} .hub button')].filter(e => !e.disabled).map(e => e.id)") == (
-        ["show-apps", "show-health"] if name == "system" else [])  # those that work: Web M5-A and HC-1
+        {"system": ["show-apps", "show-health"], "record": ["rec-start"]}.get(name, []))  # those that work: Web M5-A, HC-1 and CR-10
 
 
 @pytest.mark.parametrize("width, height", [*SIZES, (1536, 730), (1280, 600)])
@@ -1562,18 +1562,16 @@ def test_record_is_laid_out_like_its_reference(tab):
     size(tab, 1920, 1080)
     way(tab, "record")
     assert tab.run("[...document.querySelectorAll('#place-record h2')].map(e => e.textContent)") == [
-        "Preview", "Audio mixer", "Scene sources", "Recording metrics", "Quick actions", "Recording schedule",
-        "Export presets"]
+        "Preview", "Audio mixer", "Scene sources", "Recording metrics", "Marks"]  # Web CR-25: what does nothing is left out
     assert tab.run("[...document.querySelectorAll('#place-record h2')].every(e => e.querySelector('.icon'))")
-    preview, mixer, sources, metrics, quick, schedule, presets, stage = boxes(
-        tab, *(f"#place-record .row > section:nth-child({number})" for number in range(1, 8)), "#stage")
+    preview, mixer, sources, metrics, marks, stage = boxes(
+        tab, *(f"#place-record .row > section:nth-child({number})" for number in range(1, 6)), "#stage")
     assert preview["width"] > 0.6 * (mixer["right"] - preview["left"]) and preview["height"] > 0.4 * stage["height"]
-    for one in (mixer, sources, schedule, presets):  # the stack at the right
+    for one in (mixer, sources):  # the stack at the right
         assert one["left"] >= preview["right"] and abs(one["right"] - mixer["right"]) < 1
     assert mixer["bottom"] <= sources["top"] and abs(sources["bottom"] - preview["bottom"]) < 1
-    assert schedule["bottom"] <= presets["top"] and abs(presets["bottom"] - metrics["bottom"]) < 1
-    assert metrics["top"] >= preview["bottom"] and metrics["right"] <= quick["left"]
-    assert abs(quick["right"] - preview["right"]) < 1 and stage["bottom"] - presets["bottom"] < 30
+    assert metrics["top"] >= preview["bottom"] and metrics["right"] <= marks["left"] and abs(marks["right"] - mixer["right"]) < 1
+    assert abs(marks["bottom"] - metrics["bottom"]) < 1 and stage["bottom"] - marks["bottom"] < 30
 
 
 def test_the_recent_recordings_fill_what_is_free(tab):
@@ -1601,7 +1599,7 @@ def test_the_workspace_pretends_nothing(tab, name):
     values = tab.run(f"[...document.querySelectorAll(':is(#place-{name}, #missions-{name}) :is(dd:not(.known), .rings small, "
                      ".mixer small, .fact > b)')].map(e => e.textContent)")
     assert len(values) > 15 and set(values) <= {"None", "None yet", "Not known", "Not connected", "Not measured", "Not available", "Not checked",
-                                                "Coming soon", "Connect OBS Studio"}, values  # not one invented value
+                                                "Coming soon", "Open OBS Studio"}, values  # not one invented value
     said = tab.run(f"document.getElementById('place-{name}').textContent + "
                    f"document.getElementById('missions-{name}').textContent").lower()
     for claim in ("excellent", "up to date", "protected", "successful", "fully charged", "blender", "godot", "premiere",
@@ -1610,9 +1608,9 @@ def test_the_workspace_pretends_nothing(tab, name):
     assert tab.run(f"[...document.querySelectorAll('#place-{name} button, #missions-{name} button:not(.turn)')]"
                    ".filter(e => !e.disabled).map(e => e.id)") == (
                        ["show-apps", "show-health", "measure-places", "startup-page", "network-page", "tool-settings", "tool-control-panel", "tool-terminal", "tool-task-manager", "tool-device-manager", "tool-system-restore",
-                        "clean-page", "starts-page", "updates-page", "power-page"] if name == "system" else [])  # Web M5-A, HC-1, SY-1 to SY-8
+                        "clean-page", "starts-page", "updates-page", "power-page"] if name == "system" else ["rec-start", "rec-main"])  # Web M5-A, HC-1, SY-1 to SY-8
     assert tab.run(f"document.querySelectorAll(':is(#place-{name}, #missions-{name}) "
-                   ":is(input, textarea, select, form, a, iframe)').length") == 0
+                   ":is(input:not(#rec-note), textarea, select, form, a, iframe)').length") == 0
 
 
 def test_nothing_on_the_page_offers_to_listen(tab):

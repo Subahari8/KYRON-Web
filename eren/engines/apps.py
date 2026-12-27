@@ -44,7 +44,7 @@ from shared.storage.safe_file import write_safely
 _LOGGER = logging.getLogger(__name__)
 
 ENGINE = "WINDOWS"
-OPEN, OPEN_ANOTHER, SWITCH = "OPEN", "OPEN_ANOTHER", "SWITCH"
+OPEN, OPEN_ANOTHER, OPEN_HIDDEN, SWITCH = "OPEN", "OPEN_ANOTHER", "OPEN_HIDDEN", "SWITCH"
 FORMAT, FORMAT_VERSION = "kyron-apps", 2  # version 1, of the first test version, had everything ON without being asked
 
 APPS: dict[str, str] = {  # the identifier in ``integrations.windows.programs`` and the name for the user
@@ -230,7 +230,7 @@ class AppExecutor:
 
     @property
     def capabilities(self) -> frozenset[str]:
-        return frozenset({OPEN, OPEN_ANOTHER, SWITCH})
+        return frozenset({OPEN, OPEN_ANOTHER, OPEN_HIDDEN, SWITCH})
 
     def next_stop(self) -> threading.Event:
         """Return the sign that ends the waiting of the next action. Each has its own, so that none stops another."""
@@ -255,7 +255,9 @@ class AppExecutor:
             if in_front:
                 return completed(f"{name} is in front now.")
             return ActionResult(ActionOutcome.FAILED, NOT_IN_FRONT.format(name=name), PartialChanges.NO, problem=NOT_FRONT)
-        if action.action == OPEN:
+        if action.action == OPEN_HIDDEN and not windows.PROGRAMS[app].hidden:
+            return refused(f"{name} cannot run without its window, so nothing was opened.")
+        if action.action in (OPEN, OPEN_HIDDEN):
             running = self._programs.running(app)
             if running is windows.Running.WINDOW:
                 return refused(f"{name} has been opened meanwhile, so I did not start it a second time.")
@@ -263,12 +265,12 @@ class AppExecutor:
                 if running is windows.Running.UNCLEAR:
                     return refused(UNCLEAR.format(name=name))
                 return replace(refused(NO_WINDOW_NOW.format(name=name)), problem=HIDDEN)
-        return told(name, self._programs.start(app, another=action.action == OPEN_ANOTHER, stop=stop))
+        return told(name, self._programs.start(app, another=action.action == OPEN_ANOTHER, stop=stop, hidden=action.action == OPEN_HIDDEN))
 
     def operation(self, action: Action) -> Operation | None:
         """Describe ``action``, so that EREN can learn from it. Every step here only looks or asks for the front: none starts a program."""
         app = dict(action.details).get("app")
-        if not isinstance(app, str) or app not in APPS:
+        if not isinstance(app, str) or app not in APPS or action.action == OPEN_HIDDEN:  # there is no window to learn about
             return None
         name, stop = APPS[app], self._stop
 
@@ -293,6 +295,8 @@ def told(name: str, result: windows.LaunchResult, *, again: bool = False) -> Act
     kind, seen = result.kind, windows.Launch
     if kind is seen.WINDOW:
         return completed(f"{name} is open.{'' if result.in_front else BEHIND}")
+    if kind is seen.HIDDEN:
+        return completed(f"{name} runs in the background.")
     if kind is seen.HANDED_OVER:
         return completed(f"The address was given to {name}.")
     unknown = {

@@ -31,6 +31,7 @@ ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender
                                # M11 (PR-003; ADR-001 V1 addendum r3, AA-P5): only the Premiere launcher.
                                "eren/engines/premiere.py": {"integrations.video_editing.premiere_launcher"},
                                "eren/engines/obs.py": {"integrations.obs.client"},  # M8: only the OBS client
+                               "eren/engines/recorder.py": {"integrations.obs.line", "integrations.windows.hotkey"},  # Web CR-10: the fixed list of requests to OBS, none of which streams; CR-26: the key F9
                                # Web M5-A: the approved Windows applications; only their launcher. KYRON Web only:
                                # the desktop composition does not load it (see the last test).
                                "eren/engines/apps.py": {"integrations.windows.programs"},
@@ -141,13 +142,13 @@ def test_the_core_of_kyron_web_holds_nothing_of_the_windows_launcher(package: st
         assert "_programs" not in attributes and "spawn" not in attributes and "_desk" not in attributes, path.name
 
 
-def test_only_thirteen_engines_use_the_windows_layer() -> None:
-    """For applications (M5-A), open windows (M5-B1), sound (M5-B4), files (M5-B3), Notepad (M5-B2), power (M5-B5), downloads (M5-E1), measurements (M5-F1), storage, startup apps and network (SY-1), games (M5-F2), each its own part of it."""
+def test_only_fourteen_engines_use_the_windows_layer() -> None:
+    """For applications (M5-A), open windows (M5-B1), sound (M5-B4), files (M5-B3), Notepad (M5-B2), power (M5-B5), downloads (M5-E1), measurements (M5-F1), storage, startup apps and network (SY-1), games (M5-F2) and the key for recording (CR-26), each its own part of it."""
     users = [_relative(path) for folder in ("eren", "webui", "desktop", "shared", "integrations")
              for path in (REPO_ROOT / folder).rglob("*.py")
              if any(name.startswith("integrations.windows") for name in _imports(ast.parse(path.read_text(encoding="utf-8"))))]
     assert [user for user in users if not user.startswith("integrations/windows/")] == [
-        "eren/engines/apps.py", "eren/engines/computer.py", "eren/engines/details.py", "eren/engines/downloads.py", "eren/engines/files.py", "eren/engines/games.py", "eren/engines/keeper.py", "eren/engines/knowledge.py", "eren/engines/power.py", "eren/engines/sound.py",
+        "eren/engines/apps.py", "eren/engines/computer.py", "eren/engines/details.py", "eren/engines/downloads.py", "eren/engines/files.py", "eren/engines/games.py", "eren/engines/keeper.py", "eren/engines/knowledge.py", "eren/engines/power.py", "eren/engines/recorder.py", "eren/engines/sound.py",
         "eren/engines/system.py", "eren/engines/typing.py", "eren/engines/windows.py"]
 
 
