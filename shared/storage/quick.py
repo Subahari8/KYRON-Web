@@ -23,7 +23,7 @@ FIRST: dict[str, tuple[str, ...]] = {  # what makes sense there, and only what E
     "record": ("Open OBS", "Show recent videos", "Creation mode", "What is the volume", "Quiet mode"),
     "learn": ("Show my notes", "New note", "Show my collections", "Show my references", "Take my shared files", "What have you learned?", "Open the galaxy"),
     "projects": ("Show my projects", "Show my plan", "Go on with my plan", "Show my programs", "Show recent files", "Open my C workspace", "Open my E workspace"),
-    "system": ("Check your health", "How busy is my computer?", "Show my windows", "Organise my downloads", "Which mode is on", "Shut down my PC"),
+    "system": ("Check your health", "How busy is my computer?", "Show my windows", "Organise my downloads", "Which mode is on", "How much space is free?", "Show my startup apps", "Shut down my PC"),
 }
 
 

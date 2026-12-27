@@ -27,7 +27,7 @@ FOR = {
     "record": "Record is for recording your screen. Its panels are not connected yet, but I can open OBS.",
     "learn": "Learn holds the Knowledge Galaxy with your references, and what I have learned.",
     "projects": "Projects holds your projects, each with its plan, programs, files and history.",
-    "system": "System shows how this computer and KYRON are doing, and which applications I may open.",
+    "system": "System shows how this computer and KYRON are doing, your storage, startup apps and network, and which applications I may open.",
 }
 TAB_FOR = {"notes": "Here are your notes and collections. Tell me \"write this down: ...\", and I keep it.", "flashcards": "Here your learning cards will be. They are not connected yet."}
 NOW_IN = "We are in {name} now."

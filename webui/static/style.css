@@ -908,3 +908,10 @@ noscript { position: fixed; inset: 0; display: grid; place-items: center; backgr
 @media (max-width: 720px), (max-height: 690px), (max-width: 1279px) and (max-height: 740px), (max-width: 900px) and (max-height: 930px) { /* where the panels are only titles: the notes themselves are still there */
   .row > section > #jot-list:not([hidden]) { display: grid; flex: none; min-height: 0; max-height: 96px; } .row > section > #jot-text:not([hidden]) { display: block; flex: none; min-height: 0 !important; height: 110px; }
 }
+/* System: drives, startup apps */
+.drives { display: grid; gap: 7px; margin-top: 8px; font-size: 13px; } .drives li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; } .drives b { font-weight: 600; color: var(--text); } .drives span { text-align: right; color: var(--body); } .drives i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--violet) var(--part), #1B1942 var(--part)); }
+.drives [data-low] span { color: var(--amber); } .drives [data-low] i { background: linear-gradient(90deg, var(--amber) var(--part), #1B1942 var(--part)); }
+#known-places { flex: 1 1 0; min-height: 40px; overflow-y: auto; margin-bottom: 0; } #known-places:has(+ :empty) { margin: 0; }
+.starts { flex: 1 1 0; min-height: 60px; margin-top: 6px; overflow-y: auto; font-size: 13px; color: var(--body); } .starts li { display: flex; align-items: center; gap: 8px; padding: 2px 0; } .starts span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .starts small { color: var(--soft); font-size: 12px; } .starts [data-on=false] span { color: var(--soft); }
+#computer-told { font-size: 12px; color: var(--amber); } #computer-told:empty { display: none; }
+#missions-system .tiles button { display: grid; justify-items: center; gap: 3px; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: var(--body); } #missions-system .tiles button:hover { color: var(--text); }

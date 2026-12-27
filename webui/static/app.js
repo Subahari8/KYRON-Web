@@ -280,6 +280,8 @@ function show(updates, known) { // known: the conversation so far, which is no n
   cards_news = updates.projects;
   if (known || updates.notes !== jots_news) renew_jots();
   jots_news = updates.notes;
+  if (place === "system" && updates.computer !== computer_news) ask_computer("show");
+  computer_news = updates.computer;
   if (code_seen && updates.code !== code_news) ask_results(!known);
   else if (!known && updates.code !== code_news && !document.hidden) ask_results(true); // EREN was asked before Develop was opened
   code_news = updates.code;
@@ -535,6 +537,7 @@ function show_place(name) {
   tell_place();
   tell_where();
   if (name === "projects" && key !== null) ask_projects("show"); // also if an answer was lost
+  if (name === "system" && key !== null) ask_computer("show");
   if (name === "learn" && key !== null) ask_jots("show");
   else if (key !== null) save_jot(); // not while the page is still being made
   show_ways();
@@ -1589,6 +1592,10 @@ async function measure() {
   if (mine !== session) return;
   if (reply !== null && reply.status === 401) end(SESSION_ENDED);
   show_values(reply !== null && reply.status === 200 ? reply.data : {});
+  if (looks()) {
+    const data = await ask_home("computer network");
+    if (mine === session && data !== null && data.network) show_network(data.network);
+  }
 }
 
 function show_values(values) {
@@ -2506,6 +2513,86 @@ async function now_in_front(number) { // so that EREN knows what the user looks 
     telling_front = false;
   }
 }
+
+// -- storage, startup apps and the network of this computer --
+
+let computer_news = 0; // the last change that KYRON has told
+let computer_asked = 0; // counts the questions, so that an older answer changes nothing
+let computer_shown = 0;
+let sure_of_start = 0; // the startup app that is switched with the next press
+const LEVELS = {internet: "Connected", limited: "Limited", local: "Only the local network", none: "Not connected"};
+
+async function ask_computer(what) {
+  const mine = computer_asked += 1;
+  const data = await ask_home("computer " + what);
+  if (data !== null && mine > computer_shown) {
+    computer_shown = mine;
+    show_computer(data);
+  }
+  return data;
+}
+
+async function do_computer(what) {
+  sure_of_start = 0;
+  const data = await ask_computer(what);
+  part("computer-told").textContent = data === null ? "KYRON did not answer. Please try again." : data.told;
+}
+
+function show_network(network) {
+  part("net-level").textContent = LEVELS[network.level] || "Not known";
+  const speed = network.speed >= 1e9 ? network.speed / 1e9 + " Gbit a second" : Math.round(network.speed / 1e6) + " Mbit a second";
+  part("net-kind").textContent = network.kind ? (network.kind === "cable" ? "Cable" : "Wi-Fi") + (network.speed ? ", " + speed : "") : "None";
+  for (const [name, bytes] of [["net-down", network.down], ["net-up", network.up]]) part(name).textContent = bytes === null ? "Not measured" : size_of(bytes) + " a second";
+}
+
+let starts = []; // the startup apps, as shown last
+
+function show_starts() {
+  renew("startup-apps", starts.map(one => {
+    const line = made("li", "", {"data-on": one.on});
+    line.append(made("span", one.name, {title: one.name}));
+    if (one.own) {
+      const way = made("button", sure_of_start === one.key ? "Press again" : one.on ? "Switch off" : "Switch on", {class: "small", "data-at": one.key, "aria-label": (one.on ? "Switch off " : "Switch on ") + one.name});
+      way.addEventListener("click", () => {
+        if (sure_of_start === one.key) do_computer((one.on ? "off " : "on ") + one.key);
+        else {
+          sure_of_start = one.key;
+          show_starts();
+        }
+      });
+      line.append(made("small", one.on ? "On" : "Off"), way);
+    } else line.append(made("small", one.on ? "On, for all users or from the Store" : "Off"));
+    return line;
+  }));
+  part("no-startup").hidden = starts.length > 0;
+}
+
+function show_computer(data) {
+  if (data.network) show_network(data.network);
+  starts = data.apps;
+  show_starts();
+  const drives = part("drives");
+  drives.replaceChildren(...data.drives.map(one => {
+    const line = document.createElement("li");
+    line.toggleAttribute("data-low", one.low);
+    line.style.setProperty("--part", Math.round(100 * (one.total - one.free) / one.total) + "%");
+    line.append(made("b", "Drive " + one.letter), made("span", size_of(one.free) + " of " + size_of(one.total) + " free"), document.createElement("i"));
+    return line;
+  }));
+  drives.hidden = !data.drives.length;
+  const places = data.places.length ? data.places : [{name: "Folders", size: null}];
+  part("known-places").replaceChildren(...places.map(one => {
+    const line = document.createElement("div");
+    line.append(made("dt", one.name), made("dd", one.size === null ? data.measuring ? "Measuring ..." : "Not measured" : (one.whole ? "" : "more than ") + size_of(one.size)));
+    return line;
+  }));
+  const temporary = data.places.find(one => one.name === "Temporary files");
+  part("temporary-files").textContent = temporary && temporary.size !== null ? size_of(temporary.size) : "Not measured";
+  part("measure-places").disabled = data.measuring;
+  part("measure-places").textContent = data.measuring ? "Measuring ..." : "Measure folders";
+}
+part("measure-places").addEventListener("click", () => do_computer("measure"));
+for (const way of document.querySelectorAll("[data-page]")) way.addEventListener("click", () => do_computer("page " + way.dataset.page));
 
 // -- the user's notes: normal text files; KYRON keeps every text before a change --
 

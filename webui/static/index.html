@@ -512,8 +512,9 @@
             <ul class="rings" id="rings"><li data-value="processor"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle class="share" cx="30" cy="30" r="25" pathLength="100" stroke-dasharray="0 100"/></svg><b>CPU</b><small>Not measured</small></li><li data-value="graphics"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle class="share" cx="30" cy="30" r="25" pathLength="100" stroke-dasharray="0 100"/></svg><b>GPU</b><small>Not measured</small></li><li data-value="memory"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle class="share" cx="30" cy="30" r="25" pathLength="100" stroke-dasharray="0 100"/></svg><b>RAM</b><small>Not measured</small></li><li data-value="disk"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle class="share" cx="30" cy="30" r="25" pathLength="100" stroke-dasharray="0 100"/></svg><b>Disk</b><small>Not measured</small></li></ul>
           </section>
           <section>
-            <header><h2>Storage overview</h2><span class="soon">Coming soon</span></header>
-            <div class="donut large"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><dl class="rows"><div><dt>System</dt><dd>Not measured</dd></div><div><dt>Apps</dt><dd>Not measured</dd></div><div><dt>Projects</dt><dd>Not measured</dd></div><div><dt>Media</dt><dd>Not measured</dd></div><div><dt>Other</dt><dd>Not measured</dd></div></dl></div>
+            <header><h2>Storage overview</h2><button type="button" id="measure-places" class="small">Measure folders</button></header>
+            <ul class="drives" id="drives" hidden></ul>
+            <dl class="rows" id="known-places"><div><dt>Drives</dt><dd>Not measured</dd></div></dl>
           </section>
         </div>
         <div class="row r-system-mid">
@@ -522,12 +523,13 @@
             <dl class="rows"><div><dt>EREN Core</dt><dd class="known" id="system-core">Unknown</dd></div><div><dt>AI model</dt><dd class="known" id="system-model">Not connected</dd></div><div><dt>Operating system</dt><dd>Not checked</dd></div><div><dt>Processor</dt><dd>Not checked</dd></div><div><dt>GPU</dt><dd>Not checked</dd></div><div><dt>Motherboard</dt><dd>Not checked</dd></div><div><dt>RAM</dt><dd>Not checked</dd></div><div><dt>Storage</dt><dd>Not checked</dd></div><div><dt>Display</dt><dd>Not checked</dd></div></dl>
           </section>
           <section>
-            <header><h2>Startup apps</h2><span class="soon">Coming soon</span></header>
-            <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg><p>No list yet.</p><p>Programs that start with Windows will be listed here.</p></div>
+            <header><h2>Startup apps</h2><button type="button" class="small" id="startup-page" data-page="startup">Windows page</button></header>
+            <ul class="starts" id="startup-apps" hidden></ul>
+            <div class="empty" id="no-startup"><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg><p>None yet.</p><p>Programs that start with Windows will be listed here.</p></div>
           </section>
           <section>
-            <header><h2>Network overview</h2><span class="soon">Coming soon</span></header>
-            <dl class="rows"><div><dt>KYRON is reachable from</dt><dd class="known">This computer only</dd></div><div><dt>Address</dt><dd class="known">127.0.0.1:4710</dd></div><div><dt>Internet</dt><dd>Not checked</dd></div><div><dt>Download</dt><dd>Not measured</dd></div><div><dt>Upload</dt><dd>Not measured</dd></div></dl>
+            <header><h2>Network overview</h2><button type="button" class="small" id="network-page" data-page="network">Windows page</button></header>
+            <dl class="rows"><div><dt>KYRON is reachable from</dt><dd class="known">This computer only</dd></div><div><dt>Address</dt><dd class="known">127.0.0.1:4710</dd></div><div><dt>Internet</dt><dd id="net-level">Not checked</dd></div><div><dt>Connection</dt><dd id="net-kind">Not checked</dd></div><div><dt>Coming in now</dt><dd id="net-down">Not measured</dd></div><div><dt>Going out now</dt><dd id="net-up">Not measured</dd></div></dl>
           </section>
         </div>
         <div class="row r-system-low">
@@ -607,9 +609,9 @@
       <section><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg><h3>Project assets</h3><div class="fill"><dl class="rows"><div><dt>Programs</dt><dd id="assets-programs">None yet</dd></div><div><dt>Videos</dt><dd id="assets-videos">None yet</dd></div><div><dt>Pictures</dt><dd id="assets-images">None yet</dd></div><div><dt>Other files</dt><dd id="assets-other">None yet</dd></div></dl><button type="button" class="turn" id="show-assets" disabled>Show them</button></div></section>
     </div>
     <div id="missions-system" hidden>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg><h3>System controls</h3><div class="fill"><ul class="tiles"><li><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Clean drive</li><li><svg class="icon" aria-hidden="true"><use href="#i-rise"/></svg>Optimize</li><li><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>Startup apps</li><li><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Services</li><li><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Tasks</li><li><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Power</li></ul><span class="soon">Coming soon</span></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg><h3>System controls</h3><div class="fill"><p id="computer-told" role="status"></p><ul class="tiles"><li><button type="button" id="clean-page" data-page="storage"><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Clean drive</button></li><li><svg class="icon" aria-hidden="true"><use href="#i-rise"/></svg>Optimize</li><li><button type="button" id="starts-page" data-page="startup"><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>Startup apps</button></li><li><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Services</li><li><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Tasks</li><li><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Power</li></ul><span class="soon">Coming soon</span></div></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg><h3>System security</h3><div class="fill"><dl class="rows"><div><dt>Real-time protection</dt><dd>Not checked</dd></div><div><dt>Firewall</dt><dd>Not checked</dd></div><div><dt>Windows updates</dt><dd>Not checked</dd></div><div><dt>Web protection</dt><dd>Not checked</dd></div></dl></div></section>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg><h3>System maintenance</h3><div class="fill"><dl class="rows"><div><dt>Junk files</dt><dd>Not measured</dd></div><div><dt>Temporary files</dt><dd>Not measured</dd></div><div><dt>Cache</dt><dd>Not measured</dd></div><div><dt>Logs</dt><dd>Not measured</dd></div></dl><span class="soon">Coming soon</span></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg><h3>System maintenance</h3><div class="fill"><dl class="rows"><div><dt>Junk files</dt><dd>Not measured</dd></div><div><dt>Temporary files</dt><dd id="temporary-files">Not measured</dd></div><div><dt>Cache</dt><dd>Not measured</dd></div><div><dt>Logs</dt><dd>Not measured</dd></div></dl><span class="soon">Coming soon</span></div></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><h3>Backup &amp; restore</h3><div class="fill"><dl class="rows"><div><dt>Last backup</dt><dd>Not checked</dd></div><div><dt>Next backup</dt><dd>None yet</dd></div></dl><span class="soon">Coming soon</span></div></section>
     </div>
     <div id="missions-learn" hidden>

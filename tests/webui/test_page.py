@@ -1607,7 +1607,8 @@ def test_the_workspace_pretends_nothing(tab, name):
                   "adobe", "photoshop", "unreal", "sync to", "github", "collaboration", "samurai", "tsushima"):
         assert claim not in said, claim
     assert tab.run(f"[...document.querySelectorAll('#place-{name} button, #missions-{name} button:not(.turn)')]"
-                   ".filter(e => !e.disabled).map(e => e.id)") == (["show-apps", "show-health"] if name == "system" else [])  # Web M5-A, HC-1
+                   ".filter(e => !e.disabled).map(e => e.id)") == (
+                       ["show-apps", "show-health", "measure-places", "startup-page", "network-page", "clean-page", "starts-page"] if name == "system" else [])  # Web M5-A, HC-1, SY-1
     assert tab.run(f"document.querySelectorAll(':is(#place-{name}, #missions-{name}) "
                    ":is(input, textarea, select, form, a, iframe)').length") == 0
 

@@ -168,6 +168,9 @@ def blocked_operations() -> tuple[str, ...]:
     return tuple(_blocked)
 
 
+WINDOWS_PAGES = frozenset(("ms-settings:storagesense", "ms-settings:startupapps", "ms-settings:network-status"))  # pages of Windows' settings (Web SY-2, SY-3): no files, and only exactly these
+
+
 def _watch(event: str, arguments: tuple[object, ...]) -> None:
     """Python calls this before each audited operation; raising stops the operation."""
     positions = _EVENTS.get(event)
@@ -179,6 +182,8 @@ def _watch(event: str, arguments: tuple[object, ...]) -> None:
             if event not in _LIST_CURRENT_FOLDER:
                 continue
             value = os.getcwd()
+        if event.startswith("os.startfile") and isinstance(value, str) and value in WINDOWS_PAGES:
+            continue
         try:
             if event == "sqlite3.connect":
                 if value in (":memory:", ""):

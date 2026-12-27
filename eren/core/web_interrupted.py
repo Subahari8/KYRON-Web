@@ -29,6 +29,7 @@ _KINDS = {  # for each kind of work: its name, and what to look at if it had beg
     "POWER": ("Shutdown or sleep", "Nothing needs to be checked."),
     "KEEPER": ("Work with files in EREN's own space", "Your originals in the Shared Workspace are unchanged. Please say \"show my references\" to see what is there."),
     "KNOWLEDGE": ("Work in EREN's own space", "Please look at the Knowledge Galaxy. Nothing of yours was changed."),
+    "STARTUP": ("Switching a startup app", "Please look at Startup apps in System."),
     "CODE": ("Running your code", "It was ended together with KYRON. Please look at what your program was working on."),
     "DOWNLOADS": ("Sorting or moving back downloads", "Please look at E:\\Downloads and at your E workspace. No file is lost or half moved."),
 }

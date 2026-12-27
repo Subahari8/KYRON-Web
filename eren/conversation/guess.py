@@ -17,7 +17,7 @@ show recent files|show recent videos|show recent images|open my c workspace|open
 take my shared files|show my windows|minimise this window|maximise this window|close this window|switch back|show my notifications
 clear notifications|quiet mode|normal notifications|gaming mode|creation mode|normal mode|which mode is on|show my games|is a game running
 increase volume|decrease volume|mute|unmute|what is the volume|open brave|open obs|open openshot|open notepad|open steam|open calculator
-go to home|go to develop|go to create|go to record|go to learn|go to projects|go to system|where am i
+go to home|go to develop|go to create|go to record|go to learn|go to projects|go to system|where am i|how much space is free|what takes up so much space|show my startup apps|am i online
 open file explorer|open youtube|open google|open gmail|run it|run the tests|what is wrong here|shut down my pc|put the pc to sleep
 """.strip().replace("\n", "|").split("|"))
 _MEANS = {  # for the AI only: what the words alone do not tell
@@ -27,7 +27,7 @@ _MEANS = {  # for the AI only: what the words alone do not tell
     "show my notifications": "messages and alerts, what is new", "run it": "start the program in Develop", "run the tests": "test the program in Develop",
     "what is wrong here": "look for mistakes in the program in Develop", "switch back": "to the window before",
     "go to develop": "the workspace for programs", "go to create": "the workspace for videos and pictures", "go to record": "the workspace for recording", "go to learn": "the workspace with the Knowledge Galaxy",
-    "go to system": "the workspace for the computer", "go to home": "the first page of KYRON", "where am i": "which workspace is open",
+    "go to system": "the workspace for the computer", "go to home": "the first page of KYRON", "where am i": "which workspace is open", "how much space is free": "on the drives", "am i online": "whether the internet works",
     "how is my pc doing": "how busy it is", "check your health": "whether KYRON itself works",
 }
 FORM: dict[str, Any] = {"type": "object", "properties": {"number": {"type": "integer"}}, "required": ["number"]}

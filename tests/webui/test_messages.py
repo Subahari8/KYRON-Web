@@ -71,9 +71,14 @@ class FakeEren:
         self.asked_home = [*getattr(self, "asked_home", []), what]
         if what.startswith("projects "):
             return self.own_projects(what[9:]) if hasattr(self, "own_projects") else {"projects": [], "present": 0, "chosen": None, "events": [], "month": 0, "told": ""}
+        if what.startswith("computer "):
+            return self.computer(what[9:]) if hasattr(self, "computer") else {"network": None} if what == "computer network" else {"drives": [], "places": [], "apps": [], "network": None, "measuring": False, "told": ""}
         if what.startswith("notes "):
             return self.own_notes(what[6:]) if hasattr(self, "own_notes") else {"notes": [], "collections": [], "removed": [], "told": ""}
         return {"request": getattr(self, "greets", int)() if what == "hello" else 0}
+
+    def computer_news(self) -> int:
+        return getattr(self, "computer_number", 0)
 
     def note_news(self) -> int:
         return getattr(self, "notes_number", 0)

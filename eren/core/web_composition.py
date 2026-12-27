@@ -23,6 +23,8 @@ The desktop composition in ``eren.core.facade`` is separate and unchanged.
 from __future__ import annotations
 
 from collections.abc import Callable
+import os
+import tempfile
 from pathlib import Path
 
 from eren.ai.web import WebAIService, WebRuntime, create_web_ai
@@ -43,6 +45,7 @@ from eren.core.web_interrupted import Interrupted
 from eren.core.web_keeper import KeeperControl
 from eren.core.web_knowledge import KnowledgeControl
 from eren.core.web_code import CodeControl
+from eren.core.web_computer import ComputerControl
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import Notifications
 from eren.core.web_notes import NoteControl
@@ -63,6 +66,7 @@ from eren.engines.files import SystemFiles
 from eren.engines.keeper import Keeper
 from eren.engines.code import CodeProjects
 from eren.engines.code_runs import CodeRuns
+from eren.engines.computer import Computer
 from eren.engines.knowledge import SystemKnowledge
 from eren.engines.games import GameWatch
 from eren.engines.power import SystemPower
@@ -142,6 +146,15 @@ def create_code(projects: Path, applications: Applications) -> CodeProjects:
 def create_code_runs(projects: CodeProjects) -> CodeRuns:
     """Return what runs code. A test replaces this function to use the real lock."""
     return CodeRuns(projects)
+
+
+def create_computer(files: SystemFiles, kyron: Path) -> Computer:
+    """Return what tells about storage, startup apps and the network. In tests its layer to Windows is locked, and the places are stand-ins."""
+    home = Path(os.environ.get("USERPROFILE", str(Path.home())))
+    spaces = {f"{one.letter} workspace": Path(one.path) for one in files.workspaces}
+    others = {"Downloads": Path(r"E:\Downloads"), "KYRON": kyron, "Backups of KYRON": Path(r"E:\KYRON_WEB_BACKUPS"),
+              "AI models": Path(os.environ.get("OLLAMA_MODELS") or home / ".ollama" / "models"), "Temporary files": Path(tempfile.gettempdir())}
+    return Computer(spaces if os.environ.get("KYRON_TEST_NO_PROGRAMS") else {**spaces, **others})
 
 
 def create_notes(files: SystemFiles, collections: Path) -> Notes:
@@ -242,6 +255,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     projects = create_code(code_file, applications)
     code_runs = create_code_runs(projects)
     registry.add(code_runs)
+    computer = create_computer(workspace_files, paths.runtime.parent)
+    registry.add(computer.executor)
     centre = Notifications(NotificationStore(notifications))
     downloads = create_downloads(centre.download_ready)
     registry.add(downloads.executor)
@@ -282,6 +297,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         plans=plans,
         projects=own_projects,
         own_notes=own_notes,
+        computer=ComputerControl(computer, manager),
         keeper=own_space,
         code=code,
         programs=programs,
