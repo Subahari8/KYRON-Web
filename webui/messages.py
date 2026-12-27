@@ -88,6 +88,8 @@ class Updates:
     show: int = 0  # changes when EREN wants to show something in the galaxy
     place: str = ""  # and what
     code: int = 0  # changes with everything about the user's code projects
+    go: int = 0  # changes when EREN goes to another workspace
+    to: str = ""  # and where
 
 
 class Messages:
@@ -106,6 +108,7 @@ class Messages:
         self._alert = 0
         self._missions = self._health = self._experience = self._code = 0
         self._place: tuple[int, str] = (0, "")
+        self._go: tuple[int, str] = (0, "")
         self._model = ModelStatus()
         self._closing = False
         eren.add_observer(self)
@@ -200,6 +203,10 @@ class Messages:
         """Return the messages on the user's buttons, or change them. Raises ``ValueError`` if ``what`` is not understood."""
         return self._eren.quick(what)
 
+    def home(self, what: str) -> dict[str, object]:
+        """Give the briefing to the first page (``hello``), or take where the page is. Raises ``ValueError`` if ``what`` is not understood."""
+        return self._eren.home(what)
+
     def make_folders(self) -> dict[str, object]:
         """Make the missing folders of the galaxy, after the user's yes."""
         return self._eren.make_folders()
@@ -265,7 +272,7 @@ class Messages:
                            self._state.value, self._model, after < self._dropped, self._closing, self._step, self._news, self._mode,
                            getattr(self._eren, "speaks", lambda: False)(),
                            getattr(self._eren, "speaking_problem", lambda: "Voice is not available.")(),
-                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions, self._health, self._experience, *self._place, self._code)
+                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions, self._health, self._experience, *self._place, self._code, *self._go)
 
     def close(self) -> None:
         """Free all waiting pages at once and take no more messages; may be called again."""
@@ -283,9 +290,10 @@ class Messages:
             mode = getattr(self._eren, "mode", lambda: "normal")()
             alert = getattr(self._eren, "alert", int)()
             now = (status.state, step, mode, alert, getattr(self._eren, "health_news", int)(), getattr(self._eren, "experience_news", int)(),
-                   getattr(self._eren, "place_to_show", lambda: (0, ""))(), getattr(self._eren, "code_news", int)())
-            if now != (self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place, self._code) and self._state is not FacadeState.STOPPED:
-                self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place, self._code = now
+                   getattr(self._eren, "place_to_show", lambda: (0, ""))(), getattr(self._eren, "code_news", int)(),
+                   getattr(self._eren, "place_to_go", lambda: (0, ""))())
+            if now != (self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place, self._code, self._go) and self._state is not FacadeState.STOPPED:
+                self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place, self._code, self._go = now
                 self._latest += 1
                 self._changed.notify_all()
 

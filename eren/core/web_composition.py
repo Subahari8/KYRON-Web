@@ -45,6 +45,8 @@ from eren.core.web_knowledge import KnowledgeControl
 from eren.core.web_code import CodeControl
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import Notifications
+from eren.core.web_places import PlaceControl
+from eren.core.web_plans import PlanControl
 from eren.core.web_power import PowerControl
 from eren.core.web_programs import ProgramControl
 from eren.core.web_quick import QuickMessages
@@ -82,6 +84,7 @@ from shared.configuration.original_guard import PathIsolationError, guard_is_act
 from shared.storage.downloads import DownloadSettingStore
 from shared.storage.experience import ExperienceStore
 from shared.storage.knowledge import KnowledgeStore
+from shared.storage.plans import PlanStore
 from shared.storage.projects import ProjectStore
 from shared.storage.quick import QuickStore
 from shared.storage.file_index import FileIndex
@@ -189,6 +192,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     cards = _required(paths, planned, "knowledge")
     learned = _required(paths, planned, "experience")
     code_file = _required(paths, planned, "projects")
+    plan_file = _required(paths, planned, "plans")
     files = _required(paths, planned, "files_root")
     _required(paths, planned, "backups")
     _required(paths, planned, "forgotten")
@@ -238,6 +242,13 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     code = CodeControl(projects, code_runs, manager)
     programs = ProgramControl(Programs(projects), code_runs, code, chat, lambda: modes.mode == GAMING, explorer=workspace_files.show_folder)
     code.programs = programs
+    known = KnowledgeControl(galaxy, workspace_files, manager, words_of=own_space.words_of)
+    places = PlaceControl(known, own_space.show_star)
+    places.in_develop = programs.which
+    interrupted = Interrupted(manager)
+    plans = PlanControl(PlanStore(plan_file), places, chat, lambda: modes.mode == GAMING, missions=manager, interrupted=interrupted.found,
+                        shared=lambda: len(keeper.waiting().files))
+    programs.unfinished = plans.program
     return WebFacade(
         RequestHandler(_LazyBrain()),
         missions=manager,
@@ -245,7 +256,9 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         windows=WindowControl(windows, manager),
         sound=SoundControl(sound, manager),
         workspace_files=file_control,
-        knowledge=KnowledgeControl(galaxy, workspace_files, manager, words_of=own_space.words_of),
+        knowledge=known,
+        places=places,
+        plans=plans,
         keeper=own_space,
         code=code,
         programs=programs,
@@ -258,7 +271,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         downloads=DownloadControl(downloads, manager, notes=centre, setting=DownloadSettingStore(sorting),
                                   gaming=lambda: modes.mode == GAMING),
         modes=modes,
-        interrupted=Interrupted(manager),
+        interrupted=interrupted,
         speaking=speaking,
         quick=QuickMessages(QuickStore(quick)),
         guesser=Guesser(chat, lambda: modes.mode == GAMING),

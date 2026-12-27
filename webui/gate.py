@@ -76,6 +76,7 @@ class Route(Enum):
     SPEAKS_ALERTS = "speaks-alerts"
     CODE = "code"
     QUICK = "quick"
+    HOME = "home"
     GIVE = "give"
     EDITOR = "editor"
     EDITOR_FILE = "editor-file"
@@ -114,6 +115,7 @@ _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path 
     "/api/speaks-alerts": ("POST", Route.SPEAKS_ALERTS),
     "/api/code": ("POST", Route.CODE),
     "/api/quick": ("POST", Route.QUICK),
+    "/api/home": ("POST", Route.HOME),
     "/api/give": ("POST", Route.GIVE),
     EDITOR: ("GET", Route.EDITOR),
 }
@@ -124,7 +126,7 @@ _FIELDS: dict[Route, tuple[str, type]] = {
     Route.NOTES_CLEAR: ("up_to", int), Route.NOTES_CLEAR_CRITICAL: ("up_to", int), Route.QUIET: ("mode", str),
     Route.MISSIONS: ("show", str), Route.HEALTH: ("do", str), Route.STARS: ("show", str),
     Route.KNOWLEDGE: ("open", str), Route.PICTURE: ("key", int), Route.OPEN_ITEM: ("item", str), Route.MAKE_FOLDERS: ("agreed", str), Route.DESCRIBE: ("item", str),
-    Route.EXPERIENCE: ("do", str), Route.CODE: ("do", str), Route.QUICK: ("do", str),
+    Route.EXPERIENCE: ("do", str), Route.CODE: ("do", str), Route.QUICK: ("do", str), Route.HOME: ("do", str),
     Route.SYSTEM: ("show", str), Route.SPEAKS: ("mode", str), Route.SPEAK: ("piece", str),
     Route.SPEAKS_ALERTS: ("mode", str)}
 

@@ -57,6 +57,14 @@ class KnowledgeControl:
             line["own"], line["words"] = ("", "") if line["folder"] else self._words_of(line["key"])
         return told
 
+    def about(self, key: int) -> dict[str, object] | None:
+        """Return what is known of a file that was shown, with its folders in ``names``, or ``None`` if it is not there any more."""
+        known = self._knowledge.about(key)
+        if known is None:
+            return None
+        own, words = self._words_of(key)
+        return {**asdict(known[0]), "own": own, "words": words, "names": known[1]}
+
     def picture(self, key: int) -> bytes:
         """Return a small picture of a file, or nothing."""
         return self._knowledge.picture(key)

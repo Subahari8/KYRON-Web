@@ -67,6 +67,18 @@ class FakeEren:
         self.asked_code = [*getattr(self, "asked_code", []), what]
         return self.projects.do(what) if hasattr(self, "projects") else {"projects": [], "recent": []}
 
+    def home(self, what: str) -> dict:
+        self.asked_home = [*getattr(self, "asked_home", []), what]
+        return {"request": getattr(self, "greets", int)() if what == "hello" else 0}
+
+    def place_to_go(self) -> tuple[int, str]:
+        return getattr(self, "goes", (0, ""))
+
+    def go_to(self, place: str) -> None:
+        self.goes = (self.place_to_go()[0] + 1, place)
+        for observer in list(self.observers):
+            observer.on_status(FacadeStatus(self.state))
+
     def quick(self, what: str) -> dict:
         import json
 

@@ -168,6 +168,7 @@ async function follow(mine) {
       allow(true);
       if (first) measure();
       if (first) count_stars();
+      if (first) greet();
       if (first && document.body.classList.contains("open")) part("text").focus();
       first = false;
     } else if (reply.status === 401) {
@@ -273,6 +274,8 @@ function show(updates, known) { // known: the conversation so far, which is no n
   experience_seen = updates.experience;
   if (!known && updates.show !== show_seen && !document.hidden) show_in_galaxy(updates.place);
   show_seen = updates.show;
+  if (!known && updates.go !== go_seen && !document.hidden) go_along(updates.to);
+  go_seen = updates.go;
   if (code_seen && updates.code !== code_news) ask_results(!known);
   else if (!known && updates.code !== code_news && !document.hidden) ask_results(true); // EREN was asked before Develop was opened
   code_news = updates.code;
@@ -336,6 +339,7 @@ async function send(words) { // "words" from a button; otherwise what is written
   const mine = session;
   const at_home = place === "home" && !document.body.classList.contains("open");
   sending = true;
+  texts_sent += 1;
   part("send").disabled = true;
   say("");
   hush();
@@ -525,6 +529,7 @@ function show_place(name) {
   document.body.classList.toggle("open", docked && name !== "home"); // the dock goes along; Home has its own large field
   part("eren-panel").setAttribute("aria-expanded", docked && name !== "home");
   tell_place();
+  tell_where();
   show_ways();
   open_missions(false);
   draw();
@@ -545,6 +550,7 @@ function show_tab(name, all) {
     part("tab-" + other).setAttribute("aria-selected", other === name);
   }
   if (all === TABS) document.body.dataset.tab = name; // the galaxy uses the whole window
+  if (all === TABS) tell_where();
   draw();
   if (all === TABS) count_stars();
 }
@@ -958,6 +964,7 @@ let looked = 0; // counts the questions about folders, so that a late answer cha
 let shown_key = 0; // the number of the open folder itself
 let show_seen = 0; // what EREN has shown last
 let asked_item = 0; // the file that waits for a yes
+let touched_item = 0; // the file that was opened last in this folder
 let counts = {}; // how many files a star holds
 const LESSONS = "EREN experience"; // the star that leads to the cards of what EREN has learned
 let lessons = []; // these cards, the newest first
@@ -988,7 +995,8 @@ function show_folder(names, way) { // way: as folder_way; without it, the fixed 
   part("folder").querySelector(".soon").hidden = real;
   ask_again(0, "");
   show_about(null, null);
-  shown_key = 0;
+  shown_key = touched_item = 0;
+  tell_where();
   part("folder-show").hidden = part("folder-make").hidden = true;
   const inside = folders_in(names).map(one => ({name: one, place: [...names, one].join("/"), key: 0, folder: true, files: real ? null : 0}));
   show_lines(inside);
@@ -1086,6 +1094,7 @@ let about_from = null;
 function show_about(one, from) {
   about_item = one;
   about_from = from;
+  tell_where();
   part("folder-about").hidden = !one;
   if (!one) return;
   part("about-name").textContent = one.name;
@@ -1177,6 +1186,8 @@ function ask_again(item, question) { // before a program that EREN does not expe
 
 async function open_item(item, agreed) {
   const mine = looked;
+  if (item !== shown_key) touched_item = item;
+  tell_where();
   ask_again(0, "");
   part("folder-hint").textContent = "Opening...";
   const data = await ask_galaxy("open-item", {item: item + (agreed ? " yes" : "")});
@@ -1262,6 +1273,7 @@ function close_folder() {
   if (!folder.length) return;
   folder = [];
   looked += 1;
+  tell_where();
   part("folder").hidden = true;
   for (const star of document.querySelectorAll(".star")) star.setAttribute("aria-pressed", false);
   folder_star.focus({preventScroll: true});
@@ -2478,13 +2490,82 @@ async function now_in_front(number) { // so that EREN knows what the user looks 
   }
 }
 
-let place_told = "";
+let texts_sent = 0; // messages of this page
+let go_seen = 0; // where EREN has gone last
 
-function tell_place() { // in Develop "open photo list" means a program there
-  const now = place === "develop" ? "develop" : "other";
-  if (key === null || now === place_told || (now === "other" && !place_told)) return;
-  place_told = now;
-  ask_code("place " + now);
+function go_along(where) { // EREN goes to another workspace, and the conversation comes along
+  const [name, tab] = where.split("/");
+  if (name === "missions") {
+    open_missions(true);
+    return;
+  }
+  docked = true;
+  if (tab) show_tab(tab, TABS);
+  go(name);
+  if (name === "home") talk(true);
+  part("talk").scrollTop = part("talk").scrollHeight;
+  part("text").focus();
+}
+
+async function ask_home(what) { // returns the data, or null: nothing depends on it
+  const mine = session;
+  if (key === null) return null;
+  try {
+    const reply = await ask("home", {do: what});
+    return mine === session && reply.status === 200 ? reply.data : null;
+  } catch {
+    return null;
+  }
+}
+
+async function greet() { // the first page of a run gets EREN's briefing
+  tell_where();
+  const data = await ask_home("hello");
+  if (data === null || !data.request) return;
+  if (place === "home") talk(true);
+  const say_it = () => {
+    if (texts_sent) return; // it is answered already
+    own.add(data.request);
+    say_aloud(data.request);
+  };
+  if (navigator.userActivation.hasBeenActive) say_it();
+  else document.addEventListener("click", () => setTimeout(say_it), {once: true}); // Brave allows no sound before; a click on Yes comes first
+}
+
+let where_told = "";
+let telling_where = false;
+
+async function tell_where() { // what "this" and "here" mean: only fixed words and KYRON's own numbers, no name; one after the other
+  const now = () => JSON.stringify({place, tab: TABS.find(one => !part(one).hidden), folder: place === "learn" && folder.length ? folder_way.at(-1) : "",
+    item: place === "learn" && folder.length ? (about_item ? about_item.key : touched_item) : 0});
+  if (telling_where) return;
+  telling_where = true;
+  try {
+    while (key !== null && !document.hidden && now() !== where_told) {
+      where_told = now();
+      await ask_home("at " + where_told);
+    }
+  } finally {
+    telling_where = false;
+  }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { where_told = ""; tell_where(); } }); // the page in front counts
+
+let place_told = "";
+let telling_place = false;
+
+async function tell_place() { // in Develop "open photo list" means a program there; one message after the other, so that the last one counts
+  const now = () => place === "develop" ? "develop" : "other";
+  if (telling_place) return;
+  telling_place = true;
+  try {
+    while (key !== null && now() !== place_told && (now() === "develop" || place_told)) {
+      place_told = now();
+      await ask_code("place " + place_told);
+    }
+  } finally {
+    telling_place = false;
+  }
 }
 
 let tabs_told = "";

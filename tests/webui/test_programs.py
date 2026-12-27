@@ -231,3 +231,7 @@ def test_a_program_that_was_brought_back_is_in_the_list_again(tab, work, site): 
     tab.until(f"{listed}.includes('photo list 2') && document.querySelector('#open-files [data-now]')?.innerText.trim() === 'photo list 2'")
     way(tab, "learn")
     assert until(lambda: control.place == "other")
+    for name in ("develop", "learn", "develop", "system", "develop"):  # quickly: the last one counts
+        way(tab, name)
+    time.sleep(0.6)
+    assert control.place == "develop"

@@ -92,6 +92,14 @@ def pick(tab, name: str, where: str = "#tree") -> None:  # noqa: F811
     tab.run(f"[...document.querySelectorAll('{where} button')].find(e => e.innerText.trim() === {json.dumps(name)}).click()")
 
 
+def content(path) -> bytes:
+    """Return a file, or nothing while KYRON replaces it at this very moment: Windows then lets nobody read it."""
+    try:
+        return path.read_bytes()
+    except PermissionError:
+        return b""
+
+
 def opened(tab, name: str) -> None:  # noqa: F811
     """Open a file of the tree and wait until the editor shows it: it tells its place."""
     pick(tab, name)
@@ -156,7 +164,7 @@ def test_a_file_is_opened_changed_and_saved(develop, work, site):  # noqa: F811
     assert "not saved" in develop.text("code-place") and develop.run("document.querySelectorAll('[data-unsaved]').length") == 1
     assert (work / "main.py").read_bytes() == b"x = 1\r\n"  # typing alone changes nothing on the disk
     key(develop, "s", 83, ctrl=True)
-    assert until(lambda: (work / "main.py").read_bytes() == "x = 1\r\n# வணக்கம் EREN".encode())
+    assert until(lambda: content(work / "main.py") == "x = 1\r\n# வணக்கம் EREN".encode())
     develop.until("document.getElementById('save-file').disabled")
     write(develop, "!")
     develop.run("document.getElementById('save-file').click()")
@@ -180,7 +188,7 @@ def test_a_file_that_another_program_changed_is_not_written_over(develop, work):
     into(develop)
     write(develop, "both")
     key(develop, "s", 83, ctrl=True)
-    assert until(lambda: (work / "main.py").read_bytes() == b"from VS Code\nboth")
+    assert until(lambda: content(work / "main.py") == b"from VS Code\nboth")
 
 
 def test_unsaved_text_is_never_closed_without_a_question(develop, work):
@@ -210,7 +218,7 @@ def test_several_files_keep_their_own_text(develop, work):
     develop.run("document.querySelector('#open-files button').click()")
     into(develop)
     key(develop, "s", 83, ctrl=True)
-    assert until(lambda: (work / "main.py").read_bytes() == b"x = 1\r\nA")
+    assert until(lambda: content(work / "main.py") == b"x = 1\r\nA")
     assert (work / "levels" / "one.txt").read_bytes() == b"one\n"
 
 
@@ -295,7 +303,7 @@ def test_the_keyboard_is_in_the_editor_as_soon_as_a_file_is_open(develop, work):
     time.sleep(0.5)
     write(develop, "at once ")
     key(develop, "s", 83, ctrl=True)
-    assert until(lambda: (work / "levels" / "one.txt").read_bytes() == b"at once one\n")
+    assert until(lambda: content(work / "levels" / "one.txt") == b"at once one\n")
 
 
 def test_wide_gives_nearly_the_whole_window_to_the_code(develop):

@@ -1363,13 +1363,13 @@ def test_develop_asks_the_server_only_for_projects_and_the_editor(develop, site)
     time.sleep(0.3)
     asked = develop.run("performance.getEntriesByType('resource').map(e => new URL(e.name).pathname)")
     known = {"/api/sign-in", "/api/updates", "/api/missions", "/api/health", "/api/experience", "/app.js", "/style.css", "/logo.webp",
-             "/api/code", "/api/quick", "/editor/"}
+             "/api/code", "/api/quick", "/api/home", "/editor/"}
     assert set(asked) - {"/favicon.ico"} <= known  # Brave itself looks for a favicon, in every workspace
-    assert site.eren.asked_code == ["place develop", "show", "results"]
+    assert sorted(site.eren.asked_code) == ["place develop", "results", "show"]  # the first two go out together
     script = (REPO_ROOT / "webui" / "static" / "app.js").read_text(encoding="utf-8")
     assert set(re.findall(r'ask\("([a-z-]+)"', script)) == {
         "sign-in", "updates", "message", "cancel", "apps", "system", "missions", "health", "experience", "speaks", "speaks-alerts",
-        "code", "quick"}  # cancel since M4, apps since Web M5-A, speaks since VO2 and VO3, code since Web V1
+        "code", "quick", "home"}  # cancel since M4, apps since Web M5-A, speaks since VO2 and VO3, code since Web V1
     assert set(re.findall(r'"(apps?-?[a-z]*)"(?=[,:]| :)', "".join(re.findall(r"ask_apps\(.*", script)))) == {
         "apps", "app-on", "app-off", "apps-reset"}  # Web M5-A
     assert set(re.findall(r'ask_alerts\("([a-z-]+)"', script)) == {
@@ -1384,7 +1384,7 @@ def test_develop_asks_the_server_only_for_projects_and_the_editor(develop, site)
         "/api/stars", "/api/knowledge", "/api/picture", "/api/open-item", "/api/make-folders", "/api/describe",  # Web K1 and K2: the galaxy; no path is taken or given
         "/api/experience",  # Web E1: the cards of what EREN has learned; it does no command
         "/api/give",  # Web V3: a copy of a file that the user has chosen, for a program of EREN
-        "/api/quick",  # Web QM-1: the messages on the user's own buttons
+        "/api/quick", "/api/home",  # Web QM-1: the messages on the user's own buttons
         "/api/speaks", "/api/speak",  # Web VO2: the voice on or off, and the sound of EREN's own answers
         "/api/speaks-alerts",  # Web VO3: spoken alerts on or off
         "/api/code", "/editor/"}  # Web V1: the user's own projects by numbers, and the locked page of the editor

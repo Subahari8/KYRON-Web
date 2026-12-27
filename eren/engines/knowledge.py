@@ -160,6 +160,16 @@ class SystemKnowledge:
             return None
         return self._told(self._shelves.folder(found))
 
+    def about(self, key: int) -> tuple[Line, tuple[str, ...]] | None:
+        """Return what the page may know of the file ``key`` that was shown, and the names of the folders in which it lies; ``None`` if it has changed or gone."""
+        found = self._files.behind(key)
+        if found is None or found.record.is_directory or not self._files.is_unchanged(found):
+            return None
+        file, ending = self._files.offer(found), found.record.extension.lower()
+        way = os.path.relpath(os.path.dirname(found.record.path), found.workspace.path)
+        return (Line(file.key, file.name, "", False, category_of(ending), ending.lstrip("."), file.size, file.changed),
+                (f"{found.workspace.letter} workspace", *(one for one in way.split(os.sep) if one != ".")))
+
     def picture(self, key: int) -> bytes:
         """Return a small PNG picture of the file ``key``, or nothing. It may take a moment."""
         found = self._files.behind(key)

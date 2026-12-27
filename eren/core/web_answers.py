@@ -33,7 +33,8 @@ class Question:
     forgotten: int  # how often the user has made EREN forget something until then
     began: float
     note: str = ""  # what EREN has learned about such a problem
-    job: Callable[[], AppAnswer] | None = None  # writing a program instead (Web V3)
+    job: Callable[[], AppAnswer] | None = None  # writing a program or making a plan instead (Web V3, EH-2)
+    part: str = ""  # which part has given the job
 
 
 class Answers:
@@ -62,10 +63,10 @@ class Answers:
         """How many messages wait for the model."""
         return len(self._waiting)
 
-    def add(self, request: int, text: str, outcome: Outcome | None, *, agreed: bool, forgotten: int, note: str = "", job: Callable[[], AppAnswer] | None = None) -> None:
-        """Queue one message, or a ``job`` that needs the model."""
+    def add(self, request: int, text: str, outcome: Outcome | None, *, agreed: bool, forgotten: int, note: str = "", job: Callable[[], AppAnswer] | None = None, part: str = "") -> None:
+        """Queue one message, or a ``job`` of a ``part`` that needs the model."""
         with self._changed:
-            self._waiting.append(Question(request, text, outcome, agreed, forgotten, time.monotonic(), note, job))
+            self._waiting.append(Question(request, text, outcome, agreed, forgotten, time.monotonic(), note, job, part))
             self._changed.notify_all()
 
     def close(self) -> None:

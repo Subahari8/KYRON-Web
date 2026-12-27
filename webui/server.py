@@ -315,8 +315,8 @@ class LocalServer:
             return self._galaxy(route, value)
         if route is Route.EXPERIENCE:
             return self._experience(value)
-        if route in (Route.CODE, Route.QUICK):
-            return self._do(self._messages.code if route is Route.CODE else self._messages.quick, value)
+        if route in (Route.CODE, Route.QUICK, Route.HOME):
+            return self._do({Route.CODE: self._messages.code, Route.QUICK: self._messages.quick, Route.HOME: self._messages.home}[route], value)
         if route is Route.HEALTH:
             if value not in ("show", "check"):
                 raise Refused(400, "The content is not as expected.")

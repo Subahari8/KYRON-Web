@@ -150,6 +150,7 @@ class ProgramControl:
         self.step = ""  # for the page: "Trying it (2 of 4)"
         self._plan: ProgramPlan | None = None  # that is being written now
         self.changed: Callable[[], None] = lambda: None
+        self.unfinished: Callable[[str, str], None] = lambda name, wish: None  # what is being written, or empty texts: finished, or no longer wanted
         self._news = 0
 
     # -- for the facade --------------------------------------------------------------------------------------------
@@ -379,6 +380,13 @@ class ProgramControl:
         self._use(work, way)
         return _said(OPENED.format(name=name), "opened")
 
+    def which(self) -> AppAnswer | None:
+        """Say which files are open in Develop."""
+        try:
+            return self._which()
+        except CodeProblem as problem:
+            return _no(str(problem), "problem")
+
     def _which(self) -> AppAnswer:
         here = self._store.here()
         if here is None:
@@ -536,10 +544,14 @@ class ProgramControl:
         assert plan is not None
         self._plan = plan
         name = self._store.free_name(plan.name)
+        self.unfinished(name, question.wish)
         written, tries, failed = self._written(None, name, question.wish, ai_words.first(question.wish, plan.does), FAILED_NEW, "main.py", ("main.py",), "main.py")
         if failed is not None:
+            if failed.reason == "stopped":
+                self.unfinished("", "")
             return failed
         self._store.keep(name, written["main.py"], "The first version", wish=question.wish, does=plan.does)
+        self.unfinished("", "")
         self._code.touched([self._store.number(self._store.work(name), "main.py")])  # the list of programs on the page is another one now
         return self._ready(self._store.work(name), "main.py", tries, NOW_READY)
 

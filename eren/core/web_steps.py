@@ -19,6 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from eren.conversation import apps, code, downloads, files, knowledge, mistakes, modes, notifications, power, sound, typing, windows
+from eren.conversation.home import goes
 from eren.conversation.control import HELP, corrected, divide, health_wanted, help_wanted, hint, impossible, opens, resume_wish
 from eren.core.contracts import ResultStatus
 from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer
@@ -58,7 +59,7 @@ def judge(text: str) -> str:
     """Return how ``text`` alone is understood: ``yes``, ``last`` (only as the last step), ``no`` (understood, but not
     possible), ``several`` or an empty text.
     """
-    if code.understand(text) is not None or health_wanted(text) or knowledge.understand(text) is not None:
+    if goes(text) or code.understand(text) is not None or health_wanted(text) or knowledge.understand(text) is not None:
         return "yes"
     if (app := apps.understand(text)) is not None:
         return {apps.WishKind.SEVERAL: "several", apps.WishKind.UNKNOWN: "no"}.get(app.kind, "yes")
@@ -94,6 +95,9 @@ def is_step(text: str) -> bool:
 
 def swallows(text: str) -> bool:
     """Whether the rule for files has taken another command as part of a name: "find budget, open 1"."""
+    cut = _NEXT.search(text)
+    if cut is not None and goes(text[:cut.start()]):  # "go to learn and show my windows" names no window
+        return True
     wish = files.understand(text) if judge(text) == "yes" else None
     return wish is not None and _NEXT.search(wish.name) is not None
 
