@@ -132,6 +132,7 @@ def test_every_store_has_its_own_explicit_runtime_path(guarded, paths):
         paths.apps_config, paths.web_config, paths.games_config, paths.downloads_config, paths.voice_config, paths.alerts_config, paths.quick_config,  # Web M5-A, M5-F2, M5-E3, VO2, VO3, QM-1
         paths.backups / "forgotten.json", paths.backups / "forgotten.unfinished",
         paths.runtime.parent / "protection" / "backup-key.sealed",  # beside the runtime folder (M3)
+        Path(r"C:\KYRON_WEB\python"),  # for the programs that EREN writes; only read (Web V3)
         paths.runtime.parent / "speaker",  # a program that is only read and started (Web VO2)
         paths.files_root / "index.sqlite3", paths.files_root / "folders.json",
         paths.backups / "user_memory.json", paths.backups / "missions.json", paths.backups / "folders.json",

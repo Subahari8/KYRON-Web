@@ -30,7 +30,7 @@ def test_own_messages_everywhere_and_those_of_the_workspace_behind_them(tab, sit
     tab.until(f"JSON.parse({WAYS}).length === 6")
     assert json.loads(tab.run(WAYS)) == OWN
     way(tab, "develop")
-    assert json.loads(tab.run(WAYS)) == [*OWN, ["Alt+7", "Run it"], ["Alt+8", "Run the tests"], ["Alt+9", "What is wrong here?"]]
+    assert json.loads(tab.run(WAYS)) == [*OWN, ["Alt+7", "Run it"], ["Alt+8", "Go back"], ["Alt+9", "What is wrong here?"]]
 
 
 def test_a_shortcut_sends_its_message_from_everywhere_and_shows_the_answer(tab, site):  # noqa: F811

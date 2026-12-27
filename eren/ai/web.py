@@ -62,6 +62,7 @@ ANSWER_SECONDS = 240.0  # for one answer; the first one may have to load the mod
 LOAD_SECONDS = 180.0  # measured on the Owner's computer: 81 s for the first load after Windows has started
 CONTEXT = 8192  # tokens: the session's 12,000 characters, the message and the answer; always the same number,
 # because Ollama loads a model again when it changes
+MOST_WRITTEN = 4096  # tokens of one program
 WATCH_SECONDS = 5.0
 WATCH_NAME = "eren-ai-watch"
 FREE_SECONDS, FREE_PAUSE = 12.0, 0.1  # until an unloaded model has really left the video memory
@@ -173,6 +174,14 @@ class WebApi(OllamaRuntimeApi):
             "options": {"num_ctx": CONTEXT, "num_predict": 300, "temperature": 0}}, timeout)
         message = data.get("message")
         return str(message.get("content") or "") if status == 200 and isinstance(message, dict) else ""
+
+    def write(self, model: str, messages: list[Message], timeout: float, keep_alive: int | str) -> tuple[str, bool]:
+        """Let ``model`` write a program; return its words, or an empty text, and whether they were cut off."""
+        status, data = self._client.request("POST", "/api/chat", {
+            "model": model, "stream": False, "think": False, "keep_alive": keep_alive, "messages": [{"role": one.role, "content": one.content} for one in messages],
+            "options": {"num_ctx": CONTEXT, "num_predict": MOST_WRITTEN, "temperature": 0.2}}, timeout)
+        message = data.get("message")
+        return (str(message.get("content") or "") if status == 200 and isinstance(message, dict) else ""), data.get("done_reason") == "length"
 
     def _generate(self, model: str, keep_alive: int | str, timeout: float) -> tuple[int, dict[str, Any]]:
         return self._client.request("POST", "/api/generate", {
@@ -583,6 +592,44 @@ class WebAIService(AIService):
         except (OSError, ValueError) as error:
             self._manager.report_unavailable()
             return AIAnswer(ChatReply(ChatStatus.UNAVAILABLE, model, error=type(error).__name__), UNAVAILABLE_TEXT)
+        finally:
+            with self._guard:
+                self._slot = None
+            self._manager.answering(False)
+
+    def write(self, messages: list[Message], may_ask: Callable[[], bool]) -> tuple[Asked, str]:
+        """Let the coding model write a program (Web V3), as an answer of its own: a stop ends it, and a message of the user does not.
+
+        Returns the words, or why there are none; with ``Asked.LATE`` also when they were too long. Never raises for failures.
+        """
+        if self._refusal(CODE_MODEL) is not None or not may_ask():
+            return Asked.NOT_ASKED, ""
+        slot = SocketSlot()
+        with self._guard:
+            if self._closed:
+                return Asked.STOPPED, ""
+            self._slot = slot
+        self.stop_check()
+        self._manager.answering(True)
+        try:
+            api = WebApi(RawHttpClient(self._config.base_url, slot))
+            installed = api.has_model(CODE_MODEL, 5.0)
+            self._manager.code_model_missing(not installed)
+            if not installed:
+                return Asked.NOT_ASKED, ""
+            if self._manager.owned and api.loaded(CHAT_MODEL, 5.0):
+                api.unload(CHAT_MODEL, 5.0)
+            words, cut = api.write(CODE_MODEL, messages, ANSWER_SECONDS, 0 if self._manager.sparing else STAGED_KEEP_ALIVE)
+            if words:
+                self._manager.answered(conversation_model_loaded=api.loaded(CHAT_MODEL, 5.0))
+            return (Asked.LATE, "") if cut else (Asked.ANSWERED, words) if words else (Asked.NO_ANSWER, "")
+        except RequestAbandoned:
+            return Asked.STOPPED, ""
+        except TimeoutError:
+            return Asked.LATE, ""
+        except (OSError, ValueError):
+            self._manager.report_unavailable()
+            return Asked.NOT_ASKED, ""
         finally:
             with self._guard:
                 self._slot = None

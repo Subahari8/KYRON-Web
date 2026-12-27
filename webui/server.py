@@ -292,6 +292,8 @@ class LocalServer:
     def _result(self, client: _Connection, route: Route, body: bytes) -> _Content:
         if route in self._files:
             return self._files[route]
+        if route is Route.GIVE:
+            return _json(self._messages.give(*self._gate.file(body)))
         value = self._gate.value(route, body)
         if route is Route.CANCEL:
             return _json({"stopped": self._messages.cancel(value)})
@@ -430,9 +432,11 @@ def _head(client: _Connection, deadline: float) -> tuple[bytes, bytes]:
 
 
 def _body(client: _Connection, data: bytes, length: int, deadline: float) -> bytes:
-    while len(data) < length:
-        data += client.receive(deadline)
-    return data[:length]
+    parts, there = [data], len(data)
+    while there < length:
+        parts.append(client.receive(deadline))
+        there += len(parts[-1])
+    return b"".join(parts)[:length]
 
 
 def _parsed(head: bytes) -> tuple[str, str, list[tuple[str, str]]]:

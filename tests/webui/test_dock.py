@@ -53,7 +53,7 @@ def test_the_dock_leaves_every_workspace_as_it_is(tab, width, height):  # noqa: 
 
 
 def test_every_sentence_that_the_dock_offers_is_understood(tab, site):  # noqa: F811
-    from eren.conversation import experience
+    from eren.conversation import experience, programs
     from eren.core.web_steps import judge
     size(tab, 1920, 1080)
     seen_ones = []
@@ -61,7 +61,7 @@ def test_every_sentence_that_the_dock_offers_is_understood(tab, site):  # noqa: 
         way(tab, name)
         seen_ones += tab.run("[...document.querySelectorAll('#ways [data-key]')].map(e => e.textContent)")
     assert len(seen_ones) >= 12
-    assert all(judge(words) == "yes" or experience.understand(words) is not None for words in seen_ones), seen_ones
+    assert all(judge(words) == "yes" or experience.understand(words) is not None or programs.understand(words) is not None for words in seen_ones), seen_ones
     way(tab, "develop")
     tab.run(PANEL)
     tab.run("document.querySelector('#ways .here').click()")
@@ -75,11 +75,11 @@ def test_code_that_was_asked_for_in_develop_goes_into_the_editor(tab, work, site
     tab.write("write code for a calculator")
     tab.until("document.getElementById('text').value === ''")
     site.messages.on_result(result(1, CODE))
-    tab.until("document.querySelector('#open-files [data-now]')?.innerText.trim() === 'calculator.py'")
-    made = tmp_path / "work" / "Development" / "EREN programs" / "calculator.py"
+    tab.until("document.querySelector('#open-files [data-now]')?.innerText.trim() === 'calculator'")
+    made = tmp_path / "work" / "Development" / "EREN programs" / "calculator" / "main.py"
     assert made.read_text() == "def add(a, b):\n    return a + b\n\nprint(add(2, 3))\n" and tab.text("project-now") == "EREN programs"
     said = tab.text("talk")
-    assert "4 lines of Python" in said and "calculator.py" in said and "def add" not in said and "<b>two</b>" in said  # words stay words
+    assert "4 lines of Python" in said and "calculator\\main.py" in said and "def add" not in said and "<b>two</b>" in said  # words stay words
     assert site.runs.state().what == "" and not site.runs.running  # nothing is started by itself
     assert tab.run(MODE)
 
@@ -95,7 +95,7 @@ def test_elsewhere_the_code_waits_for_a_click(tab, work, site, tmp_path):  # noq
     time.sleep(0.4)
     assert not (tmp_path / "work" / "Development").exists() and places(tab)[0] == ["learn"]
     tab.run("document.querySelector('#talk .code button').click()")
-    tab.until("document.body.dataset.place === 'develop' && document.querySelector('#open-files [data-now]')?.innerText.trim() === 'calculator.py'")
+    tab.until("document.body.dataset.place === 'develop' && document.querySelector('#open-files [data-now]')?.innerText.trim() === 'calculator'")
 
 
 def test_old_answers_and_single_commands_put_nothing_anywhere(tab, work, site, tmp_path):  # noqa: F811

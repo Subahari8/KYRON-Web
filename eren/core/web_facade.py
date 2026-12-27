@@ -58,6 +58,7 @@ from eren.core.web_knowledge import NOT_NOW, NOTHING, KnowledgeControl
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import News, Notifications
 from eren.core.web_power import PowerControl
+from eren.core.web_programs import ProgramControl
 from eren.core.web_quick import QuickMessages
 from eren.core.web_sound import SoundControl
 from eren.core.web_steps import StepControl
@@ -130,7 +131,7 @@ class WebFacade(ErenFacade):
                  speaking: Speaking | None = None,
                  alerts: Alerts | None = None, health: Health | None = None,
                  knowledge: KnowledgeControl | None = None, keeper: KeeperControl | None = None,
-                 experience: ExperienceControl | None = None, code: CodeControl | None = None, quick: QuickMessages | None = None, guesser: Guesser | None = None, **parts: Any) -> None:
+                 experience: ExperienceControl | None = None, code: CodeControl | None = None, quick: QuickMessages | None = None, guesser: Guesser | None = None, programs: ProgramControl | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
@@ -140,7 +141,8 @@ class WebFacade(ErenFacade):
         ``alerts`` says important alerts, ``health`` looks at KYRON itself,
         ``knowledge`` shows what lies behind the galaxy, ``keeper`` takes over shared files and keeps EREN's space,
         ``experience`` is what EREN has learned, ``code`` the user's code projects for the page,
-        ``quick`` the user's own messages on the buttons, ``guesser`` finds the command that a sentence could mean."""
+        ``quick`` the user's own messages on the buttons, ``guesser`` finds the command that a sentence could mean,
+        ``programs`` writes programs."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -156,7 +158,7 @@ class WebFacade(ErenFacade):
         self._interrupted, self._speaking = interrupted, speaking
         self._alerts, self._health, self._knowledge, self._keeper = alerts, health, knowledge, keeper
         self._experience, self._code, self._quick = experience, code, quick
-        self._guesser = guesser
+        self._guesser, self._writer = guesser, programs
         self._talk_only = False  # the present message is conversation: the user has said no to a guess
         self._note = ""  # of the present message, for the AI model
         if alerts is not None:
@@ -277,13 +279,17 @@ class WebFacade(ErenFacade):
         """Do what the user does on the page with a code project. Raises ``ValueError`` if ``what`` is not understood."""
         return self._code.do(what) if self._code is not None else dict(web_code.NOT_NOW)
 
+    def give_file(self, program: int, name: str, content: bytes) -> dict[str, object]:
+        """Copy a file that the user has chosen on the page into a program of EREN."""
+        return self._writer.give(program, name, content) if self._writer is not None else dict(web_code.NOT_NOW)
+
     def quick(self, what: str) -> dict[str, object]:
         """Return the messages on the user's buttons, or change them. Raises ``ValueError`` if ``what`` is not understood."""
         return self._quick.do(what) if self._quick is not None else {"messages": [], "told": NOT_NOW}
 
     def code_news(self) -> int:
         """Return a number that changes with everything about the code projects that a page should show."""
-        return self._code.news if self._code is not None else 0
+        return (self._code.news if self._code is not None else 0) + (self._writer.news if self._writer is not None else 0)
 
     def place_to_show(self) -> tuple[int, str]:
         """Return a number that changes when EREN wants to show something in the galaxy, and the place."""
@@ -363,7 +369,7 @@ class WebFacade(ErenFacade):
     def progress(self) -> str:
         """Return which of several steps is being done ("Step 2 of 3"), or an empty text."""
         steps = self._steps.progress if self._steps is not None else ""
-        return steps or (self._keeper.progress if self._keeper is not None else "")
+        return steps or (self._keeper.progress if self._keeper is not None else "") or (self._writer.step if self._writer is not None else "")
 
     def watch_windows_end(self, ends: Callable[[], None]) -> bool:
         """Call ``ends`` once, on a thread of its own, when Windows ends (Web M5-B5). Windows waits a few seconds for it.
@@ -413,6 +419,8 @@ class WebFacade(ErenFacade):
             self._notes.experience_unusable()
         if self._code is not None:
             self._code.begin(self._notify_status)
+        if self._writer is not None:
+            self._writer.changed = self._notify_status
         if self._downloads is not None:
             self._downloads.begin(self._keeper.notice if self._keeper is not None else lambda: None)
         if self._modes is not None:
@@ -438,7 +446,8 @@ class WebFacade(ErenFacade):
         """
         if self._beside is not None and self._beside.current == request_id and self._answers is not None:
             self._cancelled.add(request_id)
-            stopped, command = self._answers.cancel(), self._current
+            program = self._writer is not None and self._writer.cancel()
+            stopped, command = self._answers.cancel() or program, self._current
             if not stopped:
                 self._cancelled.discard(request_id)
             return (command is not None and self._cancel_command(command)) or stopped
@@ -471,6 +480,8 @@ class WebFacade(ErenFacade):
             self._knowledge.close()
         if self._keeper is not None:
             self._keeper.close()
+        if self._writer is not None:
+            self._writer.cancel()
         if self._code is not None:
             self._code.close()
         if self._alerts is not None:
@@ -538,7 +549,12 @@ class WebFacade(ErenFacade):
             elif request_id < self._stopped_before:
                 answer = AppAnswer(ResultStatus.UNSUPPORTED, NOT_BEGUN, "not begun")
             elif (answer := self._about_experience(request.text)) is None:
-                answer = self._command(request.text)
+                if (program := self._about_programs(request.text)) is not None:
+                    if not isinstance(program, AppAnswer):
+                        return self._beside_the_rest(request_id, request.text, program)
+                    answer = program
+                else:
+                    answer = self._command(request.text)
                 meant = self._steps.settled() if self._steps is not None else None
                 if meant is not None and self._experience is not None and (meant.guessed or meant.command in _FIXED_COMMANDS):
                     self._experience.meant(meant.said, meant.command, meant.yes)
@@ -639,6 +655,29 @@ class WebFacade(ErenFacade):
             self._kind, self._name = EXPERIENCE_RESULT_KIND, "experience"
         return answer
 
+    def _about_programs(self, text: str) -> AppAnswer | Callable[[], AppAnswer] | None:
+        """Answer what is about programs that EREN writes, or return what has to be done for it; every question of another part is then over."""
+        answer = self._writer.answer(text) if self._writer is not None else None
+        if answer is not None:
+            self._only_programs()
+        return answer
+
+    def _only_programs(self) -> None:
+        self._kind, self._name = CODE_RESULT_KIND, "program"
+        if self._steps is not None:
+            self._steps.drop()
+        if self._experience is not None:
+            self._experience.drop()
+        for part in (self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows, self._code):
+            if part is not None:
+                part.drop_question()
+
+    def _beside_the_rest(self, request_id: int, text: str, job: Callable[[], AppAnswer]) -> ErenResult:
+        """Let the thread of the AI's answers do ``job``, so that commands go on meanwhile."""
+        assert self._beside is not None
+        self._beside.add(request_id, text, None, agreed=False, forgotten=self._forgotten, job=job)
+        return ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=_LATER, message="", reason=_LATER)
+
     def _about_the_voice(self, text: str) -> AppAnswer | None:
         wish = voice_wish(text) if self._speaking is not None else None
         if wish is None:
@@ -727,6 +766,10 @@ class WebFacade(ErenFacade):
         return answer
 
     def _answer_chat(self, request_id: int, text: str, outcome: Outcome) -> ErenResult:
+        if self._writer is not None and not self._talk_only and (about := self._writer.perhaps(text)) is not None:
+            self._only_programs()
+            _LOGGER.info("EREN request %d completed (program: %s).", request_id, about.reason)
+            return ErenResult(request_id=request_id, status=about.status, kind=CODE_RESULT_KIND, message=about.message, reason=about.reason)
         if (guessed := self._guess(request_id, text)) is not None:
             return guessed
         if self._guesser is not None:
@@ -764,8 +807,14 @@ class WebFacade(ErenFacade):
 
     def _answer_question(self, question: Question) -> ErenResult:
         if question.request < self._stopped_before:
+            if question.job is not None and self._writer is not None:
+                self._writer.forget_job()
             return ErenResult(request_id=question.request, status=ResultStatus.UNSUPPORTED, kind=CONTROL_RESULT_KIND, message=NOT_BEGUN,
                               reason="not begun")
+        if question.job is not None:
+            answer = question.job()
+            _LOGGER.info("EREN request %d %s (program: %s).", question.request, answer.status.value, answer.reason)
+            return ErenResult(request_id=question.request, status=answer.status, kind=CODE_RESULT_KIND, message=answer.message, reason=answer.reason)
         if self._modes is not None and not self._modes.may_answer(question.agreed):
             return ErenResult(request_id=question.request, status=ResultStatus.UNSUPPORTED, kind=MODE_RESULT_KIND, message=GAMING_NOW,
                               reason="gaming mode")

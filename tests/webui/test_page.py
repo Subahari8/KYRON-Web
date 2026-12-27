@@ -602,7 +602,7 @@ def test_what_does_not_work_yet_says_so_and_nothing_is_invented(tab):
         if name == "develop" and seen(tab, "#side-tabs"):  # in a narrow window half of it lies behind the other side
             tab.run("document.querySelector('#side-tabs [data-side=tools]').click()")
         text = tab.text(f"place-{name}")
-        assert name == "home" or "Coming soon" in text
+        assert name == "home" or "Coming soon" in (text if name != "develop" else str(tab.run("document.getElementById('place-develop').textContent")))
         everything = str(tab.run("document.body.innerText")).replace("127.0.0.1:4710", "").replace("3D", "")
         assert not re.search(r"[0-9]", everything), (name, everything)  # no share, size, date or count
     way(tab, "learn")
@@ -1342,8 +1342,8 @@ def test_without_a_project_nothing_can_be_run_and_debugging_says_why_not(develop
 
 def test_develop_says_honestly_what_it_cannot_do(develop):
     texts = {name: develop.text(name) for name in ("change", "problems", "testing", "git", "snippets")}
-    assert all("Coming soon" in texts[name] for name in ("change", "snippets")), texts  # running, testing and Git work since Web V2
-    assert "without your yes" in texts["change"] and "Not checked" in texts["problems"] and "Not run" in texts["testing"]
+    assert "Coming soon" in texts["snippets"] and "Coming soon" not in texts["change"], texts  # running, testing and Git work since Web V2, programs since V3
+    assert "after your yes" in texts["change"] and "Not checked" in texts["problems"] and "Not run" in texts["testing"]
     assert "No project is open" in texts["git"]
     assert "No project is open" in develop.text("explorer") and "No file is open" in develop.text("editor")
     assert develop.run("['save-file', 'in-vscode', 'new-file'].every(e => document.getElementById(e).disabled)")
@@ -1357,7 +1357,7 @@ def test_develop_invents_nothing(develop):
 
 def test_develop_asks_the_server_only_for_projects_and_the_editor(develop, site):
     """No terminal and no file address behind the scenes. Typing is only possible in the locked frame (tests/webui/test_develop.py)."""
-    assert develop.run("document.querySelectorAll('#place-develop :is(input, textarea, select, [contenteditable], form, a)').length") == 0
+    assert develop.run("document.querySelectorAll('#place-develop :is(input:not(#given), textarea, select, [contenteditable], form, a)').length") == 0  # "given" lets the user choose files for a program
     develop.run("document.querySelectorAll('#place-develop button').forEach(e => e.click())")
     develop.run("document.getElementById('projects').close()")
     time.sleep(0.3)
@@ -1383,6 +1383,7 @@ def test_develop_asks_the_server_only_for_projects_and_the_editor(develop, site)
         "/api/health",  # Web HC-1: only looks
         "/api/stars", "/api/knowledge", "/api/picture", "/api/open-item", "/api/make-folders", "/api/describe",  # Web K1 and K2: the galaxy; no path is taken or given
         "/api/experience",  # Web E1: the cards of what EREN has learned; it does no command
+        "/api/give",  # Web V3: a copy of a file that the user has chosen, for a program of EREN
         "/api/quick",  # Web QM-1: the messages on the user's own buttons
         "/api/speaks", "/api/speak",  # Web VO2: the voice on or off, and the sound of EREN's own answers
         "/api/speaks-alerts",  # Web VO3: spoken alerts on or off

@@ -46,6 +46,7 @@ from eren.core.web_code import CodeControl
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import Notifications
 from eren.core.web_power import PowerControl
+from eren.core.web_programs import ProgramControl
 from eren.core.web_quick import QuickMessages
 from eren.core.web_research import Research
 from eren.core.web_sound import SoundControl
@@ -61,6 +62,7 @@ from eren.engines.code_runs import CodeRuns
 from eren.engines.knowledge import SystemKnowledge
 from eren.engines.games import GameWatch
 from eren.engines.power import SystemPower
+from eren.engines.programs import Programs
 from eren.engines.sound import SystemSound
 from eren.engines.system import SystemState
 from eren.engines.typing import SystemTyping
@@ -128,6 +130,11 @@ def create_code(projects: Path, applications: Applications) -> CodeProjects:
     return CodeProjects(ProjectStore(projects), applications.show_code)
 
 
+def create_code_runs(projects: CodeProjects) -> CodeRuns:
+    """Return what runs code. A test replaces this function to use the real lock."""
+    return CodeRuns(projects)
+
+
 def create_typing(applications: Applications) -> SystemTyping:
     """Return typing in Notepad, only while it is ON. A test replaces this function, so that none types for real."""
     return SystemTyping(lambda: applications.is_on("notepad"))
@@ -181,7 +188,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     notifications = _required(paths, planned, "notifications")
     cards = _required(paths, planned, "knowledge")
     learned = _required(paths, planned, "experience")
-    code = _required(paths, planned, "projects")
+    code_file = _required(paths, planned, "projects")
     files = _required(paths, planned, "files_root")
     _required(paths, planned, "backups")
     _required(paths, planned, "forgotten")
@@ -214,8 +221,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     registry.add(typing.executor)
     power = create_power()
     registry.add(power.executor)
-    projects = create_code(code, applications)
-    code_runs = CodeRuns(projects)
+    projects = create_code(code_file, applications)
+    code_runs = create_code_runs(projects)
     registry.add(code_runs)
     centre = Notifications(NotificationStore(notifications))
     downloads = create_downloads(centre.download_ready)
@@ -228,6 +235,9 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     file_control = FileControl(workspace_files, manager)
     own_space = KeeperControl(keeper, galaxy, workspace_files, file_control, manager, chat, gaming=lambda: modes.mode == GAMING,
                               other_change=lambda: downloads.done_at, tell=centre.shared_ready)
+    code = CodeControl(projects, code_runs, manager)
+    programs = ProgramControl(Programs(projects), code_runs, code, chat, lambda: modes.mode == GAMING, explorer=workspace_files.show_folder)
+    code.programs = programs
     return WebFacade(
         RequestHandler(_LazyBrain()),
         missions=manager,
@@ -237,7 +247,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         workspace_files=file_control,
         knowledge=KnowledgeControl(galaxy, workspace_files, manager, words_of=own_space.words_of),
         keeper=own_space,
-        code=CodeControl(projects, code_runs, manager),
+        code=code,
+        programs=programs,
         experience=ExperienceControl(experience, learner=learner, research=Research(experience, chat, lambda: modes.mode == GAMING), open_web=apps.open_web,
                                      show=own_space.show_star),
         typing=TypingControl(typing, manager),

@@ -31,7 +31,8 @@ NEW_PROJECTS = Path(r"C:\Kyron WorkSpace D-C\Development")  # Owner decision of 
 MOST_BYTES = 1_000_000  # of one file
 MOST_LINES = 400  # shown for one folder
 MOST_SEARCHED = 10_000  # files and folders of one project
-EREN_PROGRAMS = "EREN programs"  # the project for code from the conversation
+EREN_PROGRAMS = "EREN programs"  # the project for code from the conversation; every program has a folder of its own there
+MAIN, EARLIER, TRY = "main.py", ".earlier", ".try"  # of ``eren.engines.programs``
 _ENDINGS = {"python": "py", "py": "py", "": "py", "javascript": "js", "js": "js", "html": "html", "css": "css", "json": "json", "java": "java", "c": "c", "cpp": "cpp", "c++": "cpp",
             "csharp": "cs", "c#": "cs", "bash": "sh", "sh": "sh", "powershell": "ps1", "sql": "sql", "markdown": "md"}
 _EMPTY_WORDS = frozenset("a an the me my i you please can could would write make create build code codes program script file python html javascript simple small new for of to in with and that "
@@ -39,7 +40,7 @@ _EMPTY_WORDS = frozenset("a an the me my i you please can could would write make
 _KYRON = (Path(r"C:\KYRON_WEB"), Path(__file__).resolve().parents[2])
 _APART = (Path(r"E:\KYRON_WEB_BACKUPS"), Path(r"E:\KYRON_RECOVERY_BACKUP_2026-12-20"))
 _SHARED = Path(r"E:\Shared Workspace")
-_HIDDEN = frozenset({".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".idea"})
+_HIDDEN = frozenset({".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".idea", EARLIER, TRY})
 _NOT_TEXT = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _BAD_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _DEVICES = re.compile(r"(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\..*)?", re.IGNORECASE)
@@ -117,7 +118,7 @@ class CodeProjects:
 
     def make(self, name: str) -> int:
         """Make a new, empty project below the folder for new projects; return its number."""
-        name = _good_name(name)
+        name = good_name(name)
         if not self._new.parent.is_dir():
             raise CodeProblem("Your workspace on drive C is not there now.")
         target = self._allowed(self._new / name)
@@ -219,7 +220,7 @@ class CodeProjects:
     def new_file(self, key: int, name: str) -> int:
         """Make an empty file in the folder ``key``; return its number."""
         folder, way = self._known(key)
-        name = _good_name(name)
+        name = good_name(name)
         path = self._inside(folder, way) / name
         try:
             with open(path, "xb"):
@@ -255,13 +256,17 @@ class CodeProjects:
                 self.make(EREN_PROGRAMS)
         project = self.projects()[0].folder
         ending = _ENDINGS.get(kind, "txt")
+        apart = ending == "py" and self._is_programs(project)  # a program of EREN: it runs in the lock, and needs a folder of its own
         words = [word for word in re.findall(r"[a-z0-9]+", request.lower()) if word not in _EMPTY_WORDS][:4]
         name = "_".join(words)[:40] or "program"
         if name[0].isdigit():
             name = f"program_{name}"
         for number in range(1, 1000):
-            path = self._inside(project, "") / f"{name}{'' if number == 1 else f'_{number}'}.{ending}"
+            one = f"{name}{'' if number == 1 else f'_{number}'}"
+            path = self._inside(project, "") / (f"{one}\\{MAIN}" if apart else f"{one}.{ending}")
             try:
+                if apart:
+                    path.parent.mkdir()
                 with open(path, "x", encoding="utf-8", newline="\n") as file:
                     file.write(text.rstrip("\n") + "\n")
                 break
@@ -273,8 +278,60 @@ class CodeProjects:
             raise CodeProblem("There are too many files with this name already.")
         with self._lock:
             self._save(tuple(replace(one, runs=False) if one.folder == project else one for one in self.projects()))
-        self._remember(project, path.name)
-        return self.number(project, path.name)
+        way = str(path.relative_to(self._inside(project, "")))
+        self._remember(project, way)
+        return self.number(project, way)
+
+    # -- programs of EREN (Web V3) -----------------------------------------------------------------
+
+    def _is_programs(self, folder: str) -> bool:
+        try:
+            return self._inside(folder, "") == self._allowed(self._new / EREN_PROGRAMS)
+        except CodeProblem:
+            return False
+
+    def programs_place(self, *, make: bool) -> Path | None:
+        """Return the folder for EREN's programs; ``make``: make it and choose it as a project if necessary."""
+        folder = self._new / EREN_PROGRAMS
+        if not folder.is_dir():
+            if not make:
+                return None
+            self.make(EREN_PROGRAMS)
+        elif make and not any(self._is_programs(one.folder) for one in self.projects()):
+            self.add(str(folder))
+        return self._allowed(folder)
+
+    def _programs_project(self) -> str:
+        if self.programs_place(make=False) is None:
+            raise CodeProblem(GONE)
+        self.programs_place(make=True)  # it may have been taken off the list; the programs are still there
+        return next(one.folder for one in self.projects() if self._is_programs(one.folder))
+
+    def program_key(self, name: str) -> int:
+        """Return the number of the ``main.py`` of one program."""
+        way = os.path.join(name if name == TRY else good_name(name), MAIN)
+        project = self._programs_project()
+        if not self._inside(project, way).is_file():
+            raise CodeProblem(GONE)
+        return self.number(project, way)
+
+    def program_now(self) -> str:
+        """Return the name of the program that was used last if EREN's programs are the present project, otherwise nothing."""
+        now = self.projects()
+        if not now or not now[0].recent or not self._is_programs(now[0].folder):
+            return ""
+        parts = Path(now[0].recent[0]).parts
+        return parts[0] if len(parts) > 1 and (Path(now[0].folder) / parts[0] / MAIN).is_file() else ""
+
+    def lock_folder(self, key: int) -> Path | None:
+        """Return the one folder that the program behind ``key`` may use, if it is one of EREN's, which only ever run in the lock."""
+        folder, way = self._known(key)
+        parts = Path(way).parts
+        return self._inside(folder, parts[0]) if len(parts) > 1 and self._is_programs(folder) else None
+
+    def is_ours(self, key: int) -> bool:
+        """Whether ``key`` belongs to EREN's programs."""
+        return self._is_programs(self._known(key)[0])
 
     # -- for running (Web V2) ----------------------------------------------------------------------
 
@@ -305,9 +362,9 @@ class CodeProjects:
         return self._known(key)[1]
 
     def may_run(self, key: int) -> bool:
-        """Whether the user has agreed that the code of this project is carried out."""
+        """Whether the user has agreed that the code of this project is carried out. A program of EREN needs no yes, because it is locked in."""
         folder, _ = self._known(key)
-        return any(one.runs for one in self.projects() if one.folder == folder)
+        return self.lock_folder(key) is not None or any(one.runs for one in self.projects() if one.folder == folder)
 
     def agree(self, key: int) -> None:
         """The user has said yes to that. It counts until the project is taken off the list."""
@@ -455,7 +512,8 @@ def _leads_away(entry: os.DirEntry[str]) -> bool:
         return True
 
 
-def _good_name(name: str) -> str:
+def good_name(name: str) -> str:
+    """Return ``name`` if Windows can use it for a file or folder. Raises ``CodeProblem``."""
     name = name.strip()
     if not name or len(name) > 100 or _BAD_NAME.search(name) or name.endswith(".") or _DEVICES.fullmatch(name) or (
             name.lower() in _HIDDEN or name.endswith(_TEMPORARY)):

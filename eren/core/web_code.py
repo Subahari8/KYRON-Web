@@ -14,6 +14,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import asdict
+from typing import Protocol
 
 from eren.conversation.code import CodeWish, understand
 from eren.conversation.control import is_stop
@@ -21,7 +22,7 @@ from eren.core.contracts import ResultStatus
 from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer
 from eren.core.web_missions import result_of
 from eren.engines.code import CodeProblem, CodeProjects
-from eren.engines.code_runs import ENGINE, RUN, TEST, TEST_SECONDS, CodeRuns, Problem
+from eren.engines.code_runs import ENGINE, RUN, TEST, TEST_SECONDS, TRY, CodeRuns, Problem
 from eren.execution.mission_manager import MissionManager, MissionUnavailableError
 from eren.execution.registry import ActionOutcome
 from eren.planning.plan import Action, Plan, Step
@@ -47,7 +48,15 @@ SEVERAL = "There are several files with that name. Please say it with its folder
 NO_MISSIONS = "Missions are not available right now, so nothing was started."
 STILL = "I have not heard yet how it ended. Please look in Develop."
 NO_GIT = "This project has no Git repository, so I cannot say what has changed."
-GOALS = {RUN: "Run your program", TEST: "Run your tests"}
+GOALS = {RUN: "Run your program", TEST: "Run your tests", TRY: "Try a new program"}
+
+
+class ProgramView(Protocol):
+    """What is needed of ``eren.core.web_programs``."""
+
+    def view(self) -> dict[str, object]: ...
+
+    def do(self, word: str) -> dict[str, object]: ...
 
 
 class CodeControl:
@@ -62,6 +71,7 @@ class CodeControl:
         self._stop: threading.Event | None = None
         self._shown, self._show = 0, (0, 0)
         self._last_folder = ""
+        self.programs: ProgramView | None = None  # what the page shows about a program of EREN (Web V3)
         self._last_git: tuple[int, dict[str, object]] = (0, {"there": False})
 
     # -- for the facade --------------------------------------------------------------------------------------------
@@ -200,6 +210,25 @@ class CodeControl:
         more = f"\nand {len(changes) - MOST_TOLD} more" if len(changes) > MOST_TOLD else ""
         return _said(f"Since the last commit, on the branch {state['branch']}:\n" + "\n".join(f"{one['way']} ({one['how']})" for one in changes[:MOST_TOLD]) + more, "changes")
 
+    def show(self, key: int) -> None:
+        """Let Develop show a file."""
+        self._projects.shown(key)
+        self._shown, self._show = self._shown + 1, (key, 0)
+        if self._runs is not None:
+            self._runs.changed()
+
+    def start(self, what: str, key: int, *, wait: bool) -> AppAnswer:
+        """Start or try a program of EREN (``eren.core.web_programs``). Without ``wait``, only that it begins."""
+        if self._runs is None or self._missions is None:
+            return _no(NO_MISSIONS, "no missions")
+        if wait:
+            return self._mission(what, key)
+        try:
+            self._start(what, key, False)
+        except CodeProblem as problem:
+            return _no(str(problem), "problem")
+        return _said("It is starting.", "starting")
+
     def _stopped(self) -> AppAnswer:
         assert self._runs is not None
         self._runs.stop()
@@ -233,6 +262,8 @@ class CodeControl:
         if self._runs is None or self._missions is None:
             raise CodeProblem("This is not possible now.")
         self._projects.behind(key)
+        if self._projects.lock_folder(key) is not None:
+            self._runs.stop_locked()
         if self._runs.running:
             raise CodeProblem("Your program is still running. Please stop it first.")
         if agreed:
@@ -259,7 +290,7 @@ class CodeControl:
         state, project = self._runs.state(), self._projects.present()[0]
         key, line = self._show
         return {"run": {**asdict(state), "running": self._runs.running}, "git": self._git(project),
-                "show": {"number": self._shown, "key": key, "line": line}}
+                "show": {"number": self._shown, "key": key, "line": line}, "program": self.programs.view() if self.programs is not None else {"name": ""}}
 
     def do(self, what: str) -> dict[str, object]:
         """Do one thing and return its result, or a ``problem`` in words for the user.
@@ -281,6 +312,8 @@ class CodeControl:
             return {"stopped": self._runs.stop()}
         if word in ("run", "test") and self._runs is not None and (match := _AGREED.fullmatch(rest)):
             return self._start(RUN if word == "run" else TEST, int(match[1]), match[2] is not None)
+        if word == "program" and self.programs is not None:
+            return self.programs.do(rest)
         if word == "show" and not rest:
             return self._state()
         if word == "add" and rest:

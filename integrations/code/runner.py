@@ -3,6 +3,7 @@
 * Only fixed recipes: a file of the project, or KYRON's own test runner. No free command, no shell, no words of an AI model.
 * Every program runs in a Windows job: Stop ends it with everything that it has started, and it never outlives KYRON.
 * It does not get KYRON's own variables, nor any that looks like a key.
+* **A program that EREN has written runs only in the lock** (``integrations.code.lock``), also when it is tried for the first time.
 * Git only reads here, without the project's own hooks and helpers.
 * Automated tests lock the start.
 """
@@ -14,6 +15,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,6 +25,7 @@ from collections.abc import Callable
 from ctypes import wintypes
 from pathlib import Path
 
+from integrations.code.lock import Lock, LockedProcess, LockError
 from integrations.ollama import server as jobs  # the same Windows job as for KYRON's own Ollama
 
 _LOGGER = logging.getLogger(__name__)
@@ -31,6 +34,8 @@ TEST_LOCK = "KYRON_TEST_NO_PROGRAMS"
 MOST_OUTPUT = 200_000  # characters that are kept, the newest
 GIT_SECONDS = 8.0
 _TESTS = Path(__file__).with_name("tests_runner.py")
+_TRY = Path(__file__).with_name("try_out.py")
+TRY_NAME = "_kyron_try.py"  # in the throw-away folder
 _GIT = (r"C:\Program Files\Git\cmd\git.exe",)
 _NOT_PASSED = re.compile(r"^(KYRON|PYTHON|PYTEST|VIRTUAL_ENV|ANTHROPIC|CLAUDE|GIT_|OLLAMA)|KEY|TOKEN|SECRET|PASSW|CREDENTIAL", re.IGNORECASE)
 _ASLEEP = 0x00000004
@@ -60,7 +65,7 @@ Launch = Callable[[list[str], str, dict[str, str], bool], "subprocess.Popen[byte
 class Program:
     """One started program. ``stop`` may be called by any thread."""
 
-    def __init__(self, process: subprocess.Popen[bytes], job: int, changed: Callable[[], None]) -> None:
+    def __init__(self, process: subprocess.Popen[bytes] | LockedProcess, job: int, changed: Callable[[], None]) -> None:
         self._process, self._job, self._changed = process, job, changed
         self._guard, self._parts, self._length = threading.Lock(), [], 0
         self._began, self._ended = time.monotonic(), 0.0
@@ -120,8 +125,24 @@ class Program:
 class Runner:
     """Starts programs and asks Git. A test hands over ``launch``."""
 
-    def __init__(self, launch: Launch = _launch) -> None:
-        self._launch = launch
+    def __init__(self, launch: Launch = _launch, lock: Lock | None = None) -> None:
+        self._launch, self._lock = launch, lock if lock is not None else Lock()
+
+    def locked(self, folder: Path, file: Path, changed: Callable[[], None]) -> Program:
+        """Start a program of EREN in the lock, where it reaches nothing but ``folder``. Raises ``RunError``."""
+        try:
+            process, job = self._lock.start(folder, [str(file)])
+        except LockError as error:
+            raise RunError(f"lock: {error}") from None
+        return Program(process, job, changed)
+
+    def tried(self, folder: Path, changed: Callable[[], None]) -> Program:
+        """Try the program in the throw-away ``folder``, in the lock too. Raises ``RunError``."""
+        try:
+            shutil.copyfile(_TRY, folder / TRY_NAME)
+        except OSError as error:
+            raise RunError(type(error).__name__) from None
+        return self.locked(folder, folder / TRY_NAME, changed)
 
     def python(self, folder: Path) -> Path | None:
         """Return the project's own Python, otherwise the one of this computer; never KYRON's own environment."""

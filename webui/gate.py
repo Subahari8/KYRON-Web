@@ -31,11 +31,13 @@ KEY_HEADER = "X-KYRON-Key"
 CODE_SECONDS = 60.0
 MAX_BODY = 16 * 1024  # bytes; EREN's longest message needs about half
 MAX_CODE = 2_200_000  # bytes; a file of the largest size in JSON; only for ``Route.CODE``
+MAX_FILE = 64 * 1024 * 1024  # bytes of one file that the user gives to a program; only for ``Route.GIVE``
 MAX_NUMBER = 2**53  # the largest whole number that a page can count to safely
 
 EDITOR = "/editor/"  # the code editor, a page of its own in a locked frame; its files follow behind this address
 _EDITOR_FILE = re.compile(r"/editor/(?:[a-z-]+/){0,2}[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){1,3}", re.ASCII)
 _LENGTH = re.compile("[0-9]+")
+_FILE = re.compile(r"([1-9][0-9]{0,8}) ([^\n]{1,200})")
 _NOT_TEXT = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]")  # control characters, half characters
 
 
@@ -74,6 +76,7 @@ class Route(Enum):
     SPEAKS_ALERTS = "speaks-alerts"
     CODE = "code"
     QUICK = "quick"
+    GIVE = "give"
     EDITOR = "editor"
     EDITOR_FILE = "editor-file"
 
@@ -111,6 +114,7 @@ _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path 
     "/api/speaks-alerts": ("POST", Route.SPEAKS_ALERTS),
     "/api/code": ("POST", Route.CODE),
     "/api/quick": ("POST", Route.QUICK),
+    "/api/give": ("POST", Route.GIVE),
     EDITOR: ("GET", Route.EDITOR),
 }
 _FIELDS: dict[Route, tuple[str, type]] = {
@@ -205,7 +209,7 @@ class Gate:
             raise Refused(405, "This cannot be done here.")
         if "transfer-encoding" in found:
             raise Refused(400, "The content must have a plain length.")
-        if route not in _FIELDS:
+        if route not in _FIELDS and route is not Route.GIVE:
             if found.get("content-length", "0") != "0":
                 raise Refused(400, "No content is expected here.")
             return Admitted(route, 0, target if is_file else "")
@@ -213,9 +217,30 @@ class Gate:
             raise Refused(403, "Only KYRON Web's own page may ask.")
         if route is not Route.SIGN_IN and not self._sign_in.knows(found.get(KEY_HEADER.lower(), "")):
             raise Refused(401, "The page is not signed in.", slow=True)
+        if route is Route.GIVE:
+            if found.get("content-type") != "application/octet-stream":
+                raise Refused(415, "The content must be a file.")
+            return Admitted(route, _length(found.get("content-length"), MAX_FILE + MAX_BODY))
         if found.get("content-type") != "application/json":
             raise Refused(415, "The content must be JSON.")
         return Admitted(route, _length(found.get("content-length"), MAX_CODE if route is Route.CODE else MAX_BODY))
+
+    def file(self, body: bytes) -> tuple[int, str, bytes]:
+        """Return the number of the program, the name and the content of a given file: a line ``12 photo.jpg`` and then the file as it is.
+
+        Raises:
+            Refused: If the content is not exactly that.
+        """
+        head, line, content = body[:MAX_BODY].partition(b"\n")
+        try:
+            named = _FILE.fullmatch(head.decode("utf-8")) if line else None
+        except UnicodeDecodeError:
+            named = None
+        if named is None or _NOT_TEXT.search(named[2]):
+            raise Refused(400, "The content is not as expected.")
+        if len(body) - len(head) - 1 > MAX_FILE:
+            raise _too_long()
+        return int(named[1]), named[2], body[len(head) + 1:]
 
     def value(self, route: Route, body: bytes) -> str | int:
         """Return the one value that the content for ``route`` must hold, and nothing else.

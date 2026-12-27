@@ -564,7 +564,7 @@ function talk(yes) { // the one conversation takes the place of the workspace, w
 }
 
 const SENTENCES = { // what EREN really can do in a workspace, as sentences that it understands
-  create: ["Show recent videos", "Show recent images", "Open OpenShot"], develop: ["Run it", "Run the tests", "What is wrong here?"],
+  create: ["Show recent videos", "Show recent images", "Open OpenShot"], develop: ["Run it", "Go back", "What is wrong here?"],
   record: ["Open OBS", "Show recent videos"], learn: ["Show my references", "What have you learned?"], projects: ["Show recent files", "Open my C workspace"],
   system: ["Check your health", "How busy is my computer?", "Show my windows"],
 };
@@ -2175,7 +2175,7 @@ let was_running = false;
 async function ask_results(live) { // live: something has just happened, and it is no old news for a new page
   const data = await ask_code("results");
   if (!data.run) return;
-  const {run, git, show} = data;
+  const {run, git, show, program} = data;
   if (live && shown_line !== null && show.number !== shown_line && show.key || live && shown_line === null && show.number) {
     if (place !== "develop") go("develop");
     open_file(show.key, show.line);
@@ -2184,7 +2184,71 @@ async function ask_results(live) { // live: something has just happened, and it 
   show_run(run, live);
   show_problems(run);
   show_git(git);
+  show_program(program);
 }
+
+// -- a program that EREN has written: it runs only in its lock, and gets copies of files that the user chooses ----
+
+const MOST_FILE = 64 * 1024 * 1024; // bytes of one file
+let program_now = 0; // the number of its main.py
+
+function show_program({name, does = [], step = "", working = false, version = 0, versions = 0, files = 0, key: number = 0}) {
+  if (number !== program_now) part("program-told").textContent = "";
+  program_now = number;
+  part("program-none").hidden = Boolean(name || step);
+  part("program-name").hidden = !name;
+  part("program-name").textContent = name;
+  part("program-version").textContent = number ? "Version " + version + (versions > 1 ? " of " + versions : "") : "";
+  part("program-step").hidden = !step;
+  part("program-step").textContent = step ? step + " …" : "";
+  part("program-does").replaceChildren(...does.map(words => {
+    const line = document.createElement("li");
+    line.textContent = words;
+    return line;
+  }));
+  part("program-ways").hidden = !number;
+  part("give-files").textContent = files ? "Give it files (" + files + ")" : "Give it files";
+  for (const button of part("program-ways").querySelectorAll("button")) button.disabled = working;
+  part("program-back").disabled = working || version < 2;
+}
+
+part("give-files").addEventListener("click", () => part("given").click());
+part("given").addEventListener("change", async () => {
+  const chosen = [...part("given").files], number = program_now, mine = session;
+  part("given").value = "";
+  const told = part("program-told");
+  let done = 0;
+  for (const file of chosen) {
+    told.textContent = "Copying " + (done + 1) + " of " + chosen.length + " …";
+    let problem = "";
+    if (file.size > MOST_FILE) problem = "it is larger than 64 MB.";
+    else {
+      try {
+        const reply = await fetch("/api/give", {
+          method: "POST", headers: {"Content-Type": "application/octet-stream", "X-KYRON-Key": key}, body: new Blob([number + " " + file.name + "\n", file]),
+          cache: "no-store", credentials: "omit", redirect: "error",
+        });
+        const data = await reply.json();
+        problem = data.problem || data.error || "";
+      } catch {
+        problem = "KYRON did not take it.";
+      }
+    }
+    if (mine !== session) return;
+    if (problem) {
+      told.textContent = done + " of " + chosen.length + " files copied. \"" + file.name + "\" was not: " + problem;
+      return;
+    }
+    done += 1;
+  }
+  if (done) told.textContent = (done === 1 ? "1 file" : done + " files") + " copied into the folder \"files\" of the program. Now press Run. Your originals stay as they are.";
+});
+part("program-folder").addEventListener("click", async () => { if (program_now) part("program-told").textContent = (await ask_code("program folder")).problem || ""; });
+part("program-back").addEventListener("click", async () => {
+  if (!program_now) return;
+  const data = await ask_code("program back");
+  part("program-told").textContent = data.problem || data.told || "";
+});
 
 const ENDED = {well: "ended well", error: "ended with an error", stopped: "stopped", "too long": "took too long and was stopped"};
 
@@ -2306,7 +2370,7 @@ function show_recent(recent) {
   part("no-recent").hidden = recent.length > 0;
   part("recent-files").replaceChildren(...recent.slice(0, 5).map(one => {
     const line = document.createElement("li");
-    line.append(button_of(one.name, "file", () => open_file(one.key)));
+    line.append(button_of(label_of(one), "file", () => open_file(one.key)));
     line.firstChild.title = one.way;
     line.firstChild.dataset.file = one.key;
     return line;
@@ -2402,11 +2466,15 @@ function choose_file(number) {
   show_files();
 }
 
+function label_of(one) { // every program of EREN is a main.py in a folder with its name
+  return /.\\main\.py$/i.test(one.way) ? one.way.slice(0, -8) : one.name;
+}
+
 function show_files() { // the tabs over the text, and what depends on the present file
   part("open-files").replaceChildren(...[...files_open].map(([number, one]) => {
     const line = document.createElement("li"), shut = document.createElement("button"), name = document.createElement("button"), words = document.createElement("span");
     name.type = shut.type = "button";
-    words.textContent = one.name;
+    words.textContent = label_of(one);
     name.title = one.way + (one.dirty ? " (not saved)" : "");
     name.append(words);
     name.addEventListener("click", () => choose_file(number));

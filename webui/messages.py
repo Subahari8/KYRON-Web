@@ -191,6 +191,10 @@ class Messages:
         """Do what the user does with a code project. Raises ``ValueError`` if ``what`` is not understood."""
         return self._eren.code(what)
 
+    def give(self, program: int, name: str, content: bytes) -> dict[str, object]:
+        """Copy a file that the user has chosen into a program of EREN."""
+        return self._eren.give_file(program, name, content)
+
     def quick(self, what: str) -> dict[str, object]:
         """Return the messages on the user's buttons, or change them. Raises ``ValueError`` if ``what`` is not understood."""
         return self._eren.quick(what)

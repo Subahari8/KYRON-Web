@@ -226,8 +226,17 @@
           </section>
           <div id="code-tools">
             <section id="change">
-              <header><h2>EREN</h2><span class="soon">Coming soon</span></header>
-              <p>What EREN wants to change will be shown here, before and after. Nothing changes without your yes.</p>
+              <header><h2>EREN</h2><span id="program-version"></span></header>
+              <p id="program-name" hidden></p>
+              <p id="program-step" role="status" hidden></p>
+              <ul id="program-does"></ul>
+              <p id="program-none">Tell EREN what you need, for example: make a countdown timer with a window. EREN tells you its plan first and writes after your yes.</p>
+              <div id="program-ways" hidden>
+                <button type="button" id="give-files" class="quiet" title="Copies only: your originals stay untouched">Give it files</button><input type="file" id="given" multiple hidden autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false">
+                <button type="button" id="program-folder" class="quiet">Open its folder</button>
+                <button type="button" id="program-back" class="quiet" title="Bring the version before back">Go back</button>
+              </div>
+              <p id="program-told" role="status"></p>
             </section>
             <section id="problems">
               <header><h2>Problems</h2><button type="button" id="check-code" class="small" disabled title="Look for mistakes in the writing of all Python files">Check</button></header>

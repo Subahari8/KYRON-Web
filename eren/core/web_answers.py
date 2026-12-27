@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from eren.conversation.handler import Outcome
 from eren.core.contracts import ErenResult
+from eren.core.web_apps import AppAnswer
 
 _LOGGER = logging.getLogger(__name__)
 WORKER_NAME = "eren-answer-worker"
@@ -27,11 +28,12 @@ class Question:
 
     request: int
     text: str
-    outcome: Outcome
+    outcome: Outcome | None
     agreed: bool  # the user has said yes to an answer in Gaming Mode
     forgotten: int  # how often the user has made EREN forget something until then
     began: float
     note: str = ""  # what EREN has learned about such a problem
+    job: Callable[[], AppAnswer] | None = None  # writing a program instead (Web V3)
 
 
 class Answers:
@@ -60,10 +62,10 @@ class Answers:
         """How many messages wait for the model."""
         return len(self._waiting)
 
-    def add(self, request: int, text: str, outcome: Outcome, *, agreed: bool, forgotten: int, note: str = "") -> None:
-        """Queue one message."""
+    def add(self, request: int, text: str, outcome: Outcome | None, *, agreed: bool, forgotten: int, note: str = "", job: Callable[[], AppAnswer] | None = None) -> None:
+        """Queue one message, or a ``job`` that needs the model."""
         with self._changed:
-            self._waiting.append(Question(request, text, outcome, agreed, forgotten, time.monotonic(), note))
+            self._waiting.append(Question(request, text, outcome, agreed, forgotten, time.monotonic(), note, job))
             self._changed.notify_all()
 
     def close(self) -> None:
