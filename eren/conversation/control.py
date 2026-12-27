@@ -62,6 +62,7 @@ _SCREEN = _whole(r"(?:take|make) (?:a )?(?:screenshot|screen shot|picture of (?:
 
 HELP = ("I understand fixed commands. For example:\n"
         "KYRON: \"go to Learn\", \"where am I\", \"open this\", \"what is this\"\n"
+        "Projects: \"show my projects\", \"open project snake\", \"add this to my project\", \"what is left in my project\", \"the project is finished\"\n"
         "Plans: \"what is unfinished\", \"make a plan to record a video about my game\", \"show my plan\", \"step done\", \"go on with my plan\"\n"
         "Applications: \"open notepad\", \"open youtube\", \"search google for blender\"\n"
         "Windows: \"show my windows\", \"minimise brave\", \"switch to notepad\", \"close this window\"\n"

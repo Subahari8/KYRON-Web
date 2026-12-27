@@ -45,7 +45,8 @@ _THIS_ONE = re.compile(r"\b(?:this|the|my|that|present|current|existing|opened?)
 _SOME_PART = re.compile(rf"{_BEFORE}(?:add|make|create|build|put|insert|include|remove|delete|replace|change|i (?:want|need)) (?:[^?]*? )?{_PART}\b", re.IGNORECASE | re.DOTALL)
 _ONLY_IT = r"(?:open|show|use|start|run|play|close|stop|remove|delete|move|rename|make|create|write|build)(?: me)? (?:(?:the|my|this) )?"
 _ABOUT_IT = re.compile(r"\b(?:videos?|poems?|story|stories|songs?|reviews?|posts?|thumbnails?|reels?|shorts?|captions?|descriptions?|e?mails?|notes?|essay|article)\b.*\b(?:about|of|for|from|on|with)\b", re.IGNORECASE | re.DOTALL)
-_ONLY_OPENS = re.compile(rf"{_BEFORE}open (?!.*\b(?:and|then)\b)", re.IGNORECASE | re.DOTALL)
+_ONLY_OPENS = re.compile(rf"{_BEFORE}(?:open|go to|switch to|continue|work on) (?!.*\b(?:and|then) (?:please )?(?:add|make|create|build|put|insert|include|change|update|improve|modify|fix|repair|correct|remove|delete|replace|let|set|turn|give|use|rename) )",
+                         re.IGNORECASE | re.DOTALL)  # opening changes nothing: "open project and record snake game" (the Owner's test of 2026-12-27)
 _ASKS = re.compile(r"\?\s*$|^(?:what|why|how|when|where|who|which|explain|describe|tell me)\b", re.IGNORECASE)
 _BACK = re.compile(rf"{_BEFORE}(?:go back(?: (?:to|one) (?:the )?(?:last |old |earlier |previous )?(?:version|step))?|(?:undo|take back) (?:the |my |this |that |last )*(?:change|version)|"
                    r"(?:bring back|restore|use) (?:the |my )?(?:old|last|earlier|previous) (?:version|program|one)|the old (?:one|version) was better)(?: please)?[ .!]*", re.IGNORECASE)

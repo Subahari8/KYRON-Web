@@ -16,6 +16,7 @@ from eren.conversation.home import goal_in, no_plans, plan_wish
 from eren.core import web_plans as w
 from eren.core.contracts import ResultStatus
 from eren.core.web_places import At
+from shared.storage.user_projects import CardStore
 from shared.storage.plans import Kept, PlanStep, PlanStore, UserPlan
 from tests.eren.ai.fake_ollama_server import stop_all
 from tests.eren.core.test_web_composition import Results, guarded, paths  # noqa: F401 - fixtures
@@ -51,13 +52,18 @@ class Home(Writing):
         super().__init__(monkeypatch, held, folder)
         self.plans, self.places = self.eren._plans, self.eren._places
         self.split = self.plans._ai = Splitting(self.ai)
-        self.file = held.plans
+        self.file, self.cards_file = held.plans, held.user_projects
         self.waiting = 0
         self.plans._shared = lambda: self.waiting
 
     def states(self) -> list[str]:
-        plan = PlanStore(self.file).load().plan
-        return [one.state for one in plan.steps] if plan is not None else []
+        card = self.card()
+        return [one.state for one in card.steps] if card is not None else []
+
+    def card(self):
+        """The present project as it is on the disk."""
+        kept = CardStore(self.cards_file).load()
+        return next((one for one in kept.cards if one.number == kept.present), None)
 
     def planned(self):
         self.say("make a plan: " + GOAL)
@@ -84,7 +90,7 @@ def test_from_the_briefing_to_a_plan_and_through_the_workspaces(made):
     assert re.match(r"Good (morning|afternoon|evening)\. KYRON is ready\.\nNothing is unfinished\.\nWhat are your plans for today\?$", first)
     plan = made.say(GOAL)
     assert plan.kind == "plan" and "1. \u2610 Make a small zebrafinch game (Develop)" in plan.message and "3. \u2610 Upload the video (outside of KYRON)" in plan.message
-    assert plan.message.endswith("Please answer yes or no, or tell me what should be different.") and not made.file.exists() or made.states() == []
+    assert plan.message.endswith("Please answer yes or no, or tell me what should be different.") and made.card() is None
     kept = made.say("yes")
     assert made.states() == ["open"] * 3 and "Can we switch to Develop for step 1: Make a small zebrafinch game? Please answer yes or no." in kept.message
     assert made.eren.place_to_go() == (0, "")  # nothing moves before the yes
@@ -101,8 +107,10 @@ def test_from_the_briefing_to_a_plan_and_through_the_workspaces(made):
     outside = made.say("step done")
     assert "Shall we go on with step 3: Upload the video?" in outside.message and made.states() == ["done", "done", "open"]
     assert "outside of KYRON" in made.say("yes").message and made.eren.place_to_go() == (2, "record")
-    finished = made.say("done")
-    assert "Your plan \"Zebrafinch video\" is finished" in finished.message and PlanStore(made.file).load().plan is None
+    asked = made.say("done")
+    assert "All steps of \"Zebrafinch video\" are done. Is the project finished?" in asked.message and made.card().state == "active"
+    assert "\"Zebrafinch video\" is finished, well done." in made.say("yes").message and made.card().state == "done" and made.card().programs == ("joke box",)
+    assert [one.text for one in made.card().history][:3] == ["Project begun", "Program added: joke box", "Step done: Make a small zebrafinch game"]
 
 
 def test_the_next_start_goes_on_where_it_was(made):
@@ -158,13 +166,41 @@ def test_no_and_another_wish_for_the_plan(made):
     assert made.say("no").message == w.NOT_KEPT and made.states() == []
 
 
-def test_a_new_plan_says_that_it_takes_the_place_of_the_old_one_and_keeps_what_is_done(made):
+def test_a_changed_plan_keeps_what_is_done_and_a_new_one_is_a_project_of_its_own(made):
     made.planned()
     made.say("step 1 is done")
     asked = made.say("change the plan: without the upload")
-    assert "It takes the place of your plan \"Zebrafinch video\"" in asked.message and "1. \u2611 Make a small zebrafinch game" in asked.message
+    assert "new project" not in asked.message and "1. \u2611 Make a small zebrafinch game" in asked.message
     made.say("no")
     assert made.states() == ["done", "open", "open"]
+    made.split.steps = STEPS[:2]
+    made.say("change the plan: without the upload")
+    assert w.KEPT_CHANGED in made.say("yes").message and made.states() == ["done", "open"] and len(CardStore(made.cards_file).load().cards) == 1
+    asked = made.say("make a plan: " + GOAL)
+    assert "It becomes a new project. \"Zebrafinch video\" stays as it is." in asked.message and "\u2611" not in asked.message
+    made.say("yes")
+    kept = CardStore(made.cards_file).load()
+    assert [one.name for one in kept.cards] == ["Zebrafinch video", "Zebrafinch video 2"] and made.states() == ["open", "open"] and kept.cards[0].steps[0].state == "done"
+    assert "Also open: Zebrafinch video. Say for example \"open project Zebrafinch video\"." in made.hello()
+
+
+def test_a_question_belongs_to_its_project_also_if_the_page_shows_another_one(made):
+    made.planned()
+    first = made.card().number
+    made.say("show my plan")
+    made.eren.home("projects new Other")
+    assert made.card().number != first
+    made.say("yes")
+    assert made.card().number == first and made.eren.place_to_go()[1] == "develop"
+
+
+def test_the_one_plan_from_before_is_taken_over_once(made):
+    made.cards_file.unlink(missing_ok=True)
+    PlanStore(made.file).save(Kept(UserPlan("Old plan", "goal", (PlanStep("One", "home", "done"), PlanStep("Two", "record"))), None, 1.0))
+    made.plans._projects._known = None
+    assert "Your plan \"Old plan\": 1 of 2 steps is done." in made.hello() and PlanStore(made.file).load().plan is None
+    made.plans._projects._known = None
+    assert made.card().name == "Old plan" and len(CardStore(made.cards_file).load().cards) == 1
 
 
 def test_steps_are_left_out_opened_again_and_the_plan_is_deleted_after_a_yes(made):
@@ -173,7 +209,7 @@ def test_steps_are_left_out_opened_again_and_the_plan_is_deleted_after_a_yes(mad
     assert "Step 2 is open again." in made.say("step 2 is not done").message and made.states() == ["open"] * 3
     assert made.say("step 9 is done").message == "Your plan has no step 9."
     assert "2. \u2610 Record the gameplay (Record)" in made.say("show my plan").message
-    assert "Shall I delete your plan" in made.say("delete my plan").message and made.states() == ["open"] * 3
+    assert "Shall I delete the plan of" in made.say("delete my plan").message and made.states() == ["open"] * 3
     made.say("no")
     assert made.states() == ["open"] * 3
     made.say("delete my plan")
@@ -294,12 +330,14 @@ def test_failed_work_is_told_until_it_has_worked(made):
 
 def test_a_file_that_cannot_be_used_or_saved(made, monkeypatch):
     made.planned()
-    made.file.write_text('{"format": 1, "plan": {"name": 5}}', encoding="utf-8")
-    assert made.say("show my plan").message == w.NO_PLAN and (made.file.parent / "plans.unusable-1.json").exists()
+    made.cards_file.write_text('{"format": 1, "cards": [{"name": 5}]}', encoding="utf-8")
+    made.plans._projects._known = None
+    assert made.say("show my plan").message == w.NO_PLAN and (made.file.parent / "user_projects.unusable-1.json").exists()
     made.say("make a plan: " + GOAL)
-    monkeypatch.setattr(PlanStore, "save", lambda self, kept: (_ for _ in ()).throw(OSError("full")))
+    monkeypatch.setattr(CardStore, "save", lambda self, kept: (_ for _ in ()).throw(OSError("full")))
     assert made.say("yes").message == w.NOT_SAVED
-    monkeypatch.setattr(PlanStore, "load", lambda self: (_ for _ in ()).throw(OSError("locked")))
+    made.plans._projects._known = None
+    monkeypatch.setattr(CardStore, "load", lambda self: (_ for _ in ()).throw(OSError("locked")))
     assert made.say("show my plan").message == w.UNREADABLE and "What are your plans" in made.hello()
 
 

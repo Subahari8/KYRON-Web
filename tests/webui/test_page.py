@@ -412,6 +412,7 @@ def test_kyron_stopped_and_started_again_under_an_open_page(brave, monkeypatch):
     tab.talk()
     tab.shows("old answer 3")
     tab.write("kept text", "")
+    assert until(lambda: site.server._waiting._value < server.MAX_WAITING)  # between two questions the page could only see that the connection is gone
     site.server.stop()
     tab.shows("KYRON was stopped. Start it again and use the new link.")
     assert tab.text("core") == "Core: Stopped" and tab.text("model") == "AI model: Not connected"
@@ -602,7 +603,7 @@ def test_what_does_not_work_yet_says_so_and_nothing_is_invented(tab):
         if name == "develop" and seen(tab, "#side-tabs"):  # in a narrow window half of it lies behind the other side
             tab.run("document.querySelector('#side-tabs [data-side=tools]').click()")
         text = tab.text(f"place-{name}")
-        assert name == "home" or "Coming soon" in (text if name != "develop" else str(tab.run("document.getElementById('place-develop').textContent")))
+        assert name in ("home", "projects") or "Coming soon" in (text if name != "develop" else str(tab.run("document.getElementById('place-develop').textContent")))
         everything = str(tab.run("document.body.innerText")).replace("127.0.0.1:4710", "").replace("3D", "")
         assert not re.search(r"[0-9]", everything), (name, everything)  # no share, size, date or count
     way(tab, "learn")
@@ -1487,7 +1488,7 @@ HUBS = {
     "projects": ("Projects Hub", "Your work. Organized. Always ready.", {
         "Total projects": ["None yet", "All time"], "Active projects": ["None yet", "In progress"],
         "Completed projects": ["None yet", "Completed"], "Total size": ["Not measured", "Across all projects"],
-        "This month": ["Not measured", "Activity"]}),
+        "This month": ["None yet", "Activity"]}),
     "system": ("System Hub", "Optimize. Secure. Maintain.", {
         "System health": ["Not checked", "Press Check health"], "Uptime": ["Not measured", "Since the last start"],
         "Updates": ["Not checked", "Coming soon"], "Security": ["Not checked", "No scan is connected"]}),
@@ -1533,7 +1534,7 @@ def test_the_header_is_at_the_top_at_every_size(tab, name, width, height):
 
 
 BOARDS = {
-    "projects": [["Recent projects"], ["Project overview", "Activity timeline", "Project types"],
+    "projects": [["Recent projects"], ["Project plan", "Activity timeline", "Project overview"],  # the types went for the plan, see PROJECTS_PLAN.md
                  ["Quick filters", "Favourite projects", "Project shortcuts", "Storage usage"]],
     "system": [["Performance overview", "Storage overview"], ["System information", "Startup apps", "Network overview"],
                ["Drivers", "Quick tools", "Power management"]],
@@ -1588,7 +1589,7 @@ def test_the_recent_recordings_fill_what_is_free(tab):
         "document.querySelector('#place-record .state').textContent")  # looking at the panel claims no recording
 
 
-@pytest.mark.parametrize("name", ["record", *BOARDS])
+@pytest.mark.parametrize("name", ["record", "system"])  # Projects works since Web PR-1: tests/webui/test_projects.py
 def test_the_workspace_pretends_nothing(tab, name):
     size(tab, 1920, 1080)
     way(tab, name)

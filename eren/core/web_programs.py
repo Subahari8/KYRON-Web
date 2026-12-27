@@ -150,6 +150,7 @@ class ProgramControl:
         self.step = ""  # for the page: "Trying it (2 of 4)"
         self._plan: ProgramPlan | None = None  # that is being written now
         self.changed: Callable[[], None] = lambda: None
+        self.done: Callable[[Work, str], None] = lambda work, what: None  # a program was written, or changed (``what``)
         self.unfinished: Callable[[str, str], None] = lambda name, wish: None  # what is being written, or empty texts: finished, or no longer wanted
         self._news = 0
 
@@ -552,6 +553,7 @@ class ProgramControl:
             return failed
         self._store.keep(name, written["main.py"], "The first version", wish=question.wish, does=plan.does)
         self.unfinished("", "")
+        self.done(self._store.work(name), "")
         self._code.touched([self._store.number(self._store.work(name), "main.py")])  # the list of programs on the page is another one now
         return self._ready(self._store.work(name), "main.py", tries, NOW_READY)
 
@@ -580,6 +582,7 @@ class ProgramControl:
         if (dirty := self._not_saved(work)) is not None:  # typed while the AI was writing
             return dirty
         self._store.change(work, self._store.as_bytes(work, written), what)
+        self.done(work, what)
         self._code.touched(self._store.number(work, way) for way in written)
         if work.ours:
             return self._ready(work, start if start in written else next(iter(written)), tries, NOW_CHANGED)

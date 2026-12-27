@@ -69,7 +69,12 @@ class FakeEren:
 
     def home(self, what: str) -> dict:
         self.asked_home = [*getattr(self, "asked_home", []), what]
+        if what.startswith("projects "):
+            return self.own_projects(what[9:]) if hasattr(self, "own_projects") else {"projects": [], "present": 0, "chosen": None, "events": [], "month": 0, "told": ""}
         return {"request": getattr(self, "greets", int)() if what == "hello" else 0}
+
+    def project_news(self) -> int:
+        return getattr(self, "projects_number", 0)
 
     def place_to_go(self) -> tuple[int, str]:
         return getattr(self, "goes", (0, ""))

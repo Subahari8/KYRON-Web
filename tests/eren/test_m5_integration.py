@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 
 from eren.core import web_composition
+from eren.engines.code import CodeProjects
+from shared.storage.projects import ProjectStore
 from eren.core.contracts import ErenResult, ResultStatus
 from eren.engines.typing import SystemTyping
 from eren.engines.windows import OpenWindows
@@ -25,6 +27,9 @@ from tests.eren.fake_power import system_power
 from tests.eren.fake_sound import system_sound
 from tests.eren.fake_system import FakeSystem
 from tests.eren.fake_windows import applications
+
+
+_CREATE_CODE = web_composition.create_code
 
 
 class Everything:
@@ -45,6 +50,8 @@ class Everything:
                            ("create_typing", lambda _: self.typing), ("create_power", lambda: self.power),
                            ("create_downloads", self.make_downloads), ("create_system", lambda: self.system.state)):
             monkeypatch.setattr(web_composition, name, made)
+        if web_composition.create_code is _CREATE_CODE:  # otherwise the Owner's real programs would be looked at
+            monkeypatch.setattr(web_composition, "create_code", lambda file, _: CodeProjects(ProjectStore(file), lambda *_: False, new_projects=folder / "code" / "Development", refused=lambda: ()))
         self.eren = web_composition.create_web_facade(held)
 
     def make_downloads(self, notify):

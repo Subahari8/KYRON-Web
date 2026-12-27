@@ -344,7 +344,7 @@
             </div>
             <ul id="folder-items"></ul>
             <div id="folder-empty"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><p><b>Nothing is here yet.</b> <span id="folder-why">Files will be shown with their picture, name and type.</span></p></div>
-            <form id="folder-about" hidden><p id="about-name"></p><p id="about-seen"></p><label class="unseen" for="about-words">Your description</label><input id="about-words" maxlength="300" placeholder="Your description, for example: fast cuts, big yellow captions" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false"><button type="submit">Save</button><button type="button" id="about-open">Open</button><button type="button" id="about-close">Close</button></form><div id="folder-foot"><span id="folder-hint" role="status"></span><button type="button" id="folder-yes" hidden>Yes</button><button type="button" id="folder-no" hidden>No</button><button type="button" id="folder-make" hidden>Make the folders</button><button type="button" id="folder-show" hidden>Open in Explorer</button><span class="soon">Coming soon</span></div>
+            <form id="folder-about" hidden><p id="about-name"></p><p id="about-seen"></p><label class="unseen" for="about-words">Your description</label><input id="about-words" maxlength="300" placeholder="Your description, for example: fast cuts, big yellow captions" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false"><button type="submit">Save</button><button type="button" id="about-open">Open</button><button type="button" id="about-project" hidden>Add to project</button><button type="button" id="about-close">Close</button></form><div id="folder-foot"><span id="folder-hint" role="status"></span><button type="button" id="folder-yes" hidden>Yes</button><button type="button" id="folder-no" hidden>No</button><button type="button" id="folder-make" hidden>Make the folders</button><button type="button" id="folder-show" hidden>Open in Explorer</button><span class="soon">Coming soon</span></div>
             <button type="button" id="folder-grip" aria-label="Change the size with the arrow keys"></button>
           </div>
           <div id="galaxy-tools" role="group" aria-label="Size of the galaxy">
@@ -430,50 +430,54 @@
           </svg>
           <div class="words"><h1 id="h-projects">Projects Hub</h1><p>Your work. Organized. Always ready.</p></div>
           <div class="facts">
-            <div class="fact"><h3>Total projects</h3><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg><b>None yet</b><small>All time</small></div>
-            <div class="fact"><h3>Active projects</h3><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><b>None yet</b><small>In progress</small></div>
-            <div class="fact"><h3>Completed projects</h3><svg class="icon" aria-hidden="true"><use href="#i-done"/></svg><b>None yet</b><small>Completed</small></div>
-            <div class="fact"><h3>Total size</h3><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg><b>Not measured</b><small>Across all projects</small></div>
-            <div class="fact"><h3>This month</h3><svg class="icon" aria-hidden="true"><use href="#i-rise"/></svg><b>Not measured</b><small>Activity</small></div>
+            <div class="fact"><h3>Total projects</h3><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg><b id="projects-total">None yet</b><small>All time</small></div>
+            <div class="fact"><h3>Active projects</h3><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><b id="projects-active">None yet</b><small>In progress</small></div>
+            <div class="fact"><h3>Completed projects</h3><svg class="icon" aria-hidden="true"><use href="#i-done"/></svg><b id="projects-done">None yet</b><small>Completed</small></div>
+            <div class="fact"><h3>Total size</h3><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg><b id="projects-size">Not measured</b><small>Across all projects</small></div>
+            <div class="fact"><h3>This month</h3><svg class="icon" aria-hidden="true"><use href="#i-rise"/></svg><b id="projects-month">None yet</b><small>Activity</small></div>
           </div>
           <blockquote>“The best way to predict the future is to invent it.” <cite>Alan Kay</cite></blockquote>
         </div>
         <div class="row r-projects-top">
           <section>
-            <header><h2>Recent projects</h2><span class="soon">Coming soon</span></header>
-            <div class="recents" aria-hidden="true"><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span></div><p class="under">The projects you worked on last will be shown here.</p>
+            <header><h2>Recent projects</h2><span id="projects-shown"></span></header>
+            <ul class="recents" id="project-cards" hidden></ul>
+            <div id="no-projects"><div class="recents" aria-hidden="true"><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span><span class="frame"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg></span></div><p class="under">The projects you worked on last will be shown here.</p></div>
           </section>
         </div>
         <div class="row r-projects-mid">
           <section>
-            <header><h2>Project overview</h2><span class="soon">Coming soon</span></header>
-            <div class="donut"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><dl class="rows"><div><dt>In progress</dt><dd>None yet</dd></div><div><dt>Completed</dt><dd>None yet</dd></div><div><dt>Planning</dt><dd>None yet</dd></div><div><dt>On hold</dt><dd>None yet</dd></div></dl></div>
+            <header><h2>Project plan</h2><span id="plan-of"></span></header>
+            <ol class="ticks" id="project-plan" hidden></ol>
+            <div class="empty" id="no-plan"><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg><p>No plan yet.</p><p>Tell EREN what you want to do.</p></div>
           </section>
           <section>
-            <header><h2>Activity timeline</h2><span class="soon">Coming soon</span></header>
-            <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><p>Nothing has happened yet.</p><p>Changes to your projects will be listed here.</p></div>
+            <header><h2>Activity timeline</h2></header>
+            <ul class="happened" id="project-events" hidden></ul>
+            <div class="empty" id="no-events"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><p>Nothing has happened yet.</p><p>Changes to your projects will be listed here.</p></div>
           </section>
           <section>
-            <header><h2>Project types</h2><span class="soon">Coming soon</span></header>
-            <dl class="rows"><div><dt>Video</dt><dd>None yet</dd></div><div><dt>Recording</dt><dd>None yet</dd></div><div><dt>Code</dt><dd>None yet</dd></div><div><dt>Learning</dt><dd>None yet</dd></div><div><dt>Other</dt><dd>None yet</dd></div></dl>
+            <header><h2>Project overview</h2></header>
+            <div class="donut"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle class="share-done" id="projects-share" cx="30" cy="30" r="25" pathLength="100" stroke-dasharray="0 100"/></svg><dl class="rows"><div><dt>In progress</dt><dd id="projects-in-progress">None yet</dd></div><div><dt>Completed</dt><dd id="projects-completed">None yet</dd></div><div><dt>Planning</dt><dd id="projects-planning">None yet</dd></div><div><dt>On hold</dt><dd id="projects-on-hold">None yet</dd></div></dl></div>
           </section>
         </div>
         <div class="row r-projects-low">
           <section>
-            <header><h2>Quick filters</h2><span class="soon">Coming soon</span></header>
-            <ul class="items"><li><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg>All projects</li><li><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>In progress</li><li><svg class="icon" aria-hidden="true"><use href="#i-done"/></svg>Completed</li><li><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg>Planning</li><li><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg>On hold</li></ul>
+            <header><h2>Quick filters</h2></header>
+            <ul class="items choices" id="project-filters"><li><button type="button" data-filter="all" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg>All projects</button></li><li><button type="button" data-filter="in progress" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>In progress</button></li><li><button type="button" data-filter="completed" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-done"/></svg>Completed</button></li><li><button type="button" data-filter="planning" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg>Planning</button></li><li><button type="button" data-filter="on hold" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg>On hold</button></li></ul>
           </section>
           <section>
-            <header><h2>Favourite projects</h2><span class="soon">Coming soon</span></header>
-            <div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><p>Projects you mark will be kept here.</p></div>
+            <header><h2>Favourite projects</h2></header>
+            <ul class="items choices" id="project-stars" hidden></ul>
+            <div class="empty" id="no-stars"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><p>Projects you mark will be kept here.</p></div>
           </section>
           <section>
-            <header><h2>Project shortcuts</h2><span class="soon">Coming soon</span></header>
-            <ul class="tiles"><li><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg>New project</li><li><svg class="icon" aria-hidden="true"><use href="#i-import"/></svg>Import project</li><li><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Open folder</li><li><svg class="icon" aria-hidden="true"><use href="#i-guard"/></svg>Back up projects</li><li><svg class="icon" aria-hidden="true"><use href="#i-build"/></svg>Compress</li><li><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg>Project template</li></ul>
+            <header><h2>Project shortcuts</h2></header>
+            <ul class="tiles"><li><button type="button" id="begin-project"><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg>New project</button></li><li><button type="button" id="plan-project"><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg>Make a plan</button></li><li><button type="button" id="file-project"><svg class="icon" aria-hidden="true"><use href="#i-import"/></svg>Add a file</button></li></ul>
           </section>
           <section>
-            <header><h2>Storage usage</h2><span class="soon">Coming soon</span></header>
-            <div class="donut"><svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/></svg><dl class="rows"><div><dt>Projects</dt><dd>Not measured</dd></div><div><dt>Assets</dt><dd>Not measured</dd></div><div><dt>Exports</dt><dd>Not measured</dd></div><div><dt>Cache</dt><dd>Not measured</dd></div></dl></div>
+            <header><h2>Storage usage</h2></header>
+            <dl class="rows"><div><dt>Programs</dt><dd id="size-code">Not measured</dd></div><div><dt>Videos</dt><dd id="size-videos">Not measured</dd></div><div><dt>Pictures</dt><dd id="size-images">Not measured</dd></div><div><dt>Other files</dt><dd id="size-other">Not measured</dd></div></dl>
           </section>
         </div>
       </section>
@@ -589,9 +593,9 @@
       <section id="recent-recordings"><svg class="icon" aria-hidden="true"><use href="#i-cut"/></svg><h3>Recent recordings</h3><div class="fill"><p>None yet. Your finished recordings will be listed here.</p></div></section>
     </div>
     <div id="missions-projects" hidden>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><h3>Project details</h3><div class="fill"><dl class="rows"><div><dt>Name</dt><dd>None yet</dd></div><div><dt>Location</dt><dd>None yet</dd></div><div><dt>Created</dt><dd>None yet</dd></div><div><dt>Size</dt><dd>Not measured</dd></div><div><dt>Status</dt><dd>None yet</dd></div><div><dt>Tags</dt><dd>None yet</dd></div></dl></div></section>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg><h3>Project actions</h3><div class="fill"><ul class="items two"><li><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg>Open</li><li><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Open folder</li><li><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Duplicate</li><li><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>Move</li><li><svg class="icon" aria-hidden="true"><use href="#i-type"/></svg>Rename</li><li><svg class="icon" aria-hidden="true"><use href="#i-import"/></svg>Archive</li><li><svg class="icon" aria-hidden="true"><use href="#i-bin"/></svg>Delete</li></ul><span class="soon">Coming soon</span></div></section>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg><h3>Project assets</h3><div class="fill"><dl class="rows"><div><dt>Videos</dt><dd>None yet</dd></div><div><dt>Pictures</dt><dd>None yet</dd></div><div><dt>Audio</dt><dd>None yet</dd></div><div><dt>Scenes</dt><dd>None yet</dd></div><div><dt>Other files</dt><dd>None yet</dd></div></dl></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><h3>Project details</h3><div class="fill"><dl class="rows"><div><dt>Name</dt><dd id="project-name">None yet</dd></div><div><dt>Kind</dt><dd id="project-kind">None yet</dd></div><div><dt>Begun</dt><dd id="project-begun">None yet</dd></div><div><dt>Size</dt><dd id="project-size">Not measured</dd></div><div><dt>Status</dt><dd id="project-state">None yet</dd></div><div><dt>Steps</dt><dd id="project-steps">None yet</dd></div></dl></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-task"/></svg><h3>Project actions</h3><div class="fill"><div class="two-ways" id="project-ways"><button type="button" data-do="develop" disabled>Open in Develop</button><button type="button" data-do="folder" disabled>Open folder</button><button type="button" data-do="done" disabled>Finished</button><button type="button" data-do="hold" disabled>On hold</button><button type="button" data-do="star" disabled>Favourite</button><button type="button" data-do="rename" disabled>Rename</button><button type="button" data-do="remove" disabled>Remove from list</button></div><p id="project-told" role="status"></p></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg><h3>Project assets</h3><div class="fill"><dl class="rows"><div><dt>Programs</dt><dd id="assets-programs">None yet</dd></div><div><dt>Videos</dt><dd id="assets-videos">None yet</dd></div><div><dt>Pictures</dt><dd id="assets-images">None yet</dd></div><div><dt>Other files</dt><dd id="assets-other">None yet</dd></div></dl><button type="button" class="turn" id="show-assets" disabled>Show them</button></div></section>
     </div>
     <div id="missions-system" hidden>
       <section><svg class="icon" aria-hidden="true"><use href="#i-system"/></svg><h3>System controls</h3><div class="fill"><ul class="tiles"><li><svg class="icon" aria-hidden="true"><use href="#i-disk"/></svg>Clean drive</li><li><svg class="icon" aria-hidden="true"><use href="#i-rise"/></svg>Optimize</li><li><svg class="icon" aria-hidden="true"><use href="#i-run"/></svg>Startup apps</li><li><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Services</li><li><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Tasks</li><li><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Power</li></ul><span class="soon">Coming soon</span></div></section>
@@ -663,6 +667,16 @@
   <ul id="project-list"></ul>
   <form id="new-project"><label for="new-name">Make a new project in your workspace on drive C</label><div><input id="new-name" type="text" maxlength="100" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false" placeholder="Its name"><button type="submit">Make</button></div></form>
   <form id="add-project"><label for="add-folder">Or use a folder that is there already</label><div><input id="add-folder" type="text" maxlength="250" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" writingsuggestions="false" placeholder="Its full path, for example E:\Work\game"><button type="submit">Add</button></div></form>
+</dialog>
+<dialog id="name-project" aria-labelledby="h-name-project">
+  <header><h2 id="h-name-project">New project</h2><button type="button" id="close-name-project" class="quiet">Close</button></header>
+  <form id="project-form"><label for="project-words">Name</label><div><input id="project-words" type="text" maxlength="60" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false"><button type="submit">Save</button></div></form>
+</dialog>
+<dialog id="project-assets" aria-labelledby="h-project-assets">
+  <header><h2 id="h-project-assets">What belongs to it</h2><button type="button" id="close-project-assets" class="quiet">Close</button></header>
+  <p>To add a file, go to Learn, press the three dots at it, and then "Add to project". Taking it out never deletes it.</p>
+  <ul id="asset-list"></ul>
+  <p id="asset-told" role="status"></p><p id="asset-ways" class="pair"><button type="button" id="asset-yes" hidden>Yes</button><button type="button" id="asset-no" hidden>No</button><button type="button" id="asset-back" hidden>Put it back</button></p>
 </dialog>
 <dialog id="name-file" aria-labelledby="h-name-file">
   <header><h2 id="h-name-file">New file</h2><button type="button" id="close-name-file" class="quiet">Close</button></header>

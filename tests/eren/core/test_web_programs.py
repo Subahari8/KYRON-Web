@@ -295,7 +295,7 @@ def test_nothing_of_it_is_logged_or_in_a_mission(made, paths, caplog):  # noqa: 
     made.say("change it: more zebrafinch")
     assert "zebrafinch" in made.text("zebrafinch") and "zebrafinch" not in caplog.text and "zebrafinch" not in json.dumps(made.eren.mission_list())
     kept = [path.name for path in paths.runtime.rglob("*") if path.is_file() and path.name != "instance.lock" and b"zebrafinch" in path.read_bytes()]
-    assert set(kept) <= {"projects.json"}
+    assert set(kept) <= {"projects.json", "user_projects.json"}
 
 
 WINDOW = "import tkinter as tk\nr = tk.Tk()\nr.title('{0}')\ntk.Label(r, text='{0}').pack()\nr.mainloop()"

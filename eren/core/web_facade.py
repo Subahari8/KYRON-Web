@@ -63,6 +63,7 @@ from eren.core.web_places import PlaceControl
 from eren.core.web_plans import Begin, PlanControl
 from eren.core.web_power import PowerControl
 from eren.core.web_programs import ProgramControl
+from eren.core.web_projects import ProjectControl
 from eren.core.web_quick import QuickMessages
 from eren.core.web_sound import SoundControl
 from eren.core.web_steps import StepControl
@@ -93,6 +94,7 @@ EXPERIENCE_RESULT_KIND = "experience"  # and about what EREN has learned
 CARD_RESULT_KIND = "card"  # a card for a similar problem, before the answer itself
 NOTES_RESULT_KIND = "notifications"  # and about notifications and Quiet Mode
 CODE_RESULT_KIND = "code"  # and about the user's code projects
+PROJECT_RESULT_KIND = "project"  # and about the user's projects
 PLACE_RESULT_KIND = "place"  # and about where the user is in KYRON
 PLAN_RESULT_KIND = "plan"  # and the briefing and the user's plan
 CONTROL_RESULT_KIND = "control"  # and about stop, what EREN can do, and what it cannot
@@ -138,7 +140,7 @@ class WebFacade(ErenFacade):
                  alerts: Alerts | None = None, health: Health | None = None,
                  knowledge: KnowledgeControl | None = None, keeper: KeeperControl | None = None,
                  experience: ExperienceControl | None = None, code: CodeControl | None = None, quick: QuickMessages | None = None, guesser: Guesser | None = None, programs: ProgramControl | None = None,
-                 places: PlaceControl | None = None, plans: PlanControl | None = None, **parts: Any) -> None:
+                 places: PlaceControl | None = None, plans: PlanControl | None = None, projects: ProjectControl | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
@@ -149,7 +151,8 @@ class WebFacade(ErenFacade):
         ``knowledge`` shows what lies behind the galaxy, ``keeper`` takes over shared files and keeps EREN's space,
         ``experience`` is what EREN has learned, ``code`` the user's code projects for the page,
         ``quick`` the user's own messages on the buttons, ``guesser`` finds the command that a sentence could mean,
-        ``programs`` writes programs, ``places`` knows where the user is in KYRON, ``plans`` gives the briefing and keeps the user's plan."""
+        ``programs`` writes programs, ``places`` knows where the user is in KYRON, ``plans`` gives the briefing and keeps the user's plan,
+        ``projects`` keeps the user's projects."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -167,6 +170,7 @@ class WebFacade(ErenFacade):
         self._experience, self._code, self._quick = experience, code, quick
         self._guesser, self._writer = guesser, programs
         self._places, self._plans, self._greeted = places, plans, False
+        self._cards = projects
         self._talk_only = False  # the present message is conversation: the user has said no to a guess
         self._note = ""  # of the present message, for the AI model
         if alerts is not None:
@@ -305,9 +309,11 @@ class WebFacade(ErenFacade):
 
     def home(self, what: str) -> dict[str, object]:
         """``hello``: a page is open, so give the briefing, once in every run of KYRON; returns the number of that answer, or 0.
-        ``at`` and where the page is now, as JSON. Raises ``ValueError`` if ``what`` is nothing of that."""
+        ``at`` and where the page is now, as JSON. ``projects`` and what the user does there (``ProjectControl.do``). Raises ``ValueError`` if ``what`` is nothing of that."""
         if what.startswith("at ") and self._places is not None:
             self._places.told(what[3:])
+        elif what.startswith("projects "):
+            return self._cards.do(what[9:]) if self._cards is not None else {"projects": [], "present": 0, "chosen": None, "events": [], "month": 0, "told": NOT_NOW}
         elif what != "hello" and not what.startswith("at "):
             raise ValueError("not understood")
         return {"request": self._greet() if what == "hello" else 0}
@@ -326,6 +332,10 @@ class WebFacade(ErenFacade):
         _LOGGER.info("EREN has given the briefing (%s).", answer.reason)
         self._notify_result(ErenResult(request_id=number, status=answer.status, kind=PLAN_RESULT_KIND, message=answer.message, reason=answer.reason))
         return number
+
+    def project_news(self) -> int:
+        """Return a number that changes with everything about the user's projects."""
+        return self._cards.news if self._cards is not None else 0
 
     def place_to_go(self) -> tuple[int, str]:
         """Return a number that changes when EREN goes to another workspace, and where."""
@@ -463,6 +473,8 @@ class WebFacade(ErenFacade):
             self._writer.changed = self._notify_status
         if self._places is not None:
             self._places.changed = self._notify_status
+        if self._cards is not None:
+            self._cards.begin(self._notify_status)
         if self._downloads is not None:
             self._downloads.begin(self._keeper.notice if self._keeper is not None else lambda: None)
         if self._modes is not None:
@@ -526,6 +538,8 @@ class WebFacade(ErenFacade):
             self._writer.cancel()
         if self._plans is not None:
             self._plans.cancel()
+        if self._cards is not None:
+            self._cards.close()
         if self._code is not None:
             self._code.close()
         if self._alerts is not None:
@@ -593,7 +607,7 @@ class WebFacade(ErenFacade):
             elif request_id < self._stopped_before:
                 answer = AppAnswer(ResultStatus.UNSUPPORTED, NOT_BEGUN, "not begun")
             elif (answer := self._about_experience(request.text)) is None:
-                if (first := self._about_plans(request.text) or self._about_programs(request.text)) is not None:
+                if (first := self._about_plans(request.text) or self._about_projects(request.text) or self._about_programs(request.text)) is not None:
                     if not isinstance(first, AppAnswer):
                         return self._beside_the_rest(request_id, request.text, first)
                     answer = first
@@ -684,7 +698,7 @@ class WebFacade(ErenFacade):
             self._kind, self._name = EXPERIENCE_RESULT_KIND, "experience"
             if self._steps is not None:
                 self._steps.drop()
-            for part in (self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows, self._code, self._places, self._plans):
+            for part in (self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows, self._code, self._places, self._plans, self._cards):
                 if part is not None and not (part is self._apps and answer.reason == "question: enable"):  # that one was asked just now
                     part.drop_question()
         return answer
@@ -718,6 +732,15 @@ class WebFacade(ErenFacade):
         self._only(PLAN_RESULT_KIND, "plan")
         return answer
 
+    def _about_projects(self, text: str) -> AppAnswer | None:
+        """Answer what is about the user's projects."""
+        answer = self._cards.answer(text) if self._cards is not None else None
+        if answer is not None:
+            if self._writer is not None:
+                self._writer.drop_question()
+            self._only(PROJECT_RESULT_KIND, "project")
+        return answer
+
     def _only_programs(self) -> None:
         self._only(CODE_RESULT_KIND, "program")
 
@@ -728,7 +751,7 @@ class WebFacade(ErenFacade):
             self._steps.drop()
         if self._experience is not None:
             self._experience.drop()
-        for part in (self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows, self._code, self._places):
+        for part in (self._apps, self._power, self._modes, self._keeper, self._downloads, self._workspace_files, self._windows, self._code, self._places, self._cards if name != "project" else None):
             if part is not None:
                 part.drop_question()
 
@@ -756,6 +779,8 @@ class WebFacade(ErenFacade):
             self._experience.drop()
         if self._plans is not None:
             self._plans.drop_question()
+        if self._cards is not None:
+            self._cards.drop_question()
         answer = self._by_parts(text)
         self._kind, self._name = CONTROL_RESULT_KIND, "control"
         if not running and not waiting:

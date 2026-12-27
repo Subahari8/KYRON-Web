@@ -26,7 +26,7 @@ FOR = {
     "develop": "Develop is where I write programs and change them, and where you can run them.",
     "record": "Record is for recording your screen. Its panels are not connected yet, but I can open OBS.",
     "learn": "Learn holds the Knowledge Galaxy with your references, and what I have learned.",
-    "projects": "Projects is for everything that belongs to one project. Its panels are not connected yet, but I can show your programs and recent files.",
+    "projects": "Projects holds your projects, each with its plan, programs, files and history.",
     "system": "System shows how this computer and KYRON are doing, and which applications I may open.",
 }
 TAB_FOR = {"notes": "Here your notes will be. They are not connected yet.", "flashcards": "Here your learning cards will be. They are not connected yet."}
@@ -81,12 +81,12 @@ class PlaceControl:
         self._at = at
 
     def go(self, to: str) -> None:
-        """Let the page go to a workspace, to ``learn/notes`` or to Mission Center."""
+        """Let the page go to a workspace, to ``learn/notes``, ``projects/files`` or Mission Center, or show a file by its number: ``develop/123``."""
         place, _, tab = to.partition("/")
         with self._guard:
             self.wanted = (self.wanted[0] + 1, to)
         if place in PLACES:
-            self._at = At(place, tab or (self._at.tab if self._at.place == place else "galaxy"))
+            self._at = At(place, tab if tab in TABS else (self._at.tab if self._at.place == place else "galaxy"))
         self.changed()
 
     def drop_question(self) -> None:

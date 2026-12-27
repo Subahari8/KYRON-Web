@@ -56,6 +56,37 @@ def test_the_panel_shows_the_program_and_what_is_being_done(tab, programs):  # n
     assert seen(tab, "#program-none") and tab.text("program-version") == ""
 
 
+def test_what_eren_opens_is_shown_whichever_answer_is_quicker(tab, site, work):  # noqa: F811
+    """The Owner's test of 2026-12-27: Develop was opened for the first time, and the program stayed closed."""
+    control = site.eren.projects
+    project = control.do("show")["projects"][0]["key"]
+    key = next(line["key"] for line in control.do(f"folder {project}")["lines"] if line["name"] == "main.py")
+    real, asked = site.eren.code, []
+
+    def slow_first(what: str) -> dict:
+        if what == "results":
+            asked.append(what)
+            if len(asked) == 1:
+                time.sleep(0.7)
+        return real(what)
+    site.eren.code = slow_first
+    control.show(key)
+    site.runs._tell()
+    assert until(lambda: len(asked) == 1)
+    site.eren.go_to("develop")
+    tab.until("document.querySelector('#open-files [data-now]')?.innerText.trim() === 'main.py'")
+    assert len(asked) >= 2
+
+
+def test_a_file_that_comes_with_the_place_is_opened_also_if_nothing_else_is_told(tab, site, work):  # noqa: F811
+    control = site.eren.projects
+    project = control.do("show")["projects"][0]["key"]
+    key = next(line["key"] for line in control.do(f"folder {project}")["lines"] if line["name"] == "main.py")
+    site.eren.go_to(f"develop/{key}")
+    tab.until("document.querySelector('#open-files [data-now]')?.innerText.trim() === 'main.py'")
+    assert tab.run("document.body.dataset.place") == "develop"
+
+
 def test_the_buttons_say_what_they_do(tab, programs):  # noqa: F811
     size(tab, 1920, 1080)
     way(tab, "develop")

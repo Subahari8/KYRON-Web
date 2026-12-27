@@ -276,6 +276,8 @@ function show(updates, known) { // known: the conversation so far, which is no n
   show_seen = updates.show;
   if (!known && updates.go !== go_seen && !document.hidden) go_along(updates.to);
   go_seen = updates.go;
+  if (known || updates.projects !== cards_news) ask_projects("show");
+  cards_news = updates.projects;
   if (code_seen && updates.code !== code_news) ask_results(!known);
   else if (!known && updates.code !== code_news && !document.hidden) ask_results(true); // EREN was asked before Develop was opened
   code_news = updates.code;
@@ -522,7 +524,7 @@ function show_place(name) {
   const about = part("missions-" + name) ? name : "now"; // what Mission Center tells about
   for (const set of document.querySelectorAll("#missions > div")) set.hidden = set.id !== "missions-" + about;
   const title = name === "learn" ? "Learning" : "Mission Center";
-  part("missions").querySelector(".soon").hidden = about === "now"; // the others are not connected yet
+  part("missions").querySelector(".soon").hidden = about === "now" || about === "projects"; // the others are not connected yet
   part("missions").querySelector("h2").textContent = part("show-missions").textContent = title;
   part("missions").setAttribute("aria-label", title);
   left_at = document.activeElement; // the keyboard stays at what led here
@@ -530,6 +532,7 @@ function show_place(name) {
   part("eren-panel").setAttribute("aria-expanded", docked && name !== "home");
   tell_place();
   tell_where();
+  if (name === "projects" && key !== null) ask_projects("show"); // also if an answer was lost
   show_ways();
   open_missions(false);
   draw();
@@ -1098,6 +1101,9 @@ function show_about(one, from) {
   part("folder-about").hidden = !one;
   if (!one) return;
   part("about-name").textContent = one.name;
+  const present = cards.projects.find(card => card.number === cards.present);
+  part("about-project").hidden = !present;
+  part("about-project").title = present ? "Add this file to \"" + present.name + "\". It stays where it is." : "";
   part("about-seen").textContent = one.words ? "EREN sees: " + one.words : "EREN has not described this file.";
   part("about-words").value = one.own || "";
   part("about-words").focus();
@@ -2188,8 +2194,14 @@ async function open_code() { // when Develop is opened for the first time, and o
 let shown_line = null; // the last wish of EREN to show a line, as a number
 let was_running = false;
 
+let news_waits = 0; // questions about something that has just happened; a quicker answer to another question tells it as well
+
 async function ask_results(live) { // live: something has just happened, and it is no old news for a new page
+  if (live) news_waits += 1;
   const data = await ask_code("results");
+  const waited = news_waits > 0;
+  if (live) news_waits -= 1;
+  live = live || waited;
   if (!data.run) return;
   const {run, git, show, program, touched} = data;
   await renew_files(touched || {number: 0, keys: []}, live);
@@ -2490,6 +2502,256 @@ async function now_in_front(number) { // so that EREN knows what the user looks 
   }
 }
 
+// -- the user's projects: cards that connect a plan, programs and files; nothing here changes a file --
+
+let cards_news = 0; // the last change that KYRON has told
+let cards = {projects: [], present: 0, chosen: null, events: [], month: 0};
+let cards_asked = 0; // counts the questions, so that a late answer changes nothing
+let cards_shown = 0; // the question whose answer is on the page
+let filter = "all";
+let naming = 0; // the project that gets another name, or 0 for a new one
+let sure_of = 0; // the project that is taken off the list with the next press
+const KIND_ICONS = {Video: "run", Recording: "record", Code: "develop", Learning: "learn", Other: "projects"};
+
+async function ask_projects(what) { // returns what to tell, or null if there was no answer
+  const mine = cards_asked += 1;
+  const data = await ask_home("projects " + what);
+  if (data === null) return null;
+  if (mine > cards_shown) { // a newer question that got no answer does not count
+    cards_shown = mine;
+    cards = data;
+    show_cards();
+  }
+  return data.told;
+}
+
+async function do_project(what) {
+  sure_of = 0;
+  const told = await ask_projects(what);
+  part("project-told").textContent = told === null ? "KYRON did not answer. Please try again." : told;
+}
+
+function made(kind, words, more = {}) {
+  const one = document.createElement(kind);
+  if (words) one.textContent = words;
+  if (kind === "button") one.type = "button";
+  for (const [name, value] of Object.entries(more)) one.setAttribute(name, value);
+  return one;
+}
+
+function an_icon(name) {
+  const icon = part("folder-icon").firstElementChild.cloneNode(true);
+  icon.querySelector("use").setAttribute("href", "#i-" + (document.getElementById("i-" + name) ? name : "projects"));
+  return icon;
+}
+
+function renew(name, lines) { // the keyboard stays where it was in this list
+  const list = part(name);
+  const held = list.contains(document.activeElement) ? document.activeElement.dataset.at : undefined;
+  list.replaceChildren(...lines);
+  list.hidden = !lines.length;
+  if (held !== undefined) [...list.querySelectorAll("[data-at]")].find(one => one.dataset.at === held)?.focus({preventScroll: true});
+}
+
+const day_of = at => new Date(at * 1000).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+
+function show_cards() {
+  const all = cards.projects;
+  const count = state => all.filter(one => one.state === state).length;
+  const told = (name, number, none = "None yet") => { part(name).textContent = number || none; };
+  told("projects-total", all.length);
+  told("projects-active", count("in progress"));
+  told("projects-done", count("completed"));
+  told("projects-month", cards.month);
+  for (const [name, state] of [["projects-in-progress", "in progress"], ["projects-completed", "completed"], ["projects-planning", "planning"], ["projects-on-hold", "on hold"]]) told(name, count(state));
+  part("projects-share").setAttribute("stroke-dasharray", (all.length ? Math.round(100 * count("completed") / all.length) : 0) + " 100");
+  const sizes = all.map(one => one.size).filter(Boolean);
+  const sum = what => sizes.reduce((so_far, one) => so_far + one[what], 0);
+  const measured = all.length > 0 && sizes.length === all.length;
+  const more = sizes.every(one => one.complete) ? "" : "more than ";
+  for (const [name, what] of [["projects-size", "total"], ["size-code", "code"], ["size-videos", "videos"], ["size-images", "images"], ["size-other", "other"]]) {
+    part(name).textContent = !measured ? "Not measured" : sum(what) ? more + size_of(sum(what)) : "None yet";
+  }
+  const shown = all.filter(one => filter === "all" || one.state === filter);
+  part("projects-shown").textContent = filter === "all" ? "" : shown.length ? "Only: " + filter : "None is " + filter;
+  renew("project-cards", shown.map(one => {
+    const line = document.createElement("li");
+    const way = made("button", "", {"aria-pressed": one.number === cards.present, "data-at": one.number, title: one.name});
+    way.style.setProperty("--part", (one.steps ? Math.round(100 * one.done / one.steps) : one.state === "completed" ? 100 : 0) + "%");
+    way.append(an_icon(KIND_ICONS[one.kind]), made("b", (one.star ? "\u2605 " : "") + one.name), made("small", one.steps ? one.done + " of " + one.steps + " steps" : one.state), document.createElement("i"));
+    way.addEventListener("click", () => do_project("use " + one.number));
+    line.append(way);
+    return line;
+  }));
+  part("no-projects").hidden = all.length > 0;
+  renew("project-stars", all.filter(one => one.star).map(one => {
+    const line = document.createElement("li");
+    const way = made("button", one.name, {"data-at": one.number, title: one.name});
+    way.addEventListener("click", () => do_project("use " + one.number));
+    line.append(way);
+    return line;
+  }));
+  part("no-stars").hidden = all.some(one => one.star);
+  renew("project-events", cards.events.map(one => {
+    const line = made("li", one.text);
+    line.append(made("small", one.project + ", " + day_of(one.at)));
+    return line;
+  }));
+  part("no-events").hidden = cards.events.length > 0;
+  show_chosen();
+}
+
+function show_chosen() { // the project on which the user works
+  const chosen = cards.chosen;
+  const one = cards.projects.find(card => card.number === cards.present);
+  const known = Boolean(chosen && one);
+  part("plan-of").textContent = known ? one.name : "";
+  renew("project-plan", known ? chosen.steps.map((step, at) => {
+    const line = made("li", "", {"data-state": step.state});
+    const label = document.createElement("label");
+    const box = made("input", "", {type: "checkbox", "data-at": "box" + at});
+    box.checked = step.state === "done";
+    box.addEventListener("change", () => do_project("step " + one.number + " " + (at + 1) + (box.checked ? " done" : " open")));
+    label.append(box, step.what + (step.state === "skipped" ? " (left out)" : ""));
+    line.append(label);
+    if (PLACES.includes(step.where) && step.where !== "projects") {
+      const way = made("button", step.where[0].toUpperCase() + step.where.slice(1), {"data-at": "go" + at, title: "Go to this workspace"});
+      way.addEventListener("click", () => go(step.where));
+      line.append(way);
+    }
+    return line;
+  }) : []);
+  part("no-plan").hidden = known && chosen.steps.length > 0;
+  const told = (name, words, none = "None yet") => { part(name).textContent = part(name).title = words || none; };
+  told("project-name", known && one.name);
+  told("project-kind", known && one.kind);
+  told("project-begun", known && day_of(chosen.made));
+  told("project-size", known && one.size && one.size.total && (one.size.complete ? "" : "more than ") + size_of(one.size.total), known && one.size ? "None yet" : "Not measured");
+  told("project-state", known && one.state[0].toUpperCase() + one.state.slice(1));
+  told("project-steps", known && one.steps && one.done + " of " + one.steps + " done");
+  const files = known ? chosen.files : [];
+  told("assets-programs", known && chosen.programs.length);
+  told("assets-videos", files.filter(file => file.kind === "Videos").length);
+  told("assets-images", files.filter(file => file.kind === "Images").length);
+  told("assets-other", files.filter(file => !["Videos", "Images"].includes(file.kind)).length);
+  part("show-assets").disabled = !known || !(files.length + chosen.programs.length);
+  for (const way of part("project-ways").children) {
+    way.disabled = !known || (["develop", "folder"].includes(way.dataset.do) && !chosen.places);
+    const word = way.dataset.do;
+    if (word === "done") way.textContent = known && one.state === "completed" ? "Open again" : "Finished";
+    if (word === "hold") way.textContent = known && one.state === "on hold" ? "Go on" : "On hold";
+    if (word === "star") way.textContent = known && one.star ? "No favourite" : "Favourite";
+    if (word === "remove") way.textContent = known && sure_of === one.number ? "Press again" : "Remove from list";
+  }
+  renew("asset-list", known ? [...chosen.programs.map(program => {
+    const line = document.createElement("li");
+    line.append(made("span", program.name), made("small", program.there ? "Program" : "Program, not there now"));
+    return line;
+  }), ...files.map((file, at) => {
+    const line = document.createElement("li");
+    const out = made("button", "Take out", {"data-at": "out" + at, "aria-label": "Take out " + file.name});
+    out.addEventListener("click", () => change_assets("unlink " + one.number + " " + at));
+    line.append(made("span", file.name), made("small", file.key ? file.place : "Not there now"));
+    if (file.key) {
+      const way = made("button", "Open", {"data-at": "open" + at, "aria-label": "Open " + file.name});
+      way.addEventListener("click", () => open_asset(file.key, false));
+      line.append(way);
+    }
+    line.append(out);
+    return line;
+  })] : []);
+}
+
+let asked_asset = 0; // the file that waits for a yes to its program
+
+function ask_asset(item, question) { // the question stands below the list, so that a renewed list does not take it away
+  asked_asset = item;
+  part("asset-yes").hidden = part("asset-no").hidden = !item;
+  if (item) part("asset-told").textContent = question;
+}
+
+async function open_asset(item, agreed) {
+  ask_asset(0);
+  part("asset-back").hidden = true;
+  part("asset-told").textContent = "Opening...";
+  const data = await ask_galaxy("open-item", {item: item + (agreed ? " yes" : "")});
+  if (data === null) part("asset-told").textContent = "This is not possible now.";
+  else if (data.ask) {
+    ask_asset(item, "Open it with " + data.ask + "?");
+    part("asset-yes").focus();
+  } else part("asset-told").textContent = data.told;
+}
+
+async function change_assets(what) { // take a file out, or put it back
+  ask_asset(0);
+  const told = await ask_projects(what);
+  part("asset-told").textContent = told === null ? "KYRON did not answer. Please try again." : told;
+  part("asset-back").hidden = !cards.out;
+}
+part("asset-yes").addEventListener("click", () => open_asset(asked_asset, true));
+part("asset-no").addEventListener("click", () => { ask_asset(0); part("asset-told").textContent = "Not opened."; });
+part("asset-back").addEventListener("click", () => change_assets("back " + cards.present));
+
+function show_assets() {
+  ask_asset(0);
+  part("asset-told").textContent = "";
+  part("asset-back").hidden = true;
+  if (!part("project-assets").open) part("project-assets").showModal();
+}
+
+part("about-project").addEventListener("click", async () => { // from the galaxy into the present project
+  const told = await ask_projects("link " + cards.present + " " + about_item.key);
+  part("folder-hint").textContent = told === null ? "KYRON did not answer. Please try again." : told;
+  close_about();
+});
+
+function name_project(number, words) {
+  naming = number;
+  part("h-name-project").textContent = number ? "Another name" : "New project";
+  part("project-words").value = words;
+  part("name-project").showModal();
+  part("project-words").select();
+}
+
+part("project-ways").addEventListener("click", event => {
+  const word = event.target.dataset.do;
+  const one = cards.projects.find(card => card.number === cards.present);
+  if (!word || !one) return;
+  if (word === "rename") name_project(one.number, one.name);
+  else if (word === "remove" && sure_of !== one.number) {
+    sure_of = one.number;
+    show_chosen();
+    part("project-told").textContent = "Its plan and history go. Your files and programs stay.";
+  } else do_project({done: one.state === "completed" ? "active" : "done", hold: one.state === "on hold" ? "active" : "hold", star: one.star ? "unstar" : "star", develop: "develop", folder: "folder", remove: "remove"}[word] + " " + one.number);
+});
+part("project-filters").addEventListener("click", event => {
+  const way = event.target.closest("button");
+  if (!way) return;
+  filter = way.dataset.filter;
+  for (const other of part("project-filters").querySelectorAll("button")) other.setAttribute("aria-pressed", other === way);
+  show_cards();
+});
+part("begin-project").addEventListener("click", () => name_project(0, ""));
+part("plan-project").addEventListener("click", () => {
+  talk(true);
+  part("text").value = "Make a plan: ";
+  part("text").focus();
+});
+part("file-project").addEventListener("click", () => {
+  show_tab("galaxy", TABS);
+  go("learn");
+});
+part("project-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const words = part("project-words").value.replace(/\s+/g, " ").trim();
+  if (!words) return;
+  part("name-project").close();
+  do_project(naming ? "rename " + naming + " " + words : "new " + words);
+});
+part("show-assets").addEventListener("click", show_assets);
+part("close-name-project").addEventListener("click", () => part("name-project").close());
+part("close-project-assets").addEventListener("click", () => part("project-assets").close());
+
 let texts_sent = 0; // messages of this page
 let go_seen = 0; // where EREN has gone last
 
@@ -2500,8 +2762,13 @@ function go_along(where) { // EREN goes to another workspace, and the conversati
     return;
   }
   docked = true;
-  if (tab) show_tab(tab, TABS);
+  if (TABS.includes(tab)) show_tab(tab, TABS);
   go(name);
+  if (name === "develop" && tab && file_now !== Number(tab)) open_file(Number(tab));
+  if (tab === "files") {
+    show_assets();
+    return;
+  }
   if (name === "home") talk(true);
   part("talk").scrollTop = part("talk").scrollHeight;
   part("text").focus();
