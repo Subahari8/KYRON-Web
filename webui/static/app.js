@@ -19,7 +19,7 @@ const TOO_MANY = "Too many KYRON tabs are open. Please close some.";
 
 const LOOK = {Ready: "ready", Working: "working", Stopped: "stopped"}; // of EREN's core; anything else is "unknown"
 const PLACES = ["home", "create", "develop", "record", "learn", "projects", "system"]; // also the keys 1 to 7
-const TABS = ["galaxy", "notes", "flashcards"]; // in Learn
+const TABS = ["galaxy", "notes", "cards", "flashcards"]; // in Learn; the last one is EREN's experience
 
 const part = name => document.getElementById(name);
 const pause = seconds => new Promise(done => setTimeout(done, seconds * 1000));
@@ -282,6 +282,8 @@ function show(updates, known) { // known: the conversation so far, which is no n
   jots_news = updates.notes;
   if (place === "system" && updates.computer !== computer_news) ask_computer("show");
   computer_news = updates.computer;
+  if (known || updates.cards !== flash_news) ask_flash("show");
+  flash_news = updates.cards;
   if (code_seen && updates.code !== code_news) ask_results(!known);
   else if (!known && updates.code !== code_news && !document.hidden) ask_results(true); // EREN was asked before Develop was opened
   code_news = updates.code;
@@ -538,7 +540,10 @@ function show_place(name) {
   tell_where();
   if (name === "projects" && key !== null) ask_projects("show"); // also if an answer was lost
   if (name === "system" && key !== null) ask_computer("show");
-  if (name === "learn" && key !== null) ask_jots("show");
+  if (name === "learn" && key !== null) {
+    ask_flash("show");
+    ask_jots("show");
+  }
   else if (key !== null) save_jot(); // not while the page is still being made
   show_ways();
   open_missions(false);
@@ -977,6 +982,7 @@ let show_seen = 0; // what EREN has shown last
 let asked_item = 0; // the file that waits for a yes
 let touched_item = 0; // the file that was opened last in this folder
 let counts = {}; // how many files a star holds
+const LEADS = {"EREN experience": "flashcards", Notes: "notes", "Learning cards": "cards", Flashcards: "cards", Projects: "projects"}; // stars that lead to a page of their own
 const LESSONS = "EREN experience"; // the star that leads to the cards of what EREN has learned
 let lessons = []; // these cards, the newest first
 const REAL = ["References", "Videos", "Images", "Resources", "Folders"]; // the stars with real folders behind them
@@ -1228,23 +1234,27 @@ async function count_stars() {
   counts = data;
   for (const star of document.querySelectorAll(".star")) {
     const name = star.textContent.trim();
-    const number = name === LESSONS ? lessons.length : counts[star.classList.contains("own") ? "References/" + name : name];
+    const number = LEADS[name] ? held_by(name) : counts[star.classList.contains("own") ? "References/" + name : name];
     if (number) star.dataset.count = number > 999 ? "999+" : number;
     else delete star.dataset.count;
   }
   tell_about(document.querySelector(".star[aria-pressed=true]"));
 }
 
+function held_by(name) { // how much one of the stars with a page of its own holds
+  return {"EREN experience": lessons, Notes: jots.notes, Projects: cards.projects}[name]?.length ?? flash.cards.length;
+}
+
 function tell_about(star) { // the box below: what the chosen star is, and how much it holds
   if (!star) return;
   const name = star.textContent.trim();
   const own = star.classList.contains("own");
-  const cards = name === LESSONS;
-  const real = own || cards || REAL.includes(name);
-  const number = cards ? lessons.length : counts[own ? "References/" + name : name];
+  const page = Boolean(LEADS[name]);
+  const real = own || page || REAL.includes(name);
+  const number = page ? held_by(name) : counts[own ? "References/" + name : name];
   part("galaxy-about").querySelector("b").textContent = name;
   part("galaxy-about").querySelector("p").textContent = star.dataset.about + (!real ? " Empty until this is connected."
-    : number === undefined ? "" : number ? " " + amount(number, cards ? "card" : "file") + "." : " Empty.");
+    : number === undefined ? "" : number ? " " + amount(number, page ? {Notes: "note", Projects: "project"}[name] || "card" : "file") + "." : " Empty.");
   part("galaxy-about").querySelector(".soon").hidden = real;
 }
 
@@ -1439,10 +1449,12 @@ part("nearer").addEventListener("click", () => resize_galaxy(zoom * 1.2));
 part("farther").addEventListener("click", () => resize_galaxy(zoom / 1.2));
 part("whole").addEventListener("click", () => resize_galaxy(1));
 for (const star of document.querySelectorAll(".star")) star.addEventListener("click", () => {
-  if (star.textContent.trim() === LESSONS) close_folder();
+  const leads = LEADS[star.textContent.trim()];
+  if (leads) close_folder();
   for (const other of document.querySelectorAll(".star")) other.setAttribute("aria-pressed", other === star);
   tell_about(star);
-  if (star.textContent.trim() === LESSONS) show_tab("flashcards", TABS);
+  if (leads === "projects") go("projects");
+  else if (leads) show_tab(leads, TABS);
   else open_folder(star);
 });
 part("folder-close").addEventListener("click", close_folder);
@@ -2593,6 +2605,134 @@ function show_computer(data) {
 }
 part("measure-places").addEventListener("click", () => do_computer("measure"));
 for (const way of document.querySelectorAll("[data-page]")) way.addEventListener("click", () => do_computer("page " + way.dataset.page));
+
+// -- the user's own flashcards: only the user says whether they knew one --
+
+let flash_news = 0; // the last change that KYRON has told
+let flash = {cards: [], queue: [], removed: []};
+let flash_asked = 0; // counts the questions, so that an older answer changes nothing
+let flash_shown = 0;
+let flash_line = []; // the cards that are asked now, by their numbers
+let flash_chosen = 0; // the card in the form, or 0 for a new one
+
+async function ask_flash(what) {
+  const mine = flash_asked += 1;
+  const data = await ask_home("cards " + what);
+  if (data !== null && mine > flash_shown) {
+    flash_shown = mine;
+    flash = {cards: data.cards, queue: data.queue, removed: data.removed};
+    show_flash();
+  }
+  return data;
+}
+
+async function do_flash(what) { // returns whether it worked
+  const data = await ask_flash(what);
+  part("fc-told").textContent = data === null ? "KYRON did not answer. Please try again." : data.told;
+  part("fc-told").toggleAttribute("data-problem", data === null || Boolean(data.problem));
+  return data !== null && !data.problem;
+}
+
+function show_flash() {
+  const topics = [...new Set(flash.cards.map(one => one.topic).filter(Boolean))].sort();
+  const topic = topics.includes(part("fc-topic").value) ? part("fc-topic").value : "";
+  part("fc-topic").replaceChildren(made("option", "All topics", {value: ""}), ...topics.map(one => made("option", one, {value: one})));
+  part("fc-topic").value = topic;
+  const words = part("fc-find").value.trim().toLowerCase();
+  const shown = flash.cards.filter(one => (!topic || one.topic === topic) && (!words || (one.front + " " + one.back + " " + one.topic).toLowerCase().includes(words)));
+  renew("fc-list", shown.map(one => {
+    const line = document.createElement("li");
+    line.toggleAttribute("data-due", one.due);
+    const way = made("button", one.front, {"data-at": one.number, title: one.front, "aria-pressed": one.number === flash_chosen});
+    way.append(made("small", [one.topic, one.due ? "Due today" : "Comes back on " + new Date(one.day + "T00:00").toLocaleDateString("en-GB", {day: "numeric", month: "short"})].filter(Boolean).join(", ")));
+    way.addEventListener("click", () => choose_flash(one.number));
+    line.append(way);
+    return line;
+  }));
+  part("fc-none").hidden = shown.length > 0;
+  part("fc-none").textContent = flash.cards.length ? "No card fits." : "None yet. Tell EREN: \"make a flashcard: question? Answer: ...\"";
+  part("fc-total").textContent = flash.cards.length || "None yet";
+  part("fc-due").textContent = flash.queue.length || "None";
+  renew("fc-removed", flash.removed.map(one => {
+    const line = document.createElement("li");
+    const back = made("button", "Bring back", {class: "small", "data-at": one.number, "aria-label": "Bring back " + one.front});
+    back.addEventListener("click", () => do_flash("back " + one.number));
+    line.append(made("span", one.front, {title: one.front}), back);
+    return line;
+  }));
+  part("fc-no-removed").hidden = flash.removed.length > 0;
+  if (flash_chosen && !flash.cards.some(one => one.number === flash_chosen)) choose_flash(0);
+  const fits = one => !topic || one.topic === topic;
+  const due = flash.queue.filter(number => flash.cards.some(one => one.number === number && fits(one)));
+  const kept = flash_line.filter(number => due.includes(number));
+  const now = kept[0];
+  flash_line = [...kept, ...due.filter(number => !kept.includes(number))];
+  if (flash_line[0] !== asked_flash || now === undefined) ask_card();
+  else write_card(flash.cards.find(one => one.number === asked_flash)); // its words may be others now
+  part("fc-at").textContent = flash_line.length ? flash_line.length + " due" : "";
+}
+
+let asked_flash = 0; // the card that is asked now
+
+function ask_card() { // the front of the next card
+  const card = flash.cards.find(one => one.number === flash_line[0]);
+  asked_flash = card ? card.number : 0;
+  for (const name of ["fc-card", "fc-ways"]) part(name).hidden = !card;
+  part("fc-done").hidden = Boolean(card);
+  if (!card) return;
+  write_card(card);
+  turn_card(false);
+}
+
+function write_card(card) {
+  part("fc-about").textContent = card.topic;
+  part("fc-front").textContent = card.front;
+  part("fc-back").textContent = card.back;
+}
+
+function turn_card(back) {
+  part("fc-back").hidden = part("fc-knew").hidden = part("fc-missed").hidden = !back;
+  part("fc-show").hidden = back;
+}
+
+async function judge_card(word) {
+  const number = asked_flash;
+  turn_card(false);
+  if (await do_flash(word + " " + number)) part("fc-show").focus({preventScroll: true});
+}
+
+function choose_flash(number) { // into the form
+  const card = flash.cards.find(one => one.number === number);
+  flash_chosen = card ? number : 0;
+  part("fc-title").textContent = card ? "Change this card" : "New card";
+  part("fc-question").value = card ? card.front : "";
+  part("fc-answer").value = card ? card.back : "";
+  part("fc-subject").value = card ? card.topic : part("fc-topic").value;
+  part("fc-remove").hidden = !card;
+  for (const way of part("fc-list").querySelectorAll("button")) way.setAttribute("aria-pressed", way.dataset.at === String(flash_chosen));
+}
+
+part("fc-new").addEventListener("click", () => {
+  choose_flash(0);
+  part("fc-question").focus();
+});
+part("fc-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const card = {front: part("fc-question").value, back: part("fc-answer").value, topic: part("fc-subject").value};
+  if (flash_chosen) card.number = flash_chosen;
+  if (await do_flash((flash_chosen ? "change " : "add ") + JSON.stringify(card)) && !flash_chosen) {
+    choose_flash(0);
+    part("fc-subject").value = card.topic; // mostly the next one is about the same
+    part("fc-question").focus();
+  }
+});
+part("fc-remove").addEventListener("click", () => do_flash("remove " + flash_chosen));
+part("fc-show").addEventListener("click", () => { turn_card(true); part("fc-knew").focus({preventScroll: true}); });
+part("fc-knew").addEventListener("click", () => judge_card("knew"));
+part("fc-missed").addEventListener("click", () => judge_card("missed"));
+part("fc-skip").addEventListener("click", () => { flash_line.push(flash_line.shift()); ask_card(); });
+part("fc-topic").addEventListener("change", show_flash);
+part("fc-find").addEventListener("input", show_flash);
 
 // -- the user's notes: normal text files; KYRON keeps every text before a change --
 

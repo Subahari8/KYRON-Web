@@ -286,7 +286,7 @@ main { grid-area: main; position: relative; min-width: 0; min-height: 0; display
 #galaxy-tools .icon { width: 19px; height: 19px; }
 #galaxy-about { position: absolute; left: 16px; bottom: 16px; width: 330px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 10px; background: rgba(3, 5, 18, .88); font-size: 13px; color: var(--body); }
 #galaxy-about b { margin-right: 10px; font-size: 14px; color: var(--text); } #galaxy-about .soon { position: absolute; right: 10px; top: 9px; font-size: 11px; padding: 0 6px; }
-:is(#notes, #flashcards):not([hidden]) { flex: 1 0 auto; display: flex; flex-direction: column; }
+:is(#notes, #cards, #flashcards):not([hidden]) { flex: 1 0 auto; display: flex; flex-direction: column; }
 .r-notes-top { flex-grow: 3; grid-template-columns: 300fr 640fr; } .r-notes-low { grid-template-columns: repeat(3, minmax(0, 1fr)); } .r-cards { grid-template-columns: 300fr 420fr 240fr; }
 .search { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--inset); font-size: 14px; color: var(--soft); }
 .search .icon { width: 17px; height: 17px; }
@@ -897,7 +897,7 @@ noscript { position: fixed; inset: 0; display: grid; place-items: center; backgr
 #asset-ways button { padding: 2px 14px; border: 1px solid var(--violet); border-radius: 6px; background: var(--inset); color: var(--text); font-size: 13px; } #asset-ways:not(:has(button:not([hidden]))) { display: none; }
 /* Notes */
 .small { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--inset); font-size: 12px; color: var(--body); } .small:not(:disabled):hover { border-color: var(--violet); color: var(--text); } .small:disabled { color: var(--soft); cursor: default; } .small .icon { width: 13px; height: 13px; }
-#notes :is(input, textarea) { width: 100%; min-width: 0; margin-top: 6px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--inset); font: inherit; font-size: 14px; color: var(--text); } #notes :is(input, textarea):focus { border-color: var(--violet); }
+:is(#notes, #cards) :is(input, textarea) { width: 100%; min-width: 0; margin-top: 6px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--inset); font: inherit; font-size: 14px; color: var(--text); } :is(#notes, #cards) :is(input, textarea):focus { border-color: var(--violet); }
 #jot-list { flex: 1 1 0; min-height: 90px; } #jot-list button, #jot-related button, #jot-newest button { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #jot-list small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--soft); }
 #jot-only { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 13px; color: #C9BBFF; } #jot-only span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #jot-only[hidden] { display: none; }
 #jot-ways { display: flex; gap: 6px; } #jot-ways[hidden] { display: none; } #notes #jot-title { font: 600 17px/1.4 var(--display); } #notes #jot-text { flex: 1 1 0; min-height: 120px; resize: none; line-height: 1.6; } #jot-told { min-height: 18px; margin-top: 4px; font-size: 12.5px; color: var(--soft); } #jot-told[data-problem] { color: var(--amber); }
@@ -915,3 +915,18 @@ noscript { position: fixed; inset: 0; display: grid; place-items: center; backgr
 .starts { flex: 1 1 0; min-height: 60px; margin-top: 6px; overflow-y: auto; font-size: 13px; color: var(--body); } .starts li { display: flex; align-items: center; gap: 8px; padding: 2px 0; } .starts span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .starts small { color: var(--soft); font-size: 12px; } .starts [data-on=false] span { color: var(--soft); }
 #computer-told { font-size: 12px; color: var(--amber); } #computer-told:empty { display: none; }
 #missions-system .tiles button { display: grid; justify-items: center; gap: 3px; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: var(--body); } #missions-system .tiles button:hover { color: var(--text); }
+/* The user's own flashcards */
+.r-own-cards { grid-template-columns: 300fr 460fr 280fr; }
+#cards select { width: 100%; margin-top: 6px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--inset); font: inherit; font-size: 13px; color: var(--text); }
+#fc-list { flex: 1 1 0; min-height: 90px; } #fc-list button { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #fc-list small { display: block; font-size: 12px; color: var(--soft); } #fc-list [data-due] small { color: #C9BBFF; }
+#cards h3 { font: 600 13px/1.5 var(--plain); letter-spacing: .02em; text-transform: uppercase; color: #A98BFF; }
+#fc-at { font-size: 12px; color: var(--soft); }
+#fc-card { flex: 1 1 0; min-height: 110px; display: flex; flex-direction: column; justify-content: safe center; gap: 14px; margin-top: 8px; padding: 18px 22px; overflow-y: auto; border: 1px solid #7B5CFF; border-radius: 12px; background: radial-gradient(circle at 50% 0, #1A1158, var(--inset) 70%); text-align: center; overflow-wrap: anywhere; white-space: pre-wrap; } #fc-card[hidden] { display: none; }
+#fc-about { color: #A98BFF; } #fc-front { font: 400 21px/1.45 var(--display); color: #FFF; } #fc-back { padding-top: 14px; border-top: 1px solid var(--line); font-size: 17px; color: #C9BBFF; }
+#fc-ways { justify-content: center; margin-top: 10px; } #fc-ways[hidden] { display: none; } #fc-ways button { padding: 7px 18px; border: 1px solid var(--violet); border-radius: 8px; background: var(--inset); font-size: 14px; color: var(--text); } #fc-ways button:hover { background: #1A1446; } #fc-ways #fc-skip { border-color: var(--line); color: var(--body); }
+#fc-told { min-height: 18px; margin-top: 6px; text-align: center; font-size: 12.5px; color: var(--soft); } #fc-told[data-problem] { color: var(--amber); }
+#fc-form { flex: none; font-size: 13px; color: var(--body); } #fc-form label { display: block; margin-top: 6px; } #cards #fc-form :is(input, textarea) { margin-top: 2px; resize: none; font-size: 13px; } #fc-form .pair { margin: 8px 0; }
+#fc-removed { flex: 1 1 0; min-height: 40px; align-content: start; overflow-y: auto; font-size: 13px; } #fc-removed li { min-width: 0; gap: 8px; } #fc-removed span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 720px), (max-height: 690px), (max-width: 1279px) and (max-height: 740px), (max-width: 900px) and (max-height: 930px) { /* where the panels are only titles: repeating is still possible */
+  .row > section > #fc-card:not([hidden]) { display: flex; flex: none; min-height: 0; height: 120px; padding: 8px 12px; } .row > section > #fc-ways:not([hidden]) { display: flex; } #fc-front { font-size: 16px; } #fc-back { font-size: 14px; } #fc-ways button { padding: 3px 12px; font-size: 13px; }
+}

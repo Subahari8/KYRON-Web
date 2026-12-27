@@ -155,6 +155,14 @@ class NoteControl:
         except NoteProblem:
             return None
 
+    def text_of(self, name: str) -> str:
+        """Return the text of the note with this name, or of the open one; an empty text if it is not clear which."""
+        try:
+            found = self._meant(name)
+        except NoteProblem:
+            return ""
+        return found.text if isinstance(found, NoteText) else ""
+
     def about_open(self) -> AppAnswer | None:
         """Say what "this" is while the notes are shown."""
         note = self.open_note()

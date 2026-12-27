@@ -26,7 +26,7 @@ _QUOTED = re.compile(rf"{_START}(?:\"(?P<a>[^\"]+)\"|\u201c(?P<b>[^\u201d]+)\u20
 _PLAIN = re.compile(rf"{_START}(?P<rest>\S.*)", re.IGNORECASE)
 _SPLIT_FILLER = re.compile(_FILLER, re.IGNORECASE)
 _LIST = _whole(r"what (?:have|did) you learn(?:ed|t)?(?: so far| from me)?|(?:show|list|open|tell)(?: me)? (?:your |the |my |eren'?s )?"
-               r"(?:experiences?|experience cards|flash ?cards|what you (?:have )?learn(?:ed|t))|what is your experience")
+               r"(?:experiences?|experience cards|what you (?:have )?learn(?:ed|t))|what is your experience")
 _ABOUT = _whole(r"what (?:have|did) you learn(?:ed|t)? (?:about|with|for) (?P<a>.+?)|what do you know about (?P<b>.+?)|"
                 r"(?:show|list)(?: me)? (?:your |the )?experiences? (?:about|with|for) (?P<c>.+?)")
 _FORGET = _whole(r"(?:forget|unlearn|delete|remove) (?:the |my |these )?(?:(?:learned |own )?(?:words|sentence|phrase|command))[ :]+(?P<said>.+?)")

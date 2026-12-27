@@ -19,7 +19,7 @@ from typing import Any, Protocol
 
 from eren.ai import plans as ai_words
 from eren.ai.web import Asked
-from eren.conversation import notes, projects
+from eren.conversation import flashcards, notes, projects
 from eren.conversation.home import PLACES, PlanWish, goal_in, no_plans, plan_wish
 from eren.conversation.programs import more_about_it, understand
 from eren.core.contracts import ResultStatus
@@ -146,6 +146,7 @@ class PlanControl:
         self._stop = threading.Event()
         self._working = False
         self.step = ""  # for the page
+        self.cards_due: Callable[[], int] = lambda: 0  # how many flashcards are to be repeated today
 
     # -- for the facade ------------------------------------------------------------------------------------------------
 
@@ -231,7 +232,7 @@ class PlanControl:
             if asked is not None and self._clock() - asked < QUESTION_SECONDS:
                 if no_plans(text):
                     return _said(REST, "no plans")
-                if is_step(text) or understand(text) is not None or notes.understand(text) is not None or projects.understand(text) is not None:
+                if is_step(text) or understand(text) is not None or notes.understand(text) is not None or projects.understand(text) is not None or flashcards.understand(text) is not None:
                     self._asked_for_plans = asked  # a command in between
                 elif goal := goal_in(text):
                     return self._begin(goal, new=True)
@@ -392,6 +393,8 @@ class PlanControl:
             lines.append(f"This did not work: {', '.join(failed[:MOST_FAILED])}{' and more' if len(failed) > MOST_FAILED else ''}. Mission Center shows why.")
         if self._program is not None:
             lines.append(f"The program \"{self._program[0]}\" is not finished. Say \"try {self._program[0]} again\".")
+        if due := self.cards_due():
+            lines.append(f"{due} flashcard{'s are' if due > 1 else ' is'} due today. Say \"quiz me\".")
         if waiting := self._shared():
             lines.append(f"{waiting} new file{'s wait' if waiting > 1 else ' waits'} in the Shared Workspace. Say \"take my shared files\".")
         return lines

@@ -62,6 +62,7 @@ _SCREEN = _whole(r"(?:take|make) (?:a )?(?:screenshot|screen shot|picture of (?:
 
 HELP = ("I understand fixed commands. For example:\n"
         "KYRON: \"go to Learn\", \"where am I\", \"open this\", \"what is this\"\n"
+        "Flashcards: \"make a flashcard: question? Answer: ...\", \"quiz me\", \"make flashcards from this note\", \"show my flashcards\"\n"
         "Notes: \"write this down: ...\", \"write that down\", \"what did I note about captions\", \"open the note Tips\", \"shorten this note\", \"put this note into the collection Editing\"\n"
         "Projects: \"show my projects\", \"open project snake\", \"add this to my project\", \"what is left in my project\", \"the project is finished\"\n"
         "Plans: \"what is unfinished\", \"make a plan to record a video about my game\", \"show my plan\", \"step done\", \"go on with my plan\"\n"

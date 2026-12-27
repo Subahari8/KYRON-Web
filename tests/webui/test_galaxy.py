@@ -89,8 +89,8 @@ def test_the_stars_show_how_much_they_hold(learn):
     assert learn.run(count) == {"References": "3", "Images": "999+", "Self content": "1", "Folders": "5"}
     choose(learn, "Images")
     assert learn.text("galaxy-about").endswith("1234 files.")
-    choose(learn, "Notes")
-    assert "Empty until this is connected" in learn.text("galaxy-about") and "Coming soon" in learn.text("galaxy-about")
+    choose(learn, "Resources")
+    assert learn.text("galaxy-about").endswith("Empty.") and "Coming soon" not in learn.text("galaxy-about")
 
 
 def test_a_folder_shows_names_types_sizes_and_small_pictures(learn, site):  # noqa: F811
@@ -212,10 +212,12 @@ def test_a_full_folder_fits_every_window(learn, site, width, height):  # noqa: F
     assert all(seen(learn, one) for one in ("#folder-yes", "#folder-no", "#folder-close"))
 
 
-def test_the_other_stars_stay_as_they_were(learn, site):  # noqa: F811
-    for name in ("Notes", "Projects"):
-        choose(learn, name)
-        assert seen(learn, "#folder .soon") and not seen(learn, "#folder-show") and not seen(learn, "#folder-make"), name
+def test_a_star_with_a_page_of_its_own_opens_no_folder(learn, site):  # noqa: F811
+    choose(learn, "Notes")
+    assert not seen(learn, "#folder") and seen(learn, "#jot-new") and not hasattr(site.eren, "opened")
+    learn.run("document.getElementById('tab-galaxy').click()")
+    choose(learn, "Projects")
+    learn.until("document.body.dataset.place === 'projects'")
     assert not hasattr(site.eren, "opened")
 
 

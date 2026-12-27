@@ -29,7 +29,7 @@ FOR = {
     "projects": "Projects holds your projects, each with its plan, programs, files and history.",
     "system": "System shows how this computer and KYRON are doing, your storage, startup apps and network, and which applications I may open.",
 }
-TAB_FOR = {"notes": "Here are your notes and collections. Tell me \"write this down: ...\", and I keep it.", "flashcards": "Here your learning cards will be. They are not connected yet."}
+TAB_FOR = {"notes": "Here are your notes and collections. Tell me \"write this down: ...\", and I keep it.", "cards": "Here are your own flashcards. Say \"quiz me\", and I ask you.", "flashcards": "Here is what I have learned from our work."}
 NOW_IN = "We are in {name} now."
 ALREADY = "We are in {name} already."
 MISSIONS_OPEN = "Mission Center is open."

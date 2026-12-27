@@ -38,6 +38,7 @@ from eren.core.web_data import protected_files
 from eren.core.web_downloads import DownloadControl
 from eren.core.web_experience import Experience, ExperienceControl
 from eren.core.web_facade import WebFacade
+from eren.core.web_flashcards import FlashcardControl
 from eren.core.web_files import FileControl
 from eren.core.web_guess import Guesser
 from eren.core.web_health import Health, Parts
@@ -62,6 +63,7 @@ from eren.core.web_typing import TypingControl
 from eren.core.web_windows import WindowControl
 from eren.engines.apps import Applications
 from eren.engines.downloads import Downloads
+from eren.engines.flashcards import Flashcards
 from eren.engines.files import SystemFiles
 from eren.engines.keeper import Keeper
 from eren.engines.code import CodeProjects
@@ -93,6 +95,7 @@ from shared.storage.downloads import DownloadSettingStore
 from shared.storage.experience import ExperienceStore
 from shared.storage.knowledge import KnowledgeStore
 from shared.storage.collections import CollectionStore
+from shared.storage.flashcards import FlashcardStore
 from shared.storage.plans import PlanStore
 from shared.storage.projects import ProjectStore
 from shared.storage.quick import QuickStore
@@ -220,6 +223,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     plan_file = _required(paths, planned, "plans")
     cards_file = _required(paths, planned, "user_projects")
     collection_file = _required(paths, planned, "collections")
+    flashcard_file = _required(paths, planned, "flashcards")
     files = _required(paths, planned, "files_root")
     _required(paths, planned, "backups")
     _required(paths, planned, "forgotten")
@@ -284,6 +288,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     own_projects.step_of = plans.begun_in
     programs.done = own_projects.worked
     own_notes = NoteControl(create_notes(workspace_files, collection_file), places, workspace_files, chat, lambda: modes.mode == GAMING)
+    own_cards = FlashcardControl(Flashcards(FlashcardStore(flashcard_file)), places, chat, lambda: modes.mode == GAMING)
+    own_cards.text_of, plans.cards_due = own_notes.text_of, own_cards.due
     places.in_notes, own_projects.open_note = own_notes.about_open, own_notes.file_of_open
     return WebFacade(
         RequestHandler(_LazyBrain()),
@@ -297,6 +303,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         plans=plans,
         projects=own_projects,
         own_notes=own_notes,
+        own_cards=own_cards,
         computer=ComputerControl(computer, manager),
         keeper=own_space,
         code=code,

@@ -607,7 +607,7 @@ def test_what_does_not_work_yet_says_so_and_nothing_is_invented(tab):
         everything = str(tab.run("document.body.innerText")).replace("127.0.0.1:4710", "").replace("3D", "")
         assert not re.search(r"[0-9]", everything), (name, everything)  # no share, size, date or count
     way(tab, "learn")
-    for name in ("notes", "flashcards", "galaxy"):
+    for name in ("notes", "cards", "flashcards", "galaxy"):
         tab.run(f"document.getElementById('tab-{name}').click()")
         assert ("Coming soon" in tab.text(name)) is (name == "galaxy")  # EREN's experience works since Web E1, notes since NO-1
         assert tab.run("[...document.querySelectorAll('#place-learn [role=tabpanel]')].filter(e => !e.hidden)"
@@ -964,7 +964,7 @@ def test_no_workspace_has_to_be_scrolled(tab, width, height):
            "e.clientHeight, e.scrollWidth, e.clientWidth])")
     for name in PLACES:
         way(tab, name)
-        for tab_ in ("notes", "flashcards", "galaxy") if name == "learn" else [None]:
+        for tab_ in ("notes", "cards", "flashcards", "galaxy") if name == "learn" else [None]:
             if tab_:
                 tab.run(f"document.getElementById('tab-{tab_}').click()")
             assert tab.run(cut) == [], name
@@ -1005,7 +1005,7 @@ def test_no_text_sticks_out_of_its_box(tab, width, height):
         tab.until("getComputedStyle(document.getElementById('missions')).visibility === 'hidden'")
     for name in PLACES:
         way(tab, name)
-        for tab_ in ("notes", "flashcards", "galaxy") if name == "learn" else [None]:
+        for tab_ in ("notes", "cards", "flashcards", "galaxy") if name == "learn" else [None]:
             if tab_:
                 tab.run(f"document.getElementById('tab-{tab_}').click()")
             assert tab.run(SPILLED) == [], (name, tab_)
@@ -1072,7 +1072,7 @@ def test_a_message_from_home_opens_the_conversation_for_the_answer(tab, site):
     tab.until(MODE)
     site.messages.on_result(result(1, "the answer"))
     tab.shows("the answer")
-    assert not seen(tab, "#tools button") and tab.run("document.querySelectorAll('textarea:not(#lesson-solution, #jot-text)').length") == 1
+    assert not seen(tab, "#tools button") and tab.run("document.querySelectorAll('textarea:not(#lesson-solution, #jot-text, #fc-question, #fc-answer)').length") == 1
     press(tab, "k", ctrlKey=True)
     assert not tab.run(MODE) and seen(tab, "#text") and seen(tab, "#name") and not tab.run(NEW)
 
@@ -1249,7 +1249,7 @@ def test_the_quick_actions_only_lead_to_what_is_there(create):
 
 
 def test_the_conversation_is_one_and_the_same_everywhere(create, site):
-    count = "['[role=log]', 'textarea:not(#lesson-solution, #jot-text)', 'nav', 'aside'].map(e => document.querySelectorAll(e).length)"
+    count = "['[role=log]', 'textarea:not(#lesson-solution, #jot-text, #fc-question, #fc-answer)', 'nav', 'aside'].map(e => document.querySelectorAll(e).length)"
     assert create.run(count) == [1, 1, 1, 1]
     press(create, "k", ctrlKey=True)
     create.write("one")
@@ -1629,7 +1629,7 @@ def test_nothing_on_the_page_offers_to_listen(tab):
 KNOWLEDGE = ["Notes", "Learning cards", "EREN experience", "Projects", "Flashcards", "Resources", "Videos", "Folders",
              "Images", "References"]
 COLLECTIONS = ["Gameplay", "Self content"]
-WITH_PANEL = [name for name in KNOWLEDGE if name != "EREN experience"] + COLLECTIONS  # that one leads to its cards (Web E1)
+WITH_PANEL = [name for name in KNOWLEDGE if name not in ("EREN experience", "Notes", "Learning cards", "Flashcards", "Projects")] + COLLECTIONS  # those lead to a page of their own
 
 
 @pytest.fixture
@@ -1639,9 +1639,9 @@ def learn(tab) -> Tab:
     return tab
 
 
-def test_learn_has_three_tabs_and_begins_with_the_galaxy(learn):
+def test_learn_has_four_tabs_and_begins_with_the_galaxy(learn):
     tabs = "[...document.querySelectorAll('#place-learn [role=tab]')].map(e => e.textContent.trim())"
-    assert learn.run(tabs) == ["Knowledge Galaxy", "Notes", "Flashcards"] and learn.text("h-learn") == "Learn"
+    assert learn.run(tabs) == ["Knowledge Galaxy", "Notes", "Flashcards", "Experience"] and learn.text("h-learn") == "Learn"
     assert seen(learn, "#galaxy canvas") or seen(learn, "#galaxy")
     assert not learn.run("document.getElementById('missions').getClientRects().length")
 
@@ -1818,7 +1818,7 @@ def test_the_panel_can_be_moved_but_never_over_kyron(learn):
 
 
 def test_the_panel_can_be_made_larger_and_smaller(learn):
-    choose(learn, "Notes")
+    choose(learn, "Resources")
     first, = boxes(learn, "#folder")
     x, y = middle(learn, "#folder-grip")
     mouse(learn, (x, y), (x - 40, y - 30), (x - 80, y - 60))

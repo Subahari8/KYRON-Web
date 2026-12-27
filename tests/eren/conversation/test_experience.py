@@ -28,7 +28,7 @@ def test_without_marks_every_division_is_possible():
 
 @pytest.mark.parametrize("text, what, said", [
     ("what have you learned?", "list", ""), ("What did you learn so far", "list", ""), ("show your experience", "list", ""), ("show me eren's experience", "list", ""),
-    ("open flashcards", "list", ""), ("show what you learned", "list", ""), ("what do you know about OBS?", "about", "OBS"),
+    ("open your experience cards", "list", ""), ("show what you learned", "list", ""), ("what do you know about OBS?", "about", "OBS"),
     ("what have you learned about brave", "about", "brave"), ('forget the words "work time"', "forget", "work time"), ("unlearn the sentence work time", "forget", "work time")])
 def test_other_requests(text, what, said):
     wish = understand(text)

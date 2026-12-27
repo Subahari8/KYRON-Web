@@ -9,12 +9,12 @@ from eren.conversation.control import _TO_EREN
 from eren.conversation.daily import is_plan_statement
 
 PLACES = {"home": "Home", "create": "Create", "develop": "Develop", "record": "Record", "learn": "Learn", "projects": "Projects", "system": "System"}
-TABS = {"galaxy": "Knowledge Galaxy", "notes": "Notes", "flashcards": "Flashcards"}  # in Learn
+TABS = {"galaxy": "Knowledge Galaxy", "notes": "Notes", "cards": "Flashcards", "flashcards": "EREN's experience"}  # in Learn; the last one has its name from before the user's own cards (Web FC-1)
 MISSIONS = "missions"  # Mission Center stands beside every workspace
 STARS = ("References", "Videos", "Images", "Resources", "Folders", "Notes", "Learning cards", "EREN experience", "Projects", "Flashcards", "Gameplay", "Self content")  # as on the page
 
 _ALSO = {"development": "develop", "creation": "create", "recording": "record", "learning": "learn", "project": "projects", "home dashboard": "home", "dashboard": "home",
-         "note": "notes", "cards": "flashcards", "flash cards": "flashcards", "mission centre": MISSIONS, "mission center": MISSIONS}
+         "note": "notes", "cards": "cards", "flash cards": "cards", "flashcards": "cards", "learning cards": "cards", "eren's experience": "flashcards", "experience": "flashcards", "mission centre": MISSIONS, "mission center": MISSIONS}
 _NAMES = "|".join(sorted((re.escape(name) for name in (*PLACES, "notes", "flashcards", *_ALSO)), key=len, reverse=True))
 _POLITE = r"(?:(?:please|now|ok|okay|and|then)[ ,]+)*(?:(?:can|could|will|would) (?:you|we) |let'?s |let us |i (?:want|would like|'d like) to )?(?:please )?"
 _END = r"(?: (?:now|please|again|for me))*[ .!?]*"

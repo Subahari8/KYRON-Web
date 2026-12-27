@@ -308,7 +308,8 @@
           <div class="tabs" role="tablist" aria-label="Learn">
             <button type="button" role="tab" id="tab-galaxy" aria-controls="galaxy" aria-selected="true"><svg class="icon" aria-hidden="true"><use href="#i-galaxy"/></svg>Knowledge Galaxy</button>
             <button type="button" role="tab" id="tab-notes" aria-controls="notes" aria-selected="false"><svg class="icon" aria-hidden="true"><use href="#i-pdf"/></svg>Notes</button>
-            <button type="button" role="tab" id="tab-flashcards" aria-controls="flashcards" aria-selected="false"><svg class="icon" aria-hidden="true"><use href="#i-cards"/></svg>Flashcards</button>
+            <button type="button" role="tab" id="tab-cards" aria-controls="cards" aria-selected="false"><svg class="icon" aria-hidden="true"><use href="#i-cards"/></svg>Flashcards</button>
+            <button type="button" role="tab" id="tab-flashcards" aria-controls="flashcards" aria-selected="false"><svg class="icon" aria-hidden="true"><use href="#i-brain"/></svg>Experience</button>
           </div>
         </div>
         <div id="galaxy" role="tabpanel" aria-labelledby="tab-galaxy">
@@ -384,6 +385,36 @@
               <header><h2>Removed notes</h2></header>
               <ul class="items" id="jot-removed" hidden></ul>
               <div class="empty" id="jot-no-removed"><svg class="icon" aria-hidden="true"><use href="#i-bin"/></svg><p>Nothing was removed.</p></div>
+            </section>
+          </div>
+        </div>
+        <div id="cards" role="tabpanel" aria-labelledby="tab-cards" hidden>
+          <div class="row r-own-cards">
+            <section>
+              <header><h2>My cards</h2><button type="button" id="fc-new" class="small"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New card</button></header>
+              <input id="fc-find" type="text" maxlength="100" placeholder="Search cards" aria-label="Search cards" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false">
+              <select id="fc-topic" aria-label="Topic" autocomplete="off"><option value="">All topics</option></select>
+              <ul class="items choices" id="fc-list" hidden></ul>
+              <p class="under" id="fc-none">None yet. Tell EREN: "make a flashcard: question? Answer: ..."</p>
+            </section>
+            <section>
+              <header><h2>Repeat</h2><span id="fc-at"></span></header>
+              <div id="fc-card" hidden><small id="fc-about"></small><p id="fc-front"></p><p id="fc-back" hidden></p></div>
+              <div class="pair" id="fc-ways" hidden><button type="button" id="fc-show">Show the answer</button><button type="button" id="fc-knew" hidden>I knew it</button><button type="button" id="fc-missed" hidden>Not yet</button><button type="button" id="fc-skip">Skip</button></div>
+              <div class="empty" id="fc-done"><svg class="icon" aria-hidden="true"><use href="#i-done"/></svg><p>Nothing is due today.</p><p>New cards are due at once. Say "quiz me", and EREN asks you aloud.</p></div>
+              <p id="fc-told" role="status"></p>
+            </section>
+            <section>
+              <header><h2 id="fc-title">New card</h2></header>
+              <form id="fc-form">
+                <label for="fc-question">Front</label><textarea id="fc-question" rows="3" maxlength="500" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false"></textarea>
+                <label for="fc-answer">Back</label><textarea id="fc-answer" rows="4" maxlength="2000" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false"></textarea>
+                <label for="fc-subject">Topic</label><input id="fc-subject" type="text" maxlength="60" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false">
+                <div class="pair"><button type="submit" class="small">Save</button><button type="button" id="fc-remove" class="small" hidden>Take away</button></div>
+              </form>
+              <h3>Taken away</h3>
+              <ul class="items" id="fc-removed" hidden></ul>
+              <p class="under" id="fc-no-removed">None.</p>
             </section>
           </div>
         </div>
@@ -615,7 +646,7 @@
       <section><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><h3>Backup &amp; restore</h3><div class="fill"><dl class="rows"><div><dt>Last backup</dt><dd>Not checked</dd></div><div><dt>Next backup</dt><dd>None yet</dd></div></dl><span class="soon">Coming soon</span></div></section>
     </div>
     <div id="missions-learn" hidden>
-      <section><svg class="icon" aria-hidden="true"><use href="#i-cards"/></svg><h3>Learning cards</h3><div class="fill"><p>None yet. Short cards you want to repeat will be listed here.</p></div></section>
+      <section><svg class="icon" aria-hidden="true"><use href="#i-cards"/></svg><h3>Learning cards</h3><div class="fill"><dl class="rows"><div><dt>Cards</dt><dd id="fc-total">None yet</dd></div><div><dt>Due today</dt><dd id="fc-due">None</dd></div></dl></div></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-brain"/></svg><h3>EREN experience</h3><div class="fill"><dl class="rows" id="learned-numbers"><div><dt>Verified</dt><dd>None yet</dd></div><div><dt>Unverified</dt><dd>None yet</dd></div></dl></div></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><h3>Summaries</h3><div class="fill"><p>None yet. Short summaries of what you collected will be listed here.</p></div></section>
       <section><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><h3>Recently added</h3><div class="fill"><ul class="items choices" id="jot-newest" hidden></ul><p id="jot-no-newest">None yet. Your newest notes will be listed here.</p></div></section>
