@@ -67,6 +67,12 @@ class FakeEren:
         self.asked_code = [*getattr(self, "asked_code", []), what]
         return self.projects.do(what) if hasattr(self, "projects") else {"projects": [], "recent": []}
 
+    def quick(self, what: str) -> dict:
+        import json
+        if what != "show":
+            self.buttons = json.loads(what)
+        return {"messages": getattr(self, "buttons", ["Check your health", "Show recent files", "Show my downloads", "Gaming mode", "Normal mode", "Mute"]), "told": getattr(self, "quick_told", "")}
+
     def add_ai_observer(self, observer) -> None:
         self.model_observers.append(observer)
 

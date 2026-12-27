@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 import logging
@@ -18,10 +19,10 @@ import subprocess
 import sys
 import threading
 from collections.abc import Callable
+from ctypes import wintypes
 from pathlib import Path
 
-from integrations.ollama import server as jobs
-from integrations.speech.whisper import TEST_LOCK, SpeechError, _own_job
+from integrations.ollama import server as jobs  # the same Windows job as for KYRON's own Ollama
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,8 +31,13 @@ MODEL = Path("model") / "kitten_tts_mini_v0_8.onnx"
 RATE = 24000  # samples a second, 16 bits, one channel
 START_SECONDS, SPEAK_SECONDS = 30.0, 20.0
 MOST_BYTES = RATE * 2 * 60
+TEST_LOCK = "KYRON_TEST_NO_PROGRAMS"
 _PROGRAM = Path(__file__).with_name("speaker_program.py")
 _CREATE_NO_WINDOW = 0x08000000
+
+
+class SpeechError(Exception):
+    """The program cannot be used now. The message names the kind of problem only: ``missing``, ``changed`` or another word."""
 
 
 def _launch(folder: Path) -> subprocess.Popen[bytes]:
@@ -151,3 +157,19 @@ def digest_of(folder: Path) -> str:
         with open(files[name], "rb") as file:
             whole.update(f"{name}\n{hashlib.file_digest(file, 'sha256').hexdigest()}\n".encode())
     return whole.hexdigest()
+
+
+def _own_job(process: subprocess.Popen[bytes]) -> int:
+    """Put ``process`` into a Windows job that ends with KYRON; end it if that is not possible."""
+    kernel = jobs._kernel32()
+    job, info = kernel.CreateJobObjectW(None, None), jobs._ExtendedLimits()
+    info.BasicLimitInformation.LimitFlags = jobs._KILL_ON_JOB_CLOSE
+    handle = wintypes.HANDLE(int(process._handle))  # type: ignore[attr-defined]  # of the process that was just started
+    if job and kernel.SetInformationJobObject(job, jobs._EXTENDED_LIMIT_INFORMATION, ctypes.byref(info), ctypes.sizeof(info)) and (
+            kernel.AssignProcessToJobObject(job, handle)):
+        return job
+    process.kill()
+    process.wait(jobs.TERMINATE_LIMIT)
+    if job:
+        kernel.CloseHandle(job)
+    raise SpeechError("no job")

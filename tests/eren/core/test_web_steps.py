@@ -283,15 +283,15 @@ def test_help_and_what_does_not_exist_do_not_reach_the_model(made):
 
 def test_a_hint_is_done_only_after_yes(made):
     made.speakers.device.level = 40
-    assert made.say("turn it up").message == "Did you mean: increase volume? Please answer yes or no."
-    assert made.speakers.device.level == 40 and "50%" in made.say("yes").message
-    made.say("yes")
-    assert made.speakers.device.level == 50
-    for reply in ("no", "good night", "mute"):
-        made.say("turn it up")
+    for words, reply in (("turn it up", "no"), ("its too quiet", "good night"), ("i cannot hear it", "mute")):
+        assert made.say(words).message == "Did you mean: increase volume? Please answer yes or no."
         made.say(reply)
         made.say("yes")
-        assert made.speakers.device.level == 50
+        assert made.speakers.device.level == 40
+    assert made.say("it is too loud").message == "Did you mean: decrease volume? Please answer yes or no."
+    assert made.speakers.device.level == 40 and "30%" in made.say("yes").message
+    made.say("yes")
+    assert made.speakers.device.level == 30
 
 
 def test_a_typing_mistake_is_asked_and_done_only_after_yes(made):
@@ -303,7 +303,7 @@ def test_a_typing_mistake_is_asked_and_done_only_after_yes(made):
         made.say(reply)
         made.say("yes")
         assert made.programs.started == []
-    made.say("opne notepad")
+    assert "Did you mean" in made.say("opne notepad please").message or "Did you mean" in made.say("open notpad").message  # after a no, these words are not asked again
     assert made.say("yes").kind == "app" and len(made.programs.started) == 1
 
 

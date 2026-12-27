@@ -75,14 +75,11 @@ function allow(yes) {
   part("text").disabled = !yes;
   part("send").disabled = !yes || sending;
   for (const button of part("ways").children) button.disabled = !yes;
-  if (!yes) drop("");
-  mic_is();
   aloud_is();
 }
 
 function end(text, name = "Unknown") {
   session += 1;
-  drop("");
   hush();
   key = null;
   sessionStorage.removeItem(KEY);
@@ -132,6 +129,7 @@ async function begin() {
     code_seen = false;
   }
   say("");
+  ask_quick("show");
   open_code();
   await follow(mine);
 }
@@ -207,14 +205,12 @@ part("halt").addEventListener("click", async () => {
 function show(updates, known) { // known: the conversation so far, which is no news
   core(CORE[updates.state] || "Unknown");
   mode_is(updates.mode);
-  no_voice = updates.voice;
   no_speech = updates.speaking;
   speaks = updates.speaks;
   speaks_alerts = updates.speaks_alerts;
   aloud_is();
   if (known) called = updates.alert; // what came before this page is not said
   else while (called < updates.alert) alert_aloud(called += 1);
-  mic_is();
   const model = updates.model;
   part("model").querySelector("b").textContent = part("system-model").textContent =
     (MODEL[model.state] || MODEL.unavailable) + (model.problem ? " (" + model.problem + ")" : "");
@@ -224,6 +220,8 @@ function show(updates, known) { // known: the conversation so far, which is no n
   for (const event of updates.events) {
     if (event.number <= shown) continue;
     shown = event.number;
+    if (choice !== null) choice.remove();
+    choice = null;
     const question = event.kind === "answer" && last_line !== event.request ? texts.get(event.request) : undefined;
     const texts_before = texts.get(event.request) || "";
     if (event.kind === "message") {
@@ -248,6 +246,7 @@ function show(updates, known) { // known: the conversation so far, which is no n
       line.append(to);
     }
     line.append(words);
+    if (event.asks) yes_or_no(line);
     page.append(line);
     if (event.kind === "card") {
       line.classList.add("card");
@@ -366,151 +365,6 @@ part("text").addEventListener("keydown", event => {
   send();
 });
 
-// -- voice: hold the button, speak, let go. The text goes into the field, and only the user sends it -----------------
-
-const RATE = 16000; // samples a second, as KYRON's speech program needs them
-const LONGEST = 10; // seconds
-const LISTENING = "Listening ... release to finish. Escape discards it.";
-const HEARING = "Understanding ...";
-const NO_MIC = {
-  NotAllowedError: "Brave does not let this page use the microphone. Allow it with the symbol at the left of the address.",
-  NotFoundError: "No microphone was found.",
-  NotReadableError: "The microphone cannot be used now. Another program may have it.",
-};
-let no_voice = "Voice is not available."; // why, as KYRON says it, or empty
-let recording = null; // from pressing the button until it is released
-let hearing = false; // KYRON works on the last recording
-
-function mic_is() {
-  const mic = part("mic");
-  mic.disabled = part("text").disabled || hearing || no_voice !== "";
-  mic.title = no_voice || "Hold to talk";
-  mic.setAttribute("aria-label", no_voice || "Hold to talk");
-  mic.setAttribute("aria-pressed", recording !== null);
-}
-
-function drop(text) { // discard the recording
-  const mine = recording;
-  recording = null;
-  if (mine === null) return;
-  clearTimeout(mine.timer);
-  mine.dropped = true;
-  if (mine.recorder && mine.recorder.state !== "inactive") mine.recorder.stop();
-  if (mine.stream) for (const track of mine.stream.getTracks()) track.stop();
-  mic_is();
-  say(text);
-  go_on();
-}
-
-async function record() {
-  if (recording !== null || hearing || part("mic").disabled) return;
-  hush(); // EREN must not hear itself
-  const mine = recording = {dropped: false, parts: [], recorder: null, stream: null, timer: 0};
-  mic_is();
-  say("");
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false}});
-  } catch (error) {
-    if (recording === mine) drop(NO_MIC[error.name] || "The microphone cannot be used.");
-    return;
-  }
-  if (mine.dropped) { // released before it was open, for example because Brave has asked
-    for (const track of stream.getTracks()) track.stop();
-    return;
-  }
-  mine.stream = stream;
-  mine.recorder = new MediaRecorder(stream);
-  mine.recorder.addEventListener("dataavailable", event => mine.parts.push(event.data));
-  mine.recorder.start();
-  mine.timer = setTimeout(finish, LONGEST * 1000);
-  say(LISTENING);
-}
-
-async function finish() {
-  const mine = recording;
-  if (mine === null) return;
-  if (mine.recorder === null) {
-    drop("Now hold the button while you speak.");
-    return;
-  }
-  clearTimeout(mine.timer);
-  const ended = new Promise(done => mine.recorder.addEventListener("stop", done));
-  recording = null;
-  hearing = true;
-  mic_is();
-  say(HEARING);
-  mine.recorder.stop();
-  await ended;
-  for (const track of mine.stream.getTracks()) track.stop();
-  const now = session;
-  let result = null;
-  try {
-    result = await understood(await samples(new Blob(mine.parts)));
-  } catch {
-    // told below
-  }
-  mine.parts.length = 0;
-  hearing = false;
-  mic_is();
-  go_on();
-  if (now !== session) return;
-  unsay(HEARING);
-  if (result === null) say("KYRON could not work on the recording. Please say it again.");
-  else if (result.status === 401) end(SESSION_ENDED);
-  else if (result.status !== 200) say(result.data.error);
-  else if (result.data.problem) say(result.data.problem);
-  else write_down(result.data.text);
-}
-
-async function samples(blob) { // the browser itself turns it into the rate that is needed
-  const context = new AudioContext({sampleRate: RATE});
-  try {
-    const sound = (await context.decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
-    const whole = new Int16Array(Math.min(sound.length, LONGEST * RATE));
-    for (let at = 0; at < whole.length; at += 1) whole[at] = Math.max(-1, Math.min(1, sound[at])) * 32767;
-    return whole;
-  } finally {
-    context.close();
-  }
-}
-
-async function understood(sound) {
-  const reply = await fetch("/api/voice", {
-    method: "POST", headers: {"Content-Type": "application/octet-stream", "X-KYRON-Key": key}, body: sound.buffer, cache: "no-store",
-    credentials: "omit", redirect: "error",
-  });
-  return {status: reply.status, data: await reply.json()};
-}
-
-function write_down(text) { // behind what is there already; it is never sent by itself
-  const field = part("text");
-  const before = field.value.trimEnd();
-  field.value = [...(before ? before + " " + text : text)].slice(0, LIMIT).join("");
-  field.focus();
-  field.setSelectionRange(field.value.length, field.value.length);
-}
-
-part("mic").addEventListener("pointerdown", event => {
-  if (event.button !== 0) return;
-  event.preventDefault();
-  event.target.closest("button").setPointerCapture(event.pointerId); // releasing it anywhere counts
-  record();
-});
-part("mic").addEventListener("pointerup", finish);
-part("mic").addEventListener("pointercancel", () => drop(""));
-part("mic").addEventListener("keydown", event => {
-  if (event.key !== " " && event.key !== "Enter") return;
-  event.preventDefault();
-  if (!event.repeat) record();
-});
-part("mic").addEventListener("keyup", event => {
-  if (event.key === " " || event.key === "Enter") finish();
-});
-part("mic").addEventListener("blur", () => { if (recording && recording.recorder) drop("The recording was discarded."); });
-window.addEventListener("blur", () => { if (recording && recording.recorder) drop("The recording was discarded."); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) drop("The recording was discarded."); });
-
 // -- EREN's voice: KYRON makes the sound of one sentence after another; only answers to messages of this page are spoken --
 
 const PITCH = 24000; // samples a second of EREN's voice
@@ -558,7 +412,7 @@ function open_speech() {
 function say_aloud(request) {
   if (!own.has(request) || !answered.has(request)) return;
   own.delete(request); // each one once
-  if (!speaks || mode === "gaming" || recording !== null || hearing) return;
+  if (!speaks || mode === "gaming") return;
   line_up.push(request);
   if (!speaking) speak(turn);
 }
@@ -569,8 +423,8 @@ function alert_aloud(number) { // KYRON gives it to the first page that asks
   go_on();
 }
 
-function go_on() { // never into a recording or an answer
-  if (!speaking && recording === null && !hearing && line_up.length) speak(turn);
+function go_on() { // never into an answer
+  if (!speaking && line_up.length) speak(turn);
 }
 
 async function speak(mine) {
@@ -715,15 +569,91 @@ const SENTENCES = { // what EREN really can do in a workspace, as sentences that
   system: ["Check your health", "How busy is my computer?", "Show my windows"],
 };
 
+let quick = []; // the user's own messages; an empty text is a place without a button
+const QUICK_PLACES = 6; // Alt+1 to Alt+6; behind them come the sentences of the workspace, up to Alt+9
+
+function ways() { // what every shortcut sends now, by its number
+  const all = new Map();
+  quick.forEach((words, at) => { if (words) all.set(at + 1, words); });
+  (SENTENCES[place] || []).slice(0, 3).forEach((words, at) => all.set(QUICK_PLACES + 1 + at, words));
+  return all;
+}
+
 function show_ways() {
-  part("ways").replaceChildren(...(SENTENCES[place] || []).map(words => {
+  const change = document.createElement("button");
+  change.type = "button";
+  change.id = "change-ways";
+  change.textContent = "Change";
+  change.title = "Write your own messages on the buttons";
+  change.addEventListener("click", open_quick);
+  part("ways").replaceChildren(...[...ways()].map(([number, words]) => {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = words;
-    button.disabled = part("text").disabled;
+    button.title = words;
+    button.dataset.key = "Alt+" + number; // shown by the style, so that the button's words stay the message
+    button.setAttribute("aria-keyshortcuts", button.dataset.key);
+    if (number > QUICK_PLACES) button.className = "here";
     button.addEventListener("click", () => send(words));
     return button;
-  }));
+  }), change);
+  for (const button of part("ways").children) button.disabled = part("text").disabled;
+}
+
+function send_way(number) { // a shortcut; the answer shall be seen
+  const words = ways().get(number);
+  if (!words || sending || part("text").disabled) return;
+  if (!document.body.classList.contains("open")) talk(true);
+  send(words);
+}
+
+async function ask_quick(what) { // returns what to tell, or null if it did not work
+  const mine = session;
+  let reply = null;
+  try {
+    reply = await ask("quick", {do: what});
+  } catch {
+    // told by whoever asked
+  }
+  if (mine !== session || reply === null) return "KYRON did not answer.";
+  if (reply.status === 401) end(SESSION_ENDED);
+  if (reply.status !== 200) return reply.data.error;
+  quick = reply.data.messages;
+  show_ways();
+  return reply.data.told;
+}
+
+function open_quick() {
+  part("quick-problem").textContent = "";
+  document.querySelectorAll("#quick-form input").forEach((field, at) => { field.value = quick[at] || ""; });
+  part("own-ways").showModal();
+}
+
+part("close-quick").addEventListener("click", () => part("own-ways").close());
+part("quick-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const told = await ask_quick(JSON.stringify([...document.querySelectorAll("#quick-form input")].map(field => field.value)));
+  if (told) part("quick-problem").textContent = told;
+  else part("own-ways").close();
+});
+
+let choice = null; // the buttons under EREN's question
+
+function yes_or_no(line) { // two buttons under a question; they are gone as soon as something else is said
+  choice = document.createElement("span");
+  choice.className = "asked";
+  for (const words of ["Yes", "No"]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = words;
+    button.addEventListener("click", () => {
+      if (sending) return; // the message before is still on its way
+      for (const one of choice === null ? [] : choice.children) one.disabled = true;
+      send(words);
+    });
+    choice.append(button);
+  }
+  line.append(choice);
 }
 
 function announce() {
@@ -1504,14 +1434,6 @@ pull(part("folder-head"), shift);
 by_keys(part("folder-move"), shift);
 pull(part("folder-grip"), stretch);
 by_keys(part("folder-grip"), stretch);
-part("to-markers").addEventListener("click", () => {
-  document.body.classList.add("markers");
-  part("to-recordings").focus();
-});
-part("to-recordings").addEventListener("click", () => {
-  document.body.classList.remove("markers");
-  part("to-markers").focus();
-});
 part("flip").addEventListener("click", () => {
   const back = part("card-back").hidden;
   part("card-back").hidden = !back;
@@ -1535,15 +1457,14 @@ part("close-missions").addEventListener("click", () => {
   part("show-missions").focus();
 });
 addEventListener("keydown", event => {
-  if (part("apps").open || part("alerts").open || part("projects").open || part("name-file").open) return; // the window in front has the keyboard; the browser closes it with Escape
+  if (part("apps").open || part("alerts").open || part("projects").open || part("name-file").open || part("own-ways").open) return; // the window in front has the keyboard; the browser closes it with Escape
   if (event.ctrlKey && event.key.toLowerCase() === "k") {
     event.preventDefault();
     talk(!document.body.classList.contains("open"));
+  } else if (event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey && /^Digit[1-9]$/.test(event.code)) { // not the number block: Windows writes signs with it
+    event.preventDefault();
+    if (!event.repeat) send_way(Number(event.code[5]));
   } else if (event.key === "Escape") {
-    if (recording) {
-      drop("");
-      return;
-    }
     if (hush()) return;
     if (place === "learn" && !document.body.classList.contains("open") && !part("galaxy").hidden) close_folder();
     talk(false);
@@ -2577,6 +2498,7 @@ addEventListener("message", event => { // only from the editor's frame; what it 
   } else if (said.is === "broken") code_note("The editor could not be loaded. Please load the page again.");
   else if (said.is === "save") save_file(file_now);
   else if (said.is === "talk") talk(!document.body.classList.contains("open"));
+  else if (said.is === "way" && Number.isInteger(said.number)) send_way(said.number);
   else if (said.is === "text" && one && typeof said.text === "string") write_file(said.key, said.text, said.version);
   else if (said.is === "changed" && one) {
     one.dirty = said.dirty === true;

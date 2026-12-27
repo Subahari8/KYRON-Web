@@ -11,6 +11,7 @@ that of EREN's one Ollama manager (AI-011), asked through the facade; without on
 
 from __future__ import annotations
 
+import re
 import threading
 from collections import deque
 from dataclasses import asdict, dataclass
@@ -35,6 +36,7 @@ class ModelState(str, Enum):
     UNAVAILABLE = "unavailable"  # something needed is missing or has failed
 
 
+_YES_OR_NO = re.compile(r"answer yes or no|\bShall I\b")  # in every question of EREN that takes a yes
 _MODEL_STATES = {  # the states of ``eren.ai.runtime``; any other one is a failure, also one added later
     "not_started": ModelState.NOT_CONNECTED, "stopped": ModelState.NOT_CONNECTED,
     "checking": ModelState.PREPARING, "starting": ModelState.PREPARING, "loading": ModelState.PREPARING,
@@ -59,6 +61,7 @@ class Event:
     request: int  # the same for a message and its answer
     text: str
     status: str | None = None  # of an answer: completed, unsupported or error
+    asks: bool = False  # whether EREN waits for a yes or no
 
 
 @dataclass(frozen=True)
@@ -74,7 +77,6 @@ class Updates:
     step: str = ""  # which of several steps EREN is doing, without what it is
     news: News = News()  # about the notifications
     mode: str = "normal"  # normal, gaming or creation
-    voice: str = ""  # why voice cannot be used, or empty
     speaks: bool = False  # whether EREN speaks its answers
     speaking: str = ""  # why it cannot, or empty
     speaks_alerts: bool = False  # whether EREN says alerts aloud
@@ -189,6 +191,10 @@ class Messages:
         """Do what the user does with a code project. Raises ``ValueError`` if ``what`` is not understood."""
         return self._eren.code(what)
 
+    def quick(self, what: str) -> dict[str, object]:
+        """Return the messages on the user's buttons, or change them. Raises ``ValueError`` if ``what`` is not understood."""
+        return self._eren.quick(what)
+
     def make_folders(self) -> dict[str, object]:
         """Make the missing folders of the galaxy, after the user's yes."""
         return self._eren.make_folders()
@@ -196,10 +202,6 @@ class Messages:
     def system(self) -> dict[str, object]:
         """Return how busy the computer is now (``SystemValues``); what cannot be read is ``None``."""
         return asdict(self._eren.system_values())
-
-    def hear(self, sound: bytes) -> dict[str, object]:
-        """Return the ``text`` of a recording, or the ``problem``. It is not sent to EREN and kept nowhere."""
-        return asdict(self._eren.hear(sound))
 
     def set_speaks(self, on: bool) -> dict[str, object]:
         """Turn EREN's voice on or off; return how it is now, and a ``problem``."""
@@ -256,7 +258,6 @@ class Messages:
             self._changed.wait_for(lambda: self._latest > after or self._closing, timeout)
             return Updates(tuple(event for event in self._events if event.number > after), self._latest,
                            self._state.value, self._model, after < self._dropped, self._closing, self._step, self._news, self._mode,
-                           getattr(self._eren, "voice_problem", lambda: "Voice is not available.")(),
                            getattr(self._eren, "speaks", lambda: False)(),
                            getattr(self._eren, "speaking_problem", lambda: "Voice is not available.")(),
                            getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions, self._health, self._experience, *self._place, self._code)
@@ -313,11 +314,12 @@ class Messages:
         """Keep the answer, without EREN's internal details."""
         with self._changed:
             if not self._closing:
-                self._add("card" if result.kind == "card" else "answer", result.request_id, result.message, result.status.value)
+                self._add("card" if result.kind == "card" else "answer", result.request_id, result.message, result.status.value,
+                          result.kind not in ("chat", "card") and _YES_OR_NO.search(result.message) is not None)
 
-    def _add(self, kind: str, request: int, text: str, status: str | None = None) -> None:
+    def _add(self, kind: str, request: int, text: str, status: str | None = None, asks: bool = False) -> None:
         self._latest += 1
-        self._events.append(Event(self._latest, kind, request, text, status))
+        self._events.append(Event(self._latest, kind, request, text, status, asks))
         if len(self._events) > self._limit:
             self._dropped = self._events.popleft().number
         self._changed.notify_all()

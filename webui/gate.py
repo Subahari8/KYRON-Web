@@ -30,7 +30,6 @@ ORIGIN = f"http://{HOST}"
 KEY_HEADER = "X-KYRON-Key"
 CODE_SECONDS = 60.0
 MAX_BODY = 16 * 1024  # bytes; EREN's longest message needs about half
-MAX_VOICE = 336 * 1024  # bytes of a recording of 10.5 seconds; only for ``Route.VOICE``
 MAX_CODE = 2_200_000  # bytes; a file of the largest size in JSON; only for ``Route.CODE``
 MAX_NUMBER = 2**53  # the largest whole number that a page can count to safely
 
@@ -70,11 +69,11 @@ class Route(Enum):
     DESCRIBE = "describe"
     EXPERIENCE = "experience"
     SYSTEM = "system"
-    VOICE = "voice"
     SPEAKS = "speaks"
     SPEAK = "speak"
     SPEAKS_ALERTS = "speaks-alerts"
     CODE = "code"
+    QUICK = "quick"
     EDITOR = "editor"
     EDITOR_FILE = "editor-file"
 
@@ -107,11 +106,11 @@ _ROUTES = {  # compared exactly: no other spelling, no parameters, never a path 
     "/api/describe": ("POST", Route.DESCRIBE),
     "/api/experience": ("POST", Route.EXPERIENCE),
     "/api/system": ("POST", Route.SYSTEM),
-    "/api/voice": ("POST", Route.VOICE),
     "/api/speaks": ("POST", Route.SPEAKS),
     "/api/speak": ("POST", Route.SPEAK),
     "/api/speaks-alerts": ("POST", Route.SPEAKS_ALERTS),
     "/api/code": ("POST", Route.CODE),
+    "/api/quick": ("POST", Route.QUICK),
     EDITOR: ("GET", Route.EDITOR),
 }
 _FIELDS: dict[Route, tuple[str, type]] = {
@@ -121,7 +120,7 @@ _FIELDS: dict[Route, tuple[str, type]] = {
     Route.NOTES_CLEAR: ("up_to", int), Route.NOTES_CLEAR_CRITICAL: ("up_to", int), Route.QUIET: ("mode", str),
     Route.MISSIONS: ("show", str), Route.HEALTH: ("do", str), Route.STARS: ("show", str),
     Route.KNOWLEDGE: ("open", str), Route.PICTURE: ("key", int), Route.OPEN_ITEM: ("item", str), Route.MAKE_FOLDERS: ("agreed", str), Route.DESCRIBE: ("item", str),
-    Route.EXPERIENCE: ("do", str), Route.CODE: ("do", str),
+    Route.EXPERIENCE: ("do", str), Route.CODE: ("do", str), Route.QUICK: ("do", str),
     Route.SYSTEM: ("show", str), Route.SPEAKS: ("mode", str), Route.SPEAK: ("piece", str),
     Route.SPEAKS_ALERTS: ("mode", str)}
 
@@ -206,7 +205,7 @@ class Gate:
             raise Refused(405, "This cannot be done here.")
         if "transfer-encoding" in found:
             raise Refused(400, "The content must have a plain length.")
-        if route not in _FIELDS and route is not Route.VOICE:
+        if route not in _FIELDS:
             if found.get("content-length", "0") != "0":
                 raise Refused(400, "No content is expected here.")
             return Admitted(route, 0, target if is_file else "")
@@ -214,25 +213,9 @@ class Gate:
             raise Refused(403, "Only KYRON Web's own page may ask.")
         if route is not Route.SIGN_IN and not self._sign_in.knows(found.get(KEY_HEADER.lower(), "")):
             raise Refused(401, "The page is not signed in.", slow=True)
-        if route is Route.VOICE:
-            if found.get("content-type") != "application/octet-stream":
-                raise Refused(415, "The content must be a recording.")
-            return Admitted(route, _length(found.get("content-length"), MAX_VOICE))
         if found.get("content-type") != "application/json":
             raise Refused(415, "The content must be JSON.")
         return Admitted(route, _length(found.get("content-length"), MAX_CODE if route is Route.CODE else MAX_BODY))
-
-    def sound(self, body: bytes) -> bytes:
-        """Return a recording: whole samples of 16 bits, not too many.
-
-        Raises:
-            Refused: If the content is not exactly that.
-        """
-        if len(body) > MAX_VOICE:
-            raise _too_long()
-        if not body or len(body) % 2:
-            raise Refused(400, "The content is not as expected.")
-        return body
 
     def value(self, route: Route, body: bytes) -> str | int:
         """Return the one value that the content for ``route`` must hold, and nothing else.

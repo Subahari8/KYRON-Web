@@ -16,7 +16,7 @@ import re
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from eren.conversation import apps, code, downloads, files, knowledge, mistakes, modes, notifications, power, sound, typing, windows
 from eren.conversation.control import HELP, corrected, divide, health_wanted, help_wanted, hint, impossible, opens, resume_wish
@@ -99,6 +99,16 @@ def swallows(text: str) -> bool:
 
 
 @dataclass(frozen=True)
+class Meant:
+    """"Did you mean ``command``?", for what the user ``said``. ``guessed``: by the AI, so that a no makes it conversation."""
+
+    said: str
+    command: str
+    guessed: bool = False
+    yes: bool = False
+
+
+@dataclass(frozen=True)
 class _Kept:
     """What was left when a step failed: ``steps[at]`` did not succeed."""
 
@@ -116,7 +126,8 @@ class StepControl:
         self._kept: _Kept | None = None
         self._talked = False  # with the AI model since then, so that a plain "go on" means that conversation
         self._rest: _Rest | None = None
-        self._hint = ""
+        self._hint: Meant | None = None
+        self._settled: Meant | None = None
         self._guard = threading.Lock()
         self._running = False
         self._stopped = threading.Event()
@@ -143,12 +154,15 @@ class StepControl:
         """
         self.had_several = False
         rest, self._rest = self._rest, None
-        command, self._hint = self._hint, ""
+        hint, self._hint, self._settled = self._hint, None, None
         plain = TO_EREN.sub("", " ".join(text.split())).strip(" .!?")
-        if command and NO.fullmatch(plain):
+        if hint is not None and NO.fullmatch(plain):
+            self._settled = hint
             return AppAnswer(ResultStatus.COMPLETED, DECLINED, "declined")
-        if command and YES.fullmatch(plain):
-            return self._several(command, do, changed) or do(command)
+        if hint is not None and YES.fullmatch(plain):
+            answer = self._several(hint.command, do, changed) or do(hint.command)
+            self._settled = replace(hint, yes=True)
+            return answer
         if rest is None and (kept := self._to_resume(plain)) is not None:
             if not kept.steps:
                 return AppAnswer(ResultStatus.COMPLETED, NOTHING_LEFT, "nothing left")
@@ -164,7 +178,7 @@ class StepControl:
 
     def drop(self) -> None:
         """The user has said stop: no step waits for an answer any more."""
-        self._rest, self._hint, self._kept = None, "", None
+        self._rest, self._hint, self._kept = None, None, None
 
     def talked(self) -> None:
         """The user has written something for the AI model."""
@@ -175,19 +189,28 @@ class StepControl:
         if answer.status is ResultStatus.ERROR and judge(text) == "yes":
             self._keep((text,), 0)
 
-    def last(self, text: str) -> AppAnswer | None:
-        """Answer what no part understands but the AI model would answer wrongly, or return ``None``."""
+    def settled(self) -> Meant | None:
+        """Return the "Did you mean ...?" that the last message has answered, once."""
+        settled, self._settled = self._settled, None
+        return settled
+
+    def guess(self, said: str, command: str) -> AppAnswer:
+        """Ask whether ``said`` means ``command``, which the AI has chosen."""
+        return self._ask(said, command, guessed=True)
+
+    def last(self, text: str, *, suggest: bool = True) -> AppAnswer | None:
+        """Answer what no part understands but the AI model would answer wrongly, or return ``None``. ``suggest``: ask "Did you mean ...?"."""
         if help_wanted(text):
             return AppAnswer(ResultStatus.COMPLETED, HELP, "help")
         if (why := impossible(text)) is not None:
             return AppAnswer(ResultStatus.UNSUPPORTED, why, "not possible")
-        command = mistakes.meant(text, is_step) or hint(text)
+        command = (mistakes.meant(text, is_step) or hint(text)) if suggest else None
         if command is None or not judge(command):
             return None
-        return self._ask(command)
+        return self._ask(text, command)
 
-    def _ask(self, command: str) -> AppAnswer:
-        self._hint = command
+    def _ask(self, said: str, command: str, *, guessed: bool = False) -> AppAnswer:
+        self._hint = Meant(said, command, guessed)
         return AppAnswer(ResultStatus.COMPLETED, MEANT.format(command=command), "question: hint")
 
     # -- the parts ---------------------------------------------------------------------------------------------
@@ -214,7 +237,7 @@ class StepControl:
         steps, unknown = divide(text, lambda step: is_step(step) and not swallows(step))
         if not swallowed and (better := corrected(text, is_step, lambda step: mistakes.meant(step, is_step))) is not None:
             self.had_several = False
-            return self._ask(better)
+            return self._ask(text, better)
         if unknown:
             if swallowed or not steps or not (apps.understand(text) or _VERB.match(unknown)):
                 self.had_several = False

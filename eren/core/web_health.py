@@ -51,8 +51,7 @@ class Parts:
 
     ai: WebAIService | None
     gaming: Callable[[], bool]
-    voice: Callable[[], str]  # why it cannot be used, or an empty text
-    speaking: Callable[[], str]
+    speaking: Callable[[], str]  # why EREN's voice cannot be used, or an empty text
     apps: Callable[[], AppsView]
     notifications: Callable[[], str]  # why they cannot be saved, or an empty text
     memory: Path
@@ -212,9 +211,8 @@ class Health:
         return (Row("Last start", OK, "Nothing had to be repaired."),)
 
     def _voices(self) -> tuple[Row, ...]:
-        found = (("Voice input", self._parts.voice()), ("EREN's voice", self._parts.speaking()))
-        return tuple(Row(name, WARNING, why, "Everything else works without it.") if why else Row(name, OK, "Its program is ready to start.")
-                     for name, why in found)
+        why = self._parts.speaking()
+        return (Row("EREN's voice", WARNING, why, "Everything else works without it.") if why else Row("EREN's voice", OK, "Its program is ready to start."),)
 
     def _ai(self) -> tuple[Row, ...]:
         if self._parts.ai is None:

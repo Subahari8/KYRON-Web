@@ -9,11 +9,9 @@ import time
 import pytest
 
 from eren.core.contracts import FacadeState, FacadeStatus
-from eren.voice.listening import NOTHING, Heard
 from tests.webui import test_page
 from tests.webui.test_messages import FakeEren, result
 from tests.webui.test_page import Brave, seen, site, size, tab, until  # noqa: F401 - fixtures and helpers
-from tests.webui.test_voice import hold, key, mouse
 
 ON = "document.getElementById('aloud').getAttribute('aria-pressed') === 'true'"
 HEARD = "JSON.stringify(window.heard)"
@@ -29,7 +27,7 @@ WATCH = """if (!window.heard) { window.heard = []; window.silenced = 0; window.u
 @pytest.fixture(scope="module")
 def brave(tmp_path_factory):
     before = test_page.SWITCHES
-    test_page.SWITCHES = (*before, "--mute-audio", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream")
+    test_page.SWITCHES = (*before, "--mute-audio")
     try:
         started = Brave(tmp_path_factory.mktemp("brave"))
     finally:
@@ -56,10 +54,13 @@ def mouth(monkeypatch) -> list[tuple[int, int]]:
         self.loud = on
         return True, ""
     for name, value in (("sound", sound), ("set_speaks", set_speaks), ("speaks", lambda self: getattr(self, "loud", False)),
-                        ("speaking_problem", lambda self: getattr(self, "dumb", "")), ("voice_problem", lambda self: ""),
-                        ("hear", lambda self, sound: Heard(problem=NOTHING))):
+                        ("speaking_problem", lambda self: getattr(self, "dumb", ""))):
         monkeypatch.setattr(FakeEren, name, value, raising=False)
     return asked
+
+
+def key(tab, kind: str, name: str, code: int) -> None:  # noqa: F811
+    tab.ask("Input.dispatchKeyEvent", type=kind, key=name, code=name, windowsVirtualKeyCode=code)
 
 
 def loud(tab) -> None:  # noqa: F811
@@ -122,7 +123,7 @@ def test_one_answer_after_another(tab, site, mouth):  # noqa: F811
     assert [number for number, piece in mouth if piece == 0] == [2, 1] and tab.run("[window.silenced, window.overlaps]") == [0, 0]
 
 
-@pytest.mark.parametrize("how", ["escape", "stop button", "message", "microphone", "voice off", "gaming"])
+@pytest.mark.parametrize("how", ["escape", "stop button", "message", "voice off", "gaming"])
 def test_silence_at_once(tab, site, mouth, how):  # noqa: F811
     loud(tab)
     site.eren.lengths = (240000, 240000)  # ten seconds each
@@ -135,8 +136,6 @@ def test_silence_at_once(tab, site, mouth, how):  # noqa: F811
         tab.run("document.getElementById('halt').click()")
     elif how == "message":
         tab.write("stop")
-    elif how == "microphone":
-        hold(tab, 0.1)
     elif how == "voice off":
         tab.run("document.getElementById('aloud').click()")
     else:
@@ -145,8 +144,6 @@ def test_silence_at_once(tab, site, mouth, how):  # noqa: F811
     tab.until("window.silenced === 1")
     tab.run("new Promise(done => setTimeout(done, 300))")
     assert tab.run("window.heard.length") == 1
-    if how == "microphone":
-        mouse(tab, "mouseReleased")
 
 
 def test_silence_while_kyron_still_makes_the_sound(tab, site, mouth):  # noqa: F811
@@ -240,7 +237,7 @@ def test_an_alert_is_said_while_the_voice_for_answers_is_off(tab, site, mouth, b
     assert bell[0] == (2, 0) and mouth == [] and not tab.run(ON)
 
 
-def test_an_alert_waits_for_the_answer_and_for_the_microphone(tab, site, mouth, bell):  # noqa: F811
+def test_an_alert_waits_for_the_answer(tab, site, mouth, bell):  # noqa: F811
     rings(tab)
     loud(tab)
     site.eren.lengths = (24000,)
@@ -249,11 +246,7 @@ def test_an_alert_waits_for_the_answer_and_for_the_microphone(tab, site, mouth, 
     ring(site)
     tab.until(f"{HEARD} === '[24000,4802]'")
     assert tab.run("[window.silenced, window.overlaps]") == [0, 0]
-    hold(tab, 0.1)
     ring(site)
-    tab.run("new Promise(done => setTimeout(done, 300))")
-    assert len(bell) == 2 and tab.run("window.heard.length") == 2  # not while the microphone is open
-    mouse(tab, "mouseReleased")
     tab.until("window.heard.length === 3")
 
 

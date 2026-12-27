@@ -55,8 +55,6 @@ ALLOWED_INTEGRATION_IMPORTS = {"eren/engines/blender.py": {"integrations.blender
                                "eren/engines/system.py": {"integrations.windows.system"},
                                # Web M5-F2: which program is in front and whether it is a game (Owner decision MO-9).
                                "eren/engines/games.py": {"integrations.windows.games"},
-                               # Web VO1: KYRON's own speech program, on this computer only (Owner decisions VO-3 to VO-5).
-                               "eren/voice/listening.py": {"integrations.speech.whisper"},
                                # Web VO2: EREN's voice, in a program of its own (Owner decisions VO-9 to VO-16).
                                "eren/voice/speaking.py": {"integrations.speech.speaker"},
                                # Web K1: small pictures of files in the galaxy; it only reads (Owner decision KN-1).
@@ -149,11 +147,11 @@ def test_only_eleven_engines_use_the_windows_layer() -> None:
         "eren/engines/system.py", "eren/engines/typing.py", "eren/engines/windows.py"]
 
 
-def test_only_listening_and_speaking_use_the_speech_programs() -> None:
+def test_only_speaking_uses_the_voice_program() -> None:
     users = [_relative(path) for folder in ("eren", "webui", "desktop", "shared", "integrations")
              for path in (REPO_ROOT / folder).rglob("*.py")
              if any(name.startswith("integrations.speech") for name in _imports(ast.parse(path.read_text(encoding="utf-8"))))]
-    assert users == ["eren/voice/listening.py", "eren/voice/speaking.py", "integrations/speech/speaker.py"]
+    assert users == ["eren/voice/speaking.py"]
 
 
 def test_later_eren_packages_are_still_empty() -> None:

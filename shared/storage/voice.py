@@ -1,6 +1,6 @@
 """Whether EREN speaks its answers (Web VO2): one small file with one yes or no, replaced as a whole.
 
-A file that cannot be used is kept beside the new one under another name, and the answer is then no.
+A file that cannot be used is kept beside the new one under another name, and the answer is then no. Without a file, whoever makes the store says what counts.
 """
 
 from __future__ import annotations
@@ -17,9 +17,9 @@ FORMAT = 1
 class VoiceSettingStore:
     """Loads and saves the setting."""
 
-    def __init__(self, path: Path) -> None:
-        """Use ``path``; nothing is read or written yet."""
-        self._path = path
+    def __init__(self, path: Path, *, otherwise: bool = False) -> None:
+        """Use ``path``; nothing is read or written yet. ``otherwise`` counts until the user has chosen."""
+        self._path, self._otherwise = path, otherwise
 
     def load(self) -> tuple[bool, bool]:
         """Return the setting, and whether an unusable file was set aside.
@@ -30,7 +30,7 @@ class VoiceSettingStore:
         try:
             content = self._path.read_bytes()
         except FileNotFoundError:
-            return False, False
+            return self._otherwise, False
         try:
             return parse(content), False
         except (ValueError, KeyError, TypeError, RecursionError):

@@ -59,12 +59,12 @@ def test_every_sentence_that_the_dock_offers_is_understood(tab, site):  # noqa: 
     seen_ones = []
     for name in PLACES[1:]:
         way(tab, name)
-        seen_ones += tab.run("[...document.querySelectorAll('#ways button')].map(e => e.textContent)")
+        seen_ones += tab.run("[...document.querySelectorAll('#ways [data-key]')].map(e => e.textContent)")
     assert len(seen_ones) >= 12
     assert all(judge(words) == "yes" or experience.understand(words) is not None for words in seen_ones), seen_ones
     way(tab, "develop")
     tab.run(PANEL)
-    tab.run("document.querySelector('#ways button').click()")
+    tab.run("document.querySelector('#ways .here').click()")
     assert until(lambda: site.eren.requests == ["Run it"])
 
 

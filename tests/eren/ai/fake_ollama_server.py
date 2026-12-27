@@ -159,6 +159,10 @@ class FakeOllama:
                     self._send(200, {"model": model, "done": True, "done_reason": "load"})
                 elif self.path == "/api/chat":
                     loaded = fake.loaded
+                    if "number" in (body.get("format") or {}).get("properties", {}):  # which command a message could mean: none (Web QM-2)
+                        loaded[body.get("model")] = body.get("keep_alive")
+                        self._send(200, {"message": {"role": "assistant", "content": '{"number": 0}'}, "done": True, "done_reason": "stop"})
+                        return
                     if fake.chat_gate is not None:
                         self.server.hold(fake.chat_gate)
                     if self.server.ending.is_set():

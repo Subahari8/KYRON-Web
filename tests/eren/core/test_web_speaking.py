@@ -119,11 +119,26 @@ def test_the_program_starts_with_a_message_and_ends_with_a_game(made):
     assert wait_for(lambda: not made.voice.running) and made.eren.sound(number, 0) == b""
 
 
+def test_eren_speaks_until_the_user_wants_silence(guarded, paths, monkeypatch, tmp_path):  # noqa: F811
+    voice = FakeSpeaker()
+    monkeypatch.setattr(speaking, "Speaker", lambda folder: voice)
+    one = Everything(monkeypatch, paths, tmp_path / "stand-ins")
+    one.eren.start()
+    one.eren.start_is_complete()
+    assert one.eren.speaks() and wait_for(lambda: voice.running) and not one.eren.speaks_alerts() and one.eren.sound(one.say("mute").request_id, 0)
+    assert one.say("stop speaking to me").message == speaking.OFF
+    stop_all([one.eren])
+    again = Everything(monkeypatch, paths, tmp_path / "again")
+    again.eren.start()
+    assert not again.eren.speaks()  # the user's choice stays
+    stop_all([again.eren])
+
+
 def test_without_the_files_eren_writes_as_always(guarded, paths, monkeypatch, tmp_path):  # noqa: F811
     one = Everything(monkeypatch, paths, tmp_path / "stand-ins")
     one.eren.start()
     answer = one.say("speak to me")
-    assert (answer.message, answer.status) == (speaking.NOT_THERE, ResultStatus.UNSUPPORTED) and not one.eren.speaks()
+    assert (answer.message, answer.status) == (speaking.NOT_THERE, ResultStatus.UNSUPPORTED) and one.eren.sound(answer.request_id, 0) == b""
     assert one.say("mute").kind == "sound" and one.eren.speaking_problem() == speaking.NOT_THERE
     stop_all([one.eren])
 

@@ -42,11 +42,11 @@ class Looked:
     """Health over stand-ins that a test can change."""
 
     def __init__(self, folder: Path) -> None:
-        self.ai, self.gaming, self.voice, self.speaking, self.unsaved, self.free = FakeAI(), False, "", "", "", 100 * GB
+        self.ai, self.gaming, self.speaking, self.unsaved, self.free = FakeAI(), False, "", "", 100 * GB
         self.view = AppsView((AppState("notepad", "Notepad", True, "installed"), AppState("steam", "Steam", False, "missing")))
         self.memory, self.missions = folder / "memory.json", folder / "missions.json"
         self.told = 0
-        self.health = Health(Parts(self.ai, lambda: self.gaming, lambda: self.voice, lambda: self.speaking, lambda: self.view, lambda: self.unsaved,
+        self.health = Health(Parts(self.ai, lambda: self.gaming, lambda: self.speaking, lambda: self.view, lambda: self.unsaved,
                                    self.memory, self.missions), free=lambda _: self.free)
         self.health.begin(self.tell)
         self.health.open()
@@ -69,14 +69,13 @@ def looked(tmp_path: Path):
 def test_everything_is_fine(looked):
     assert looked.health.view() == {"running": False, "at": None, "state": "", "rows": []}
     rows = looked.rows()
-    assert {row["state"] for row in rows.values()} == {OK} and len(rows) == 12 and looked.ai.may
+    assert {row["state"] for row in rows.values()} == {OK} and len(rows) == 11 and looked.ai.may
     view = looked.health.view()
     assert view["state"] == OK and abs(view["at"] - time.time()) < 5 and looked.told >= 7
     assert "0.8 seconds" in rows["AI answer"]["words"] and rows["Applications"]["words"] == "1 of 2 are ON for EREN."
 
 
 @pytest.mark.parametrize("change, name, state, part", [
-    ({"voice": "The voice files are not there."}, "Voice input", WARNING, "not there"),
     ({"speaking": "The voice files have changed."}, "EREN's voice", WARNING, "have changed"),
     ({"unsaved": "Notifications cannot be saved."}, "Notifications", WARNING, "cannot be saved"),
     ({"free": 3 * GB}, "Disk space", WARNING, "Only 3.0 GB"), ({"free": GB // 2}, "Disk space", PROBLEM, "Only 0.5 GB"),
@@ -133,13 +132,13 @@ def test_a_check_that_fails_does_not_hide_the_others(looked, caplog):
 
 def test_only_one_check_runs_and_the_lines_come_one_after_the_other(looked):
     looked.ai.gate = threading.Event()
-    assert looked.health.check() and wait_for(lambda: len(looked.health.view()["rows"]) == 8)
+    assert looked.health.check() and wait_for(lambda: len(looked.health.view()["rows"]) == 7)
     view = looked.health.view()
     assert view["running"] and view["state"] == "" and view["at"] is None
     assert looked.health.check() and looked.ai.asked == 1
     looked.ai.gate.set()
     assert wait_for(lambda: not looked.health.view()["running"]) and looked.ai.asked == 1
-    assert len(looked.rows()) == 12 and looked.ai.asked == 2
+    assert len(looked.rows()) == 11 and looked.ai.asked == 2
 
 
 def test_nothing_begins_before_the_start_is_complete_or_after_the_end(tmp_path):
@@ -158,10 +157,10 @@ def test_nothing_begins_before_the_start_is_complete_or_after_the_end(tmp_path):
 def test_the_answer_in_the_conversation(looked, monkeypatch):
     assert looked.health.answer("how are you") is None and looked.ai.asked == 0
     fine = looked.health.answer("check your health")
-    assert fine.status is ResultStatus.COMPLETED and fine.message.startswith("I checked myself. All 12 checks are fine.\nAI answer: It answered")
-    looked.voice, looked.ai.found = "The voice files are not there.", AILook("", True, True)
+    assert fine.status is ResultStatus.COMPLETED and fine.message.startswith("I checked myself. All 11 checks are fine.\nAI answer: It answered")
+    looked.speaking, looked.ai.found = "The voice files are not there.", AILook("", True, True)
     message = looked.health.answer("check yourself").message
-    assert message.startswith("I checked myself. 10 of 12 checks are fine.\nVoice input: The voice files are not there.") and "AI answer: Not asked." in message
+    assert message.startswith("I checked myself. 9 of 11 checks are fine.\nEREN's voice: The voice files are not there.") and "AI answer: Not asked." in message
     monkeypatch.setattr(web_health, "WAIT_SECONDS", 0.05)
     looked.ai.gate = threading.Event()
     assert looked.health.answer("check yourself").message == web_health.STILL and looked.health.view()["running"]
@@ -206,7 +205,7 @@ def test_the_whole_eren_checks_itself_and_changes_nothing(whole, paths):  # noqa
     answer = whole.say("check your health")
     assert answer.kind == "control" and answer.message.startswith("I checked myself.") and "zebrafinch" not in answer.message
     rows = {row["name"]: row["state"] for row in whole.eren.health()["rows"]}
-    assert len(rows) == 12 and rows["AI answer"] == rows["EREN's memory"] == rows["The missions"] == OK
+    assert len(rows) == 11 and rows["AI answer"] == rows["EREN's memory"] == rows["The missions"] == OK
     assert whole.eren.health_news() > news and not any(whole.done().values())
     assert {path: path.read_bytes() for path in before} == before
     assert len(whole.eren._session.messages()) == 0  # it is no part of the conversation with the model

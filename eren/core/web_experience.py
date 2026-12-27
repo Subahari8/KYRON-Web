@@ -106,6 +106,7 @@ WHICH_PROBLEM = "I do not know which problem you mean. " + HOW_TO_TELL
 ASK_SOLVED = "Shall I remember this?\nProblem: {problem}\nSolution: {solution}\nPlease answer yes or no."
 WHICH_FURTHER = "I do not know which problem you mean. Please describe it first, for example: Lumen makes no captions."
 WHICH_IDEA = "Which idea helped? Please say for example: idea 1 worked. If it was something else: I solved it by ..."
+REMEMBERED = "Next time I do this at once when you say \"{said}\"."
 NOT_OPENED = "All right, nothing was opened. Say \"look further\" for the next source."
 HABIT = "You have done this on three days: {does}. Shall I make one command of it? Please answer yes or no."
 WHICH_WORDS = "Which words shall start it? For example: work time"
@@ -329,6 +330,7 @@ class _Trial:
     command: str
     said: str = ""
     card: int = 0
+    agreed: bool = False  # the user has said yes to "Did you mean ...?", so it is learned without another question
 
 
 class ExperienceControl:
@@ -387,6 +389,18 @@ class ExperienceControl:
         answer = do(card.solution) if steps_of(card.solution) else None
         return answer or AppAnswer(ResultStatus.UNSUPPORTED, NO_MORE.format(said=card.said, does=card.solution), "not possible any more")
 
+    def declined(self, text: str) -> bool:
+        """Whether the user does not want a command to be suggested for ``text``."""
+        card = self.experience.about(text)
+        return card is not None and card.state in (DECLINED, REJECTED)
+
+    def meant(self, said: str, command: str, yes: bool) -> None:
+        """The user has answered "Did you mean ``command``?". A yes is learned as soon as the command has worked (``after``)."""
+        if not yes:
+            self.experience.decline(said)
+        elif LEAST_SAID <= len(plain(said)) <= MOST_SAID:
+            self._trial = _Trial(command, said=plain(said), agreed=True)
+
     def after(self, text: str, answer: AppAnswer | None) -> AppAnswer | None:
         """Look at what came of ``text`` (``None``: nobody understood it). Returns ``answer``, perhaps with a question."""
         if self._learner is not None and (number := self._learner.take_unsolved()) and (card := self.experience.card(number)) is not None:
@@ -420,6 +434,11 @@ class ExperienceControl:
         if not steps_of(trial.command) or is_built_in(trial.said):
             return answer
         does = " ".join(TO_EREN.sub("", trial.command).split()).strip(" .!?,;:")
+        if trial.agreed:
+            self.experience.learn(trial.said, does, worked=True)
+            card = self.experience.about(trial.said)
+            learned = card is not None and card.state == VERIFIED and card.solution == does
+            return replace(answer, message=f"{answer.message}\n\n{REMEMBERED.format(said=trial.said)}") if learned else answer
         self._question = _Question(self._clock(), trial.said, does, worked=True, own_idea=True)
         return replace(answer, message=f"{answer.message}\n\n{ASK.format(said=trial.said, does=does)}")
 

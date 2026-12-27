@@ -873,7 +873,7 @@ def test_everything_can_be_reached_at_every_size(tab, site, width, height):
 
 ASIDES = {
     "record": ["Record control", "Scene management", "Audio levels", "Recent recordings"],
-    "projects": ["Project details", "Project actions", "Project assets", "EREN voice command"],
+    "projects": ["Project details", "Project actions", "Project assets"],
     "system": ["System controls", "System security", "System maintenance", "Backup & restore"],
     "learn": ["Learning cards", "EREN experience", "Summaries", "Recently added"],
 }
@@ -1035,7 +1035,7 @@ def test_mission_center_has_the_same_cards_in_every_workspace(tab, width, height
         if width <= 1240:
             tab.run("document.getElementById('show-missions').click()")
         found = tab.run(cards)
-        assert len(found) >= 4 and all(card[3:] == ["uppercase", 1, True] for card in found), (name, found)
+        assert len(found) >= (3 if name == "projects" else 4) and all(card[3:] == ["uppercase", 1, True] for card in found), (name, found)
         looks += found
         assert tab.run("(e => e.scrollHeight <= e.clientHeight && e.scrollWidth <= e.clientWidth)"
                        "(document.getElementById('missions'))"), name
@@ -1054,8 +1054,7 @@ def test_home_has_the_input_under_eren(tab, width, height):
     size(tab, width, height)
     tools = "[...document.querySelectorAll('#tools button')].map(e => [e.innerText.trim(), e.disabled])"
     assert tab.run(tools) == [["Type", False], ["File", True], ["Image", True], ["PDF", True], ["Code", True]]
-    assert tab.run("document.getElementById('mic').disabled") and seen(tab, "#mic") and seen(tab, "#send")
-    assert tab.run("document.getElementById('mic').title") == "Voice is not available."  # this stand-in for EREN has none
+    assert seen(tab, "#text") and seen(tab, "#send") and tab.run("document.getElementById('mic')") is None  # no voice input (Web QM-1)
     said = tab.run("document.getElementById('conversation').innerText")
     assert "coming soon" in said.lower() and "listening" not in tab.run("document.body.innerText").lower()
     core, field, main = boxes(tab, "#name", "#form", "main")
@@ -1364,13 +1363,13 @@ def test_develop_asks_the_server_only_for_projects_and_the_editor(develop, site)
     time.sleep(0.3)
     asked = develop.run("performance.getEntriesByType('resource').map(e => new URL(e.name).pathname)")
     known = {"/api/sign-in", "/api/updates", "/api/missions", "/api/health", "/api/experience", "/app.js", "/style.css", "/logo.webp",
-             "/api/code", "/editor/"}
+             "/api/code", "/api/quick", "/editor/"}
     assert set(asked) - {"/favicon.ico"} <= known  # Brave itself looks for a favicon, in every workspace
     assert site.eren.asked_code == ["show", "results"]
     script = (REPO_ROOT / "webui" / "static" / "app.js").read_text(encoding="utf-8")
     assert set(re.findall(r'ask\("([a-z-]+)"', script)) == {
         "sign-in", "updates", "message", "cancel", "apps", "system", "missions", "health", "experience", "speaks", "speaks-alerts",
-        "code"}  # cancel since M4, apps since Web M5-A, speaks since VO2 and VO3, code since Web V1
+        "code", "quick"}  # cancel since M4, apps since Web M5-A, speaks since VO2 and VO3, code since Web V1
     assert set(re.findall(r'"(apps?-?[a-z]*)"(?=[,:]| :)', "".join(re.findall(r"ask_apps\(.*", script)))) == {
         "apps", "app-on", "app-off", "apps-reset"}  # Web M5-A
     assert set(re.findall(r'ask_alerts\("([a-z-]+)"', script)) == {
@@ -1384,7 +1383,7 @@ def test_develop_asks_the_server_only_for_projects_and_the_editor(develop, site)
         "/api/health",  # Web HC-1: only looks
         "/api/stars", "/api/knowledge", "/api/picture", "/api/open-item", "/api/make-folders", "/api/describe",  # Web K1 and K2: the galaxy; no path is taken or given
         "/api/experience",  # Web E1: the cards of what EREN has learned; it does no command
-        "/api/voice",  # Web VO1: only turns a recording into text
+        "/api/quick",  # Web QM-1: the messages on the user's own buttons
         "/api/speaks", "/api/speak",  # Web VO2: the voice on or off, and the sound of EREN's own answers
         "/api/speaks-alerts",  # Web VO3: spoken alerts on or off
         "/api/code", "/editor/"}  # Web V1: the user's own projects by numbers, and the locked page of the editor
@@ -1574,22 +1573,16 @@ def test_record_is_laid_out_like_its_reference(tab):
     assert abs(quick["right"] - preview["right"]) < 1 and stage["bottom"] - presets["bottom"] < 30
 
 
-def test_a_button_shows_the_voice_markers_in_place_of_the_recent_recordings(tab):
-    shown = "['recent-recordings', 'voice-markers'].map(e => document.getElementById(e).getClientRects().length > 0)"
+def test_the_recent_recordings_fill_what_is_free(tab):
     for width, height in ((1920, 1080), (1366, 768), (390, 844)):
         size(tab, width, height)
         way(tab, "record")
         if width <= 1240:
             tab.run("document.getElementById('show-missions').click()")
             tab.until("document.getElementById('missions').getBoundingClientRect().right <= innerWidth")
-        assert tab.run(shown) == [True, False] and "None yet" in tab.text("recent-recordings")
-        for name, button, after in (("recent-recordings", "to-markers", [False, True]),
-                                    ("voice-markers", "to-recordings", [True, False])):
-            one, aside = boxes(tab, f"#{name}", "#missions")
-            assert aside["bottom"] - one["bottom"] < 20 and seen(tab, f"#{button}"), (width, name)  # it fills the space
-            assert tab.run("(e => e.scrollHeight <= e.clientHeight)(document.getElementById('missions'))")
-            tab.run(f"document.getElementById('{button}').click()")
-            assert tab.run(shown) == after
+        one, aside = boxes(tab, "#recent-recordings", "#missions")
+        assert "None yet" in tab.text("recent-recordings") and aside["bottom"] - one["bottom"] < 20
+        assert tab.run("(e => e.scrollHeight <= e.clientHeight)(document.getElementById('missions'))")
     assert tab.text("core") == "Core: Ready" and "Not connected" in tab.run(
         "document.querySelector('#place-record .state').textContent")  # looking at the panel claims no recording
 
@@ -1617,25 +1610,14 @@ def test_the_workspace_pretends_nothing(tab, name):
                    ":is(input, textarea, select, form, a, iframe)').length") == 0
 
 
-def test_the_voice_markers_need_no_typing_and_claim_nothing(tab):
+def test_nothing_on_the_page_offers_to_listen(tab):
+    said = tab.run("document.body.textContent").lower()
+    for words in ("voice command", "voice marker", "hold to talk", "eren, mark this"):
+        assert words not in said, words
+    assert tab.run("navigator.mediaDevices.getUserMedia({audio: true}).then(() => 'open', error => error.name)") == "NotAllowedError"
+    assert tab.run("fetch('/').then(reply => reply.headers.get('Permissions-Policy'))") == "microphone=(), camera=()"  # the page itself forbids it
     size(tab, 1920, 1080)
-    way(tab, "record")
-    tab.run("document.getElementById('to-markers').click()")
-    words = tab.text("voice-markers")
-    for command in ("EREN, mark this", "important moment", "funny moment", "add timestamp", "No markers yet", "Coming soon"):
-        assert command in words, command
-    assert tab.run("document.querySelectorAll('#voice-markers :is(input, textarea)').length") == 0  # by voice
-    parts = "[...document.querySelector('#%s .voice').children].map(e => e.className || e.localName)"
-    assert tab.run(parts % "voice-markers") == tab.run(parts % "voice-command")  # one voice box, used twice
-
-
-def test_projects_has_the_small_voice_box_and_system_has_none(tab):
-    size(tab, 1920, 1080)
-    way(tab, "projects")
-    box, aside = boxes(tab, "#voice-command", "#missions")
-    assert box["height"] < 0.25 * aside["height"] and "Coming soon" in tab.text("voice-command")
     way(tab, "system")
-    assert tab.run("document.querySelectorAll('#place-system .voice, #missions-system .voice').length") == 0
     assert (tab.text("system-core"), tab.text("system-model")) == ("Ready", "Not connected")  # these are real
 
 

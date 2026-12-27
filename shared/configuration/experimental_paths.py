@@ -70,6 +70,7 @@ class ExperimentalPaths:
         self.downloads_config = config / "downloads.json"  # whether downloads are sorted automatically (Web M5-E3)
         self.voice_config = config / "voice.json"  # whether EREN speaks its answers (Web VO2)
         self.alerts_config = config / "alerts.json"  # whether EREN says alerts aloud (Web VO3)
+        self.quick_config = config / "quick.json"  # the user's quick messages (Web QM-1)
         self.backup_config = config / "backup.json"  # where backups go (M3)
         self.memory = data / "user_memory.json"
         self.forgotten = data / "forgotten.json"  # checksums of forgotten names, for the backups (M3)
@@ -82,8 +83,7 @@ class ExperimentalPaths:
         self.files_root = data / "files"  # folders.json and index.sqlite3
         self.logs = self.runtime / "logs"
         self.protection = self.runtime.parent / "protection"  # sealed records, apart from the data (M3)
-        self.speech = self.runtime.parent / "speech"  # the speech program, apart from the data; only read (Web VO1)
-        self.speaker = self.runtime.parent / "speaker"  # EREN's voice, in the same way (Web VO2)
+        self.speaker = self.runtime.parent / "speaker"  # EREN's voice, apart from the data; only read (Web VO2)
         self.cache = self.runtime / "cache"
         self.backups = self.runtime / "backups"
         self.locks = self.runtime / "locks"
@@ -101,7 +101,7 @@ class ExperimentalPaths:
     def all(self) -> tuple[Path, ...]:
         """Every folder and file path handed out by this object."""
         return (*self._folders, self.settings, self.ai_config, self.obs_config, self.web_config,
-                self.apps_config, self.games_config, self.downloads_config, self.voice_config, self.alerts_config, self.backup_config, self.memory, self.forgotten, self.missions, self.briefing,
+                self.apps_config, self.games_config, self.downloads_config, self.voice_config, self.alerts_config, self.quick_config, self.backup_config, self.memory, self.forgotten, self.missions, self.briefing,
                 self.notifications, self.knowledge, self.experience, self.projects, self.locks / LOCK_NAME)
 
     def require_inside(self, path: Path | str) -> Path:

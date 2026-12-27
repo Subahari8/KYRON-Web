@@ -35,7 +35,7 @@ from tests.eren.fake_windows import applications
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 STORE_PATHS = ("notifications", "knowledge", "experience", "projects", "memory", "missions", "briefing", "files_root", "backups", "forgotten", "backup_config",
-               "apps_config", "web_config", "games_config", "downloads_config", "voice_config", "alerts_config")
+               "apps_config", "web_config", "games_config", "downloads_config", "voice_config", "alerts_config", "quick_config")
 
 
 class Results:
@@ -129,10 +129,10 @@ def test_every_store_has_its_own_explicit_runtime_path(guarded, paths):
         paths.memory, paths.missions, paths.briefing, paths.forgotten, paths.backup_config, paths.notifications, paths.knowledge, paths.experience, paths.projects,
         Path(r"C:\Kyron WorkSpace D-C\Development"),  # where the user's own new code projects go (Web V1); nothing of KYRON is kept there
         paths.experience.with_suffix(".json"),  # the first file of Web E1, taken over once
-        paths.apps_config, paths.web_config, paths.games_config, paths.downloads_config, paths.voice_config, paths.alerts_config,  # Web M5-A, M5-F2, M5-E3, VO2, VO3
+        paths.apps_config, paths.web_config, paths.games_config, paths.downloads_config, paths.voice_config, paths.alerts_config, paths.quick_config,  # Web M5-A, M5-F2, M5-E3, VO2, VO3, QM-1
         paths.backups / "forgotten.json", paths.backups / "forgotten.unfinished",
         paths.runtime.parent / "protection" / "backup-key.sealed",  # beside the runtime folder (M3)
-        paths.runtime.parent / "speech", paths.runtime.parent / "speaker",  # programs that are only read and started (Web VO1, VO2)
+        paths.runtime.parent / "speaker",  # a program that is only read and started (Web VO2)
         paths.files_root / "index.sqlite3", paths.files_root / "folders.json",
         paths.backups / "user_memory.json", paths.backups / "missions.json", paths.backups / "folders.json",
         paths.backups / "user_memory.unfinished", paths.backups / "missions.unfinished", paths.backups / "folders.unfinished",

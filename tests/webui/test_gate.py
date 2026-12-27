@@ -167,29 +167,14 @@ def test_a_page_request_has_no_body(door):
     assert refused(door.admit, "GET", "/", [HOST, length(5)]).status == 400
 
 
-# -- a recording (Web VO1) -------------------------------------------------------------------------
-
-SOUND = "Content-Type", "application/octet-stream"
+# -- no microphone (Web QM-1) ----------------------------------------------------------------------
 
 
-def test_a_recording_may_be_longer_than_a_message_but_only_there(door, key):
-    assert door.admit("POST", "/api/voice", [HOST, ORIGIN, SOUND, key, length(gate.MAX_VOICE)]).length == 336 * 1024
-    assert refused(door.admit, "POST", "/api/voice", [HOST, ORIGIN, SOUND, key, length(gate.MAX_VOICE + 1)]).status == 413
+def test_a_recording_can_be_sent_nowhere(door, key):
+    kind = "Content-Type", "application/octet-stream"
+    assert refused(door.admit, "POST", "/api/voice", [HOST, ORIGIN, kind, key, length()]).status == 404
+    assert refused(door.admit, "POST", "/api/message", [HOST, ORIGIN, kind, key, length()]).status == 415
     assert refused(door.admit, "POST", "/api/message", [HOST, ORIGIN, JSON, key, length(gate.MAX_BODY + 1)]).status == 413
-
-
-def test_a_recording_needs_the_key_the_own_page_and_its_kind(door, key):
-    wrong = ("X-KYRON-Key", "invented")
-    for headers, status in (([HOST, ORIGIN, SOUND, length()], 401), ([HOST, ORIGIN, SOUND, length(), wrong], 401),
-                            ([HOST, SOUND, length(), key], 403), ([HOST, ("Origin", "https://example.com"), SOUND, length(), key], 403),
-                            ([HOST, ORIGIN, JSON, length(), key], 415), ([HOST, ORIGIN, SOUND, key], 411)):
-        assert refused(door.admit, "POST", "/api/voice", headers).status == status
-
-
-@pytest.mark.parametrize("body, status", [(b"", 400), (b"abc", 400), (b"ab" * (gate.MAX_VOICE // 2 + 1), 413)],
-                         ids=["empty", "half", "long"])
-def test_a_recording_has_whole_samples(door, body, status):
-    assert refused(door.sound, body).status == status and door.sound(b"abcd") == b"abcd"
 
 
 # -- the code and the key --------------------------------------------------------------------------

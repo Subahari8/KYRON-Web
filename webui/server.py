@@ -53,7 +53,7 @@ _WORDS = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 
           405: "Method Not Allowed", 411: "Length Required", 413: "Content Too Large", 415: "Unsupported Media Type",
           500: "Internal Server Error", 503: "Service Unavailable"}
 _ALWAYS = ("Connection: close", "Cache-Control: no-store", "X-Content-Type-Options: nosniff", "Referrer-Policy: no-referrer",
-           "Cross-Origin-Opener-Policy: same-origin")
+           "Cross-Origin-Opener-Policy: same-origin", "Permissions-Policy: microphone=(), camera=()")
 _HEADERS = (*_ALWAYS, "X-Frame-Options: DENY", "Cross-Origin-Resource-Policy: same-origin",
             "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
             "img-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; "
@@ -292,8 +292,6 @@ class LocalServer:
     def _result(self, client: _Connection, route: Route, body: bytes) -> _Content:
         if route in self._files:
             return self._files[route]
-        if route is Route.VOICE:
-            return _json(self._messages.hear(self._gate.sound(body)))
         value = self._gate.value(route, body)
         if route is Route.CANCEL:
             return _json({"stopped": self._messages.cancel(value)})
@@ -315,8 +313,8 @@ class LocalServer:
             return self._galaxy(route, value)
         if route is Route.EXPERIENCE:
             return self._experience(value)
-        if route is Route.CODE:
-            return self._code(value)
+        if route in (Route.CODE, Route.QUICK):
+            return self._do(self._messages.code if route is Route.CODE else self._messages.quick, value)
         if route is Route.HEALTH:
             if value not in ("show", "check"):
                 raise Refused(400, "The content is not as expected.")
@@ -347,9 +345,9 @@ class LocalServer:
             raise Refused(404, "There is nothing here.")
         return found if file else _Content(found.kind, found.body, _editor_page_headers())
 
-    def _code(self, value: str) -> _Content:
+    def _do(self, do: Callable[[str], dict[str, object]], value: str) -> _Content:
         try:
-            return _json(self._messages.code(value))
+            return _json(do(value))
         except ValueError:
             raise Refused(400, "The content is not as expected.") from None
 

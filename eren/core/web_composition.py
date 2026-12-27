@@ -37,6 +37,7 @@ from eren.core.web_downloads import DownloadControl
 from eren.core.web_experience import Experience, ExperienceControl
 from eren.core.web_facade import WebFacade
 from eren.core.web_files import FileControl
+from eren.core.web_guess import Guesser
 from eren.core.web_health import Health, Parts
 from eren.core.web_interrupted import Interrupted
 from eren.core.web_keeper import KeeperControl
@@ -45,6 +46,7 @@ from eren.core.web_code import CodeControl
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import Notifications
 from eren.core.web_power import PowerControl
+from eren.core.web_quick import QuickMessages
 from eren.core.web_research import Research
 from eren.core.web_sound import SoundControl
 from eren.core.web_steps import StepControl
@@ -72,7 +74,6 @@ from eren.learning.extract import Learner
 from eren.learning.monitor import Monitor
 from eren.memory.user_memory import UserMemory
 from eren.voice.alerts import Alerts
-from eren.voice.listening import Listening
 from eren.voice.speaking import Speaking
 from shared.configuration.experimental_paths import ExperimentalPaths
 from shared.configuration.original_guard import PathIsolationError, guard_is_active
@@ -80,6 +81,7 @@ from shared.storage.downloads import DownloadSettingStore
 from shared.storage.experience import ExperienceStore
 from shared.storage.knowledge import KnowledgeStore
 from shared.storage.projects import ProjectStore
+from shared.storage.quick import QuickStore
 from shared.storage.file_index import FileIndex
 from shared.storage.games import GameListStore
 from shared.storage.notifications import NotificationStore
@@ -151,14 +153,9 @@ def create_games(own_list: Path, system: SystemState) -> GameWatch:
     return GameWatch(GameListStore(own_list), system.values)
 
 
-def create_voice(folder: Path, gaming: Callable[[], bool]) -> Listening:
-    """Return what understands recordings. A test replaces this function, so that none starts the real program."""
-    return Listening(folder, gaming=gaming)
-
-
 def create_speaking(folder: Path, setting: Path, gaming: Callable[[], bool]) -> Speaking:
     """Return EREN's voice. A test replaces this function, so that none starts the real program."""
-    return Speaking(folder, VoiceSettingStore(setting), gaming=gaming)
+    return Speaking(folder, VoiceSettingStore(setting, otherwise=True), gaming=gaming)
 
 
 def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
@@ -194,6 +191,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     own_games = _required(paths, planned, "games_config")
     sorting = _required(paths, planned, "downloads_config")
     voice_setting = _required(paths, planned, "voice_config")
+    quick = _required(paths, planned, "quick_config")
     alert_setting = _required(paths, planned, "alerts_config")
     protected = protected_files(paths)  # so that no crash and no recovery brings deleted data back
     paths.verify()
@@ -226,7 +224,6 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     apps = AppControl(applications, manager, sites)
     system = create_system()
     modes = ModeControl(system, apps.answer, runtime, games=create_games(own_games, system), notes=centre)
-    voice = create_voice(paths.speech, lambda: modes.mode == GAMING)
     speaking = create_speaking(paths.speaker, voice_setting, lambda: modes.mode == GAMING)
     file_control = FileControl(workspace_files, manager)
     own_space = KeeperControl(keeper, galaxy, workspace_files, file_control, manager, chat, gaming=lambda: modes.mode == GAMING,
@@ -251,10 +248,11 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
                                   gaming=lambda: modes.mode == GAMING),
         modes=modes,
         interrupted=Interrupted(manager),
-        voice=voice,
         speaking=speaking,
+        quick=QuickMessages(QuickStore(quick)),
+        guesser=Guesser(chat, lambda: modes.mode == GAMING),
         alerts=Alerts(centre, VoiceSettingStore(alert_setting), speaking, gaming=lambda: modes.mode == GAMING),
-        health=Health(Parts(chat, lambda: modes.mode == GAMING, voice.problem, speaking.problem, apps.view,
+        health=Health(Parts(chat, lambda: modes.mode == GAMING, speaking.problem, apps.view,
                             lambda: str(centre.view()["problem"]), memory, missions)),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),

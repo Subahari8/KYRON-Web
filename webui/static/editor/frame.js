@@ -99,6 +99,12 @@ require(["vs/editor/editor.main"], () => {
   });
   editor.onDidChangeCursorPosition(where);
   addEventListener("keydown", event => { // before the editor sees them
+    if (event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey && /^Digit[1-9]$/.test(event.code)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!event.repeat) tell({is: "way", number: Number(event.code[5])});
+      return;
+    }
     if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
     const wish = {s: "save", k: "talk"}[event.key.toLowerCase()];
     if (!wish) return;

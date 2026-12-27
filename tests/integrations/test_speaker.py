@@ -116,7 +116,20 @@ def test_a_failure_during_a_sentence_is_told(make, monkeypatch, how):
 def test_it_ends_with_kyron(make):
     place = make()
     place.speaker.start()
-    assert place.speaker._job  # the same job as that of the speech program, whose crash test covers it
+    assert place.speaker._job
+
+
+def test_it_ends_with_kyron_even_after_a_crash():
+    script = ("import os, subprocess, sys\nfrom integrations.speech import speaker\n"
+              "process = subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(60)'])\n"
+              "speaker._own_job(process)\nprint(process.pid, flush=True)\nos._exit(9)\n")
+    ended = subprocess.run([sys.executable, "-B", "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    number = int(ended.stdout)
+    end = time.monotonic() + 5
+    while time.monotonic() < end and f'"{number}"' in subprocess.run(
+            ["tasklist", "/fi", f"PID eq {number}", "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=30).stdout:
+        time.sleep(0.1)
+    assert ended.returncode == 9 and time.monotonic() < end
 
 
 def test_automated_tests_start_no_real_program(monkeypatch, tmp_path):
