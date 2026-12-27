@@ -85,3 +85,25 @@ def test_a_repair_keeps_only_the_last_try_and_no_place_of_the_disk():
     for number in range(3):
         messages = p.repair(messages, f"print({number}\n", 'File "C:\\Kyron WorkSpace D-C\\Development\\EREN programs\\.try\\main.py", line 1\nSyntaxError: x')
     assert len(messages) == 4 and "print(2" in messages[2].content and "print(1" not in str(messages) and "WorkSpace" not in messages[3].content and "main.py" in messages[3].content
+
+
+LOOP = """class Game:
+    def __init__(self, root):
+        self.root = root
+        self.loop()
+
+    def loop(self):
+        self.root.after(100, self.loop)
+
+    def new_game(self):
+        {0}
+        self.loop()
+"""
+
+
+def test_a_loop_that_a_button_can_start_twice_is_doubtful():
+    assert "new_game() starts loop()" in p.doubtful(LOOP.format("self.points = 0"))
+    for fine in ("self.root.after_cancel(self.number)", "if self.running: return"):
+        assert p.doubtful(LOOP.format(fine)) == ""
+    assert p.doubtful("print(1)") == "" == p.doubtful("print(") and p.doubtful(LOOP.split("    def new_game")[0]) == ""
+    assert "start() starts tick()" in p.doubtful("def tick():\n    r.after(1000, tick)\ndef start():\n    tick()\n")

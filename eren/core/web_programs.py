@@ -25,10 +25,12 @@ from eren.ai import programs as ai_words
 from eren.ai.programs import ProgramPlan
 from eren.ai.provider import Message
 from eren.ai.web import Asked
-from eren.conversation.programs import more_about_it, perhaps_a_change, understand
+from eren.conversation.control import divide
+from eren.conversation.programs import about_existing, more_about_it, perhaps_a_change, understand
 from eren.core.contracts import ResultStatus
 from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer
 from eren.core.web_code import CodeControl
+from eren.core.web_steps import is_step, judge
 from eren.engines.code import CodeProblem
 from eren.engines.code_runs import RUN, TRY, CodeRuns
 from eren.engines.programs import Programs
@@ -63,6 +65,8 @@ SILENT = "It ended without writing anything."
 NOT_STARTED = "It is in Develop. Press Run there to start it."
 FAILED_NEW = "I tried {tries} times, and it still ends with an error ({why}), so I kept nothing. Please describe it in a simpler way or in smaller steps."
 FAILED_CHANGE = "I tried {tries} times, and it still ends with an error ({why}). \"{name}\" is as it was before."
+ANOTHER = "You have \"{name}\" already, and this will be a second one. To change the first one, say no, and then for example: change {name}: ...\n"
+NOT_MINE = "I can change only programs that I have written myself, and this file belongs to a project of your own. If you want a program like it, tell me what it shall do."
 NO_AI = "The local AI that writes code cannot be used now, so nothing was written. Please check my health in System."
 TOO_LONG = "The program became too long for the free AI on this computer, so nothing was kept. Please ask for something smaller."
 STOPPED = "I stopped. Nothing was changed."
@@ -153,9 +157,13 @@ class ProgramControl:
                     return self._begin(lambda: self._planned(f"{question.wish}. {more}"))
                 return self._begin(lambda: self._change(question.name, more))
         wish = understand(text)
-        if wish is None:
-            return None
         try:
+            if not judge(text) and divide(text, is_step)[1] and (wish is None or wish.what in ("new", "change") and wish.text):  # not "delete the file" or other commands
+                existing = about_existing(text, self._store.names())
+                if existing is not None and (existing[0] or wish is None):
+                    return self._change_existing(*existing)
+            if wish is None:
+                return None
             if wish.what == "new":
                 return self._begin(lambda: self._planned(wish.text))
             if wish.what == "list":
@@ -163,6 +171,8 @@ class ProgramControl:
             if wish.what == "start":
                 return self._start_named(wish.text)
             name = self._meant()
+            if not name and wish.what != "back" and self._store.foreign_file():
+                return _no(NOT_MINE, "not mine")
             if not name:
                 names = self._store.names()
                 return _no(WHICH.format(name=names[0]), "which program") if names and wish.what != "back" else None
@@ -183,14 +193,31 @@ class ProgramControl:
             self._question = _Question(self._clock(), what, name=last[0])
         return _said(CHANGE.format(name=last[0], what=what), "question: change")
 
+    def looked(self) -> None:
+        """The user has opened a file in Develop: if it is a program of EREN, "add a button" can mean it from now on."""
+        try:
+            name = self._store.present()
+        except CodeProblem:
+            return
+        if name:
+            with self._guard:
+                self._last = name, self._clock()
+
     # -- the parts, on the request worker --------------------------------------------------------------------------
 
     def _meant(self) -> str:
         """The program that "it" means: the one in Develop, otherwise the one written last."""
         with self._guard:
             last = self._last
-        now = self._store.present()
+        now = self._store.adopt() or self._store.present()
         return now or (last[0] if last is not None and last[0] in self._store.names() else "")
+
+    def _change_existing(self, name: str, what: str) -> AppAnswer | Job | None:
+        """The user speaks of a program that is there already."""
+        name = name or self._meant()
+        if name:
+            return self._begin(lambda: self._change(name, what))
+        return _no(NOT_MINE, "not mine") if self._store.foreign_file() else None
 
     def _begin(self, job: Job) -> AppAnswer | Job:
         if self._gaming():
@@ -269,7 +296,7 @@ class ProgramControl:
             return _no(TOO_LARGE, "too large")
         with self._guard:
             self._question = _Question(self._clock(), wish, plan)
-        return _said(PLAN.format(name=plan.name, does="\n".join(f"• {one}" for one in plan.does), more=FILES if plan.needs == "files of the user" else LOCKED if plan.needs in NOT_POSSIBLE else ""), "question: plan")
+        return _said(PLAN.format(name=plan.name, does="\n".join(f"• {one}" for one in plan.does), more=(ANOTHER.format(name=plan.name) if plan.name.casefold() in (one.casefold() for one in self._store.names()) else "") + (FILES if plan.needs == "files of the user" else LOCKED if plan.needs in NOT_POSSIBLE else "")), "question: plan")
 
     def _build(self, question: _Question) -> AppAnswer:
         plan = question.plan
@@ -299,7 +326,7 @@ class ProgramControl:
         assert self._ai is not None
         if not self._runs.stop_locked():
             return "", 0, _no(FOREIGN_RUNS, "running")
-        why = ""
+        why, good = "", None  # a version that runs, but could be better: it is asked for once, and kept if nothing better comes
         for number in range(1, TRIES + 1):
             self._tell(f"Writing it ({number} of {TRIES})" if number == 1 else f"Repairing it ({number} of {TRIES})")
             asked, answer = self._ai.write(messages, lambda: not self._gaming())
@@ -321,6 +348,10 @@ class ProgramControl:
                 tried = self._runs.tried
                 if self._stop.is_set():
                     return "", number, AppAnswer(ResultStatus.UNSUPPORTED, STOPPED, "stopped")
+                if tried.good and done.status is ResultStatus.COMPLETED and good is None and number < TRIES and (wrong := ai_words.doubtful(code)):
+                    good = code, number, tried
+                    messages = ai_words.repair(messages, code, wrong)
+                    continue
                 if tried.good and done.status is ResultStatus.COMPLETED:
                     _LOGGER.info("A program was written after %d tries.", number)
                     return code, number, None
@@ -329,6 +360,9 @@ class ProgramControl:
                 wrong = tried.wrong
             why = _kind(wrong)
             messages = ai_words.repair(messages, code, wrong)
+        if good is not None:
+            self._runs.tried = good[2]
+            return good[0], good[1], None
         _LOGGER.info("A program was given up after %d tries.", TRIES)
         return "", TRIES, AppAnswer(ResultStatus.ERROR, failed.format(tries=TRIES, why=why, name=name), "given up")
 

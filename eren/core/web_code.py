@@ -58,6 +58,8 @@ class ProgramView(Protocol):
 
     def do(self, word: str) -> dict[str, object]: ...
 
+    def looked(self) -> None: ...
+
 
 class CodeControl:
     """What the page and the conversation may do with the user's code projects."""
@@ -341,6 +343,8 @@ class CodeControl:
                 return asdict(projects.read(key))
             if word == "now":
                 projects.shown(key)
+                if self.programs is not None:
+                    self.programs.looked()
                 return {}
             if word == "check" and self._runs is not None:
                 self._runs.check(key)

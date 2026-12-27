@@ -67,6 +67,23 @@ class Programs:
         """Return the program that the user looks at or has used last, or an empty text."""
         return self._projects.program_now()
 
+    def foreign_file(self) -> bool:
+        """Whether the user looks at a file that is no program of EREN."""
+        file = self._projects.present()[1]
+        return bool(file) and not self.present()
+
+    def adopt(self) -> str:
+        """Give a single Python file that lies directly in ``EREN programs``, as EREN wrote them before Web V3, a folder of its own; return its name.
+
+        The file itself stays where it is. An empty text: the user does not look at such a file.
+        """
+        file = self._projects.present()[1]
+        if not file or not self._projects.is_ours(file) or self._projects.lock_folder(file) is not None or not self._projects.way(file).lower().endswith(".py"):
+            return ""
+        name = self.free_name(Path(self._projects.way(file)).stem.replace("_", " "))
+        self.keep(name, self._projects.read(file).text, "The first version")
+        return name
+
     def free_name(self, wanted: str) -> str:
         """Return a name for a new program that nothing has yet."""
         words = " ".join(re.sub(r"[^A-Za-z0-9 _-]+", " ", wanted).split())[:40].strip(" .-_") or "program"

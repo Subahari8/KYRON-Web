@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from eren.conversation.programs import ProgramWish, more_about_it, perhaps_a_change, understand
+from eren.conversation.programs import ProgramWish, about_existing, more_about_it, perhaps_a_change, understand
 from eren.core.web_steps import judge
 
 
@@ -44,3 +44,31 @@ def test_what_could_be_a_complaint(text, about):
 @pytest.mark.parametrize("text, more", [("yes but with four colours", "four colours"), ("no, make it blue", "make it blue"), ("yes please", ""), ("ok go ahead please", ""), ("yes", ""), ("mute", "")])
 def test_what_is_added_to_a_plan(text, more):
     assert more_about_it(text) == more
+
+
+NAMES = ("snake game", "snake game 2", "photo list", "calculator")
+
+
+@pytest.mark.parametrize("text, name", [
+    ("make a New Game button in snake game", "snake game"), ("add new game button in Snake Game", "snake game"), ("in snake game 2 add a new game button", "snake game 2"), ("the snake game is too fast", "snake game"),
+    ("i need a new game button for the snake game", "snake game"), ("open snake game and add new game button", "snake game"), ("change the snake game: add a button", "snake game"),
+    ("create a pause button for the calculator", "calculator"), ("create new game button for this game", ""), ("can you add a new game button to the game", ""), ("add a restart button to main.py", ""),
+    ("the game needs a new game button", ""), ("update main.py with a new game button", ""), ("add a button in this file", "")])
+def test_a_program_that_is_there_already_is_changed_and_no_new_one_is_made(text, name):
+    assert about_existing(text, NAMES) == (name, text) and judge(text) == ""
+
+
+@pytest.mark.parametrize("text", ["make a snake game", "make a new snake game with two players", "make another snake game", "make a calculator with a clear button", "make a game that has a pause button", "make a new game"])
+def test_a_new_one_stays_a_new_one(text):
+    assert about_existing(text, NAMES) is None and understand(text).what == "new"
+
+
+@pytest.mark.parametrize("text", ["open the calculator", "start the program snake game", "how do i play the snake game", "what is in this file", "make a video about the snake game", "write a poem about this game",
+                                  "show my files", "i love this game", "mute", "delete the snake game", "is the snake game good?", "open the app", ""])
+def test_what_changes_nothing(text):
+    assert about_existing(text, NAMES) is None
+
+
+@pytest.mark.parametrize("text", ["add new game button", "make a new game button", "create a new game button", "i want a restart button"])
+def test_a_part_alone_is_no_program_but_must_be_asked(text):
+    assert understand(text) is None and about_existing(text, NAMES) is None and perhaps_a_change(text)

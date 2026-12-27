@@ -38,7 +38,9 @@ _RULES = """You write small, complete Python 3.12 programs for a person who cann
 - The program is locked in and sees no other folder of the computer. Never use tkinter.filedialog, os.startfile or os.system, and never ask for a folder or a path.
 - Files of the person, such as photos, are copies in the folder "files". Read them from there at the start by itself. If it is empty, show: Press "Give it files" in KYRON, then start me again. Compare endings in lower case, because .JPG is common. Never delete these files.
 - Do exactly what the wish says: its numbers, names and order. In a quiz mix the places of the right answers.
-- In a game on a field, such as snake, keep every position (player and food) as a column and a row number, choose random ones the same way, and multiply by the size of a cell only for drawing. Draw everything again in every step, also the food. After the end, a key or a button starts a new game.
+- In a game on a field, such as snake, keep every position (player and food) as a column and a row number, choose random ones the same way, and multiply by the size of a cell only for drawing. Draw everything again in every step, also the food. After the end, a button starts a new game.
+- Whatever starts something again (new game, reset, start) must bring back everything: positions, points and also every key that was unbound with unbind(). Better never unbind keys, but keep a flag
+  such as self.running and look at it. Keep the number that after() returns and call after_cancel() with it before a loop is started again, otherwise two loops run and everything gets twice as fast.
 - Think of every import, and check that every name you use is defined."""
 _NOT_ALLOWED = {**dict.fromkeys(("socket", "ssl", "http", "urllib", "ftplib", "smtplib", "imaplib", "poplib", "xmlrpc", "socketserver", "webbrowser"), "It has no internet."),
                 **dict.fromkeys(("subprocess", "multiprocessing", "ctypes", "winreg", "_winapi", "msvcrt"), "It cannot use other programs or Windows itself.")}
@@ -57,6 +59,7 @@ _PROMISE = re.compile(r"\b(?:browse|any folder|(?:choose|select|pick|open|enter)
 _BLOCK = re.compile(r"```(?:python|py)?[ \t]*\r?\n(.*?)(?:```|\Z)", re.DOTALL | re.IGNORECASE)
 _OS_STARTS = frozenset(("startfile", "system", "popen", "execv", "execl", "spawnl", "spawnv"))
 _READS_FILES = re.compile(r"""["']\.?/?files\b""")
+_LOOKS_FIRST = re.compile(r"\bif (?:not )?(?:self\.)?\w*(?:running|active|started|playing|going|counting|busy)\b", re.IGNORECASE)
 _PLACE = re.compile(r'File "[^"\n]*[\\/]([^"\\/\n]+)"')
 
 
@@ -113,7 +116,7 @@ def change(code: str, wish: str, does: tuple[str, ...], what: str, trouble: str 
     more = f"\nThe last time it ended with this error:\n{trouble[-900:]}\n" if trouble else ""
     about = f"The program was made for this wish: {wish}\n" if wish else ""
     return [Message("system", _RULES), Message("user", f"{about}This is the present program:\n```python\n{code.rstrip()}\n```\n{more}The person now says: {what}\n\n"
-            "Find the reason in the code first. Then write the whole program again with exactly this put right, and leave everything else as it is.")]
+            "Find the reason in the code first. Then write the whole program again with exactly this put right, and leave everything else as it is. Check also what the new part touches: does everything still work the second time?")]
 
 
 def repair(messages: list[Message], code: str, wrong: str) -> list[Message]:
@@ -173,6 +176,29 @@ def misses_files(wish: str, code: str) -> str:
     if ".endswith(" in code and ".lower()" not in code and ".casefold()" not in code:
         return "Files that end with .JPG are not found. Compare endings with name.lower().endswith(...)."
     return ""
+
+
+def doubtful(code: str) -> str:
+    """Return what probably goes wrong later although the program runs, or an empty text: a loop with ``after()`` that a button can start a second time."""
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return ""
+    if "after_cancel" in code or _LOOKS_FIRST.search(code):
+        return ""
+    makers = [one for one in ast.walk(tree) if isinstance(one, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    loops = {one.name for one in makers if any(isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == "after" and any(
+        _name_of(given) == one.name for given in call.args) for call in ast.walk(one))}
+    for one in makers:
+        for call in ast.walk(one):
+            if isinstance(call, ast.Call) and (name := _name_of(call.func)) in loops and one.name not in ("__init__", name, "main"):
+                return (f"{one.name}() starts {name}() while an earlier {name}() may still be running. Then two loops run, and everything gets twice as fast. Keep the number that after() returns, "
+                        "start it with None, and call after_cancel() with it before the loop is started again.")
+    return ""
+
+
+def _name_of(node: ast.AST) -> str:
+    return node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else ""
 
 
 def _line(text: str) -> str:

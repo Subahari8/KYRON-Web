@@ -327,3 +327,69 @@ def test_a_change_right_after_the_start_still_tries_the_new_version(made, monkey
     made.written("import time\nprint('on', flush=True)\ntime.sleep(60)")
     made.ai.codes = ["print(undefined)", "print('good')"]
     assert "after 2 tries" in made.say("change it: end at once").message and made.text() == "print('good')\n"
+
+
+def test_the_owners_sentence_changes_the_program_that_is_there(made):
+    """2026-12-27: "make a New Game button in snake game" had made a second game."""
+    made.ai.plan["name"] = "snake game"
+    made.written()
+    made.ai.codes = ["print('with a button')"]
+    changed = made.say("make a New Game button in snake game")
+    assert changed.reason == "ready" and "I have changed \"snake game\"" in changed.message and made.text("snake game") == "print('with a button')\n"
+    assert made.eren._writer._store.names() == ("snake game",) and "New Game button" in made.ai.told[-1][1].content and JOKE in made.ai.told[-1][1].content
+
+
+def test_the_program_that_is_open_in_develop_is_meant_also_after_a_restart(made):
+    made.written()
+    made.eren._writer._last = None  # as after a restart
+    asked = "Shall I change \"joke box\""
+    assert asked not in made.say("add a new game button").message
+    made.eren.code(f"now {made.view()['key']}")  # the user opens it in Develop
+    made.ai.codes = ["print('with a button')"]
+    assert asked in made.say("add a pause button").message and made.say("yes").reason == "ready" and made.text() == "print('with a button')\n"
+    assert made.say("add a second button to this program").reason == "ready"
+
+
+def test_a_second_program_with_the_same_name_is_told_before(made):
+    made.written()
+    plan = made.say(WISH)
+    assert "You have \"joke box\" already" in plan.message
+    made.say("no")
+
+
+def test_a_file_of_the_users_own_project_is_not_changed_and_that_is_said(made, tmp_path):
+    (tmp_path / "game").mkdir()
+    (tmp_path / "game" / "main.py").write_text("print(1)")
+    projects = made.eren._code._projects
+    projects.shown(projects.find(projects.add(str(tmp_path / "game")), "main.py")[0])
+    assert made.say("add a button to main.py").message == w.NOT_MINE == made.say("change it: add a button").message
+    assert (tmp_path / "game" / "main.py").read_text() == "print(1)" and made.ai.told == []
+
+
+def test_an_older_single_file_of_eren_gets_a_folder_and_can_be_changed(made):
+    projects = made.eren._code._projects
+    place = projects.programs_place(make=True)
+    (place / "shows_random_joke.py").write_text(JOKE + "\n")
+    projects.shown(projects.find(projects.present()[0], "shows_random_joke.py")[0])
+    made.ai.codes = ["print('two')"]
+    assert made.say("change it: show two jokes").reason == "ready" and made.text("shows random joke") == "print('two')\n" and (place / "shows_random_joke.py").read_text() == JOKE + "\n"
+    made.say("go back")
+    assert made.text("shows random joke") == JOKE + "\n"
+
+
+DOUBTFUL = "import tkinter as tk\nr = tk.Tk()\ndef tick():\n    r.after(100, tick)\ndef start():\n    tick()\ntk.Button(r, text='Start', command=start).pack()\nr.mainloop()\n# {0}"
+
+
+def test_a_doubtful_version_is_improved_once_and_otherwise_kept(made):
+    done = made.written(DOUBTFUL.format("one"), DOUBTFUL.format("two"), JOKE)
+    assert "after 2 tries" in done.message and "two" in made.text() and "twice as fast" in made.ai.told[1][-1].content and len(made.ai.told) == 2
+    made.ai.codes = [DOUBTFUL.format("three"), "print(undefined)"]
+    kept = made.say("change it: make it better")
+    assert kept.reason == "ready" and w.WINDOW in kept.message and "three" in made.text()  # it runs, and nothing better came
+
+
+@pytest.mark.parametrize("text", ["open main.py at line 1 and then check my code", "mute and show my windows"])
+def test_known_commands_come_first(made, text):
+    made.written()
+    told = len(made.ai.told)
+    assert made.say(text).kind == "steps" and len(made.ai.told) == told
