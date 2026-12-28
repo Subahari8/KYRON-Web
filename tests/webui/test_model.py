@@ -31,6 +31,7 @@ def test_kyron_starts_its_own_ollama_answers_and_takes_it_down_again(runtime):
     passes(ABSENT + r'''
 from tests.eren.core.test_web_composition import ask
 core = startup.start()
+core.eren.talk(True)  # the user has chosen to talk with the AI (IX-4)
 assert is_now(core, "ready") and factory.starts == 1
 assert ask(core.eren, "tell me something nice").message == "hi"
 report = core.stop()
@@ -46,6 +47,7 @@ def test_an_independent_ollama_and_its_models_survive_the_stop(runtime):
 from tests.eren.core.test_web_composition import ask
 fake.loaded["another:1b"] = "24h"
 core = startup.start()
+core.eren.talk(True)  # the user has chosen to talk with the AI (IX-4)
 assert is_now(core, "available") and ask(core.eren, "tell me something nice").message == "hi" and is_now(core, "ready")
 report = core.stop()
 assert report.eren_finished and factory.starts == 0 and set(fake.loaded) == {"another:1b", web.CHAT_MODEL}
@@ -58,6 +60,7 @@ everything_released()''', runtime)
 def test_the_stop_during_an_answer_is_quick_and_controlled(runtime, own):
     passes((ABSENT if own else RUNNING) + f"own = {own}" + r'''
 core = startup.start()
+core.eren.talk(True)  # the user has chosen to talk with the AI (IX-4)
 assert is_now(core, "ready" if own else "available")
 fake.chat_gate = threading.Event()
 core.eren.submit(ErenRequest("tell me a long story"))

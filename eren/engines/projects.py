@@ -84,6 +84,11 @@ class UserProjects:
         return tuple(sorted((one for one in all_.cards if one.steps or one.goal or one.files or not (one.programs or one.folders) or
                              there & {*(f"program:{name}" for name in one.programs), *(f"folder:{folder}" for folder in one.folders)}), key=lambda one: -one.used))
 
+    def kept(self) -> int:
+        """Return how many projects are kept; looks for nothing new and saves nothing."""
+        with self._guard:
+            return len(self._load().cards)
+
     def present(self) -> Card | None:
         """Return the project on which the user works."""
         with self._guard:
@@ -137,11 +142,11 @@ class UserProjects:
 
     # -- changing ------------------------------------------------------------------------------------------------------
 
-    def add(self, name: str, goal: str = "", steps: tuple[PlanStep, ...] = ()) -> Card:
+    def add(self, name: str, goal: str = "", steps: tuple[PlanStep, ...] = (), *, kind: str = "", footage: tuple[str, ...] = ()) -> Card:
         """Make a project; it is the present one then."""
         with self._guard:
             all_ = self._synced()
-            made = self._new(all_, self._free_name(all_, name), goal=goal[:LONGEST_GOAL], steps=steps, history=(Event(self._now(), "Project begun"),))
+            made = self._new(all_, self._free_name(all_, name), goal=goal[:LONGEST_GOAL], steps=steps, kind=kind, footage=footage, history=(Event(self._now(), "Project begun"),))
             self._save(replace(all_, cards=(*all_.cards, made), present=made.number, last=made.number))
             return made
 
@@ -172,10 +177,11 @@ class UserProjects:
         """Mark a project, or take the mark away."""
         return self._change(number, "", favourite=yes)
 
-    def set_plan(self, number: int, steps: tuple[PlanStep, ...], goal: str | None = None) -> Card | None:
+    def set_plan(self, number: int, steps: tuple[PlanStep, ...], goal: str | None = None, *, kind: str | None = None, footage: tuple[str, ...] | None = None) -> Card | None:
         """Give a project another plan, or none."""
         card = self.card(number)
-        return self._change(number, ("Plan changed" if card is not None and card.steps else "Plan made") if steps else "Plan deleted", steps=steps, goal=goal[:LONGEST_GOAL] if goal is not None else card.goal if card is not None else "")
+        return self._change(number, ("Plan changed" if card is not None and card.steps else "Plan made") if steps else "Plan deleted", steps=steps, goal=goal[:LONGEST_GOAL] if goal is not None else card.goal if card is not None else "",
+                            **({"kind": kind} if kind is not None else {}), **({"footage": footage} if footage is not None else {}))
 
     def set_step(self, number: int, step: int, state: str) -> Card | None:
         """The user says that a step is done, left out or open; ``step`` counts from 1."""

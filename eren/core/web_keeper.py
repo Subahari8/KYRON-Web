@@ -50,7 +50,7 @@ FORM = {"type": "object", "properties": {
 
 NOT_THERE = "The Shared Workspace (E:\\Shared Workspace) is not there now, so nothing was done."
 NOTHING_NEW = "There is nothing new in the Shared Workspace."
-GAMING = "Gaming Mode is on, so I look at your files after the game. Please say \"take my shared files\" again then."
+GAMING = "My AI model rests now, so that your game or editing program has the graphics card. I look at your files later: please say \"take my shared files\" again then."
 STOPPED = "You stopped me. Nothing more was taken over; your originals are where they were."
 DECLINED = "All right, nothing was changed."
 LEFT_THERE = "All right, {files} not taken over. Your originals stay in the Shared Workspace."

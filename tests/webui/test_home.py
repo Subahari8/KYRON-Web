@@ -76,19 +76,21 @@ def test_a_page_that_opens_later_does_not_jump(site, brave):  # noqa: F811
 
 def test_the_briefing_is_asked_for_and_shown_with_yes_and_no(brave, site):  # noqa: F811
     def greets() -> int:
+        site.eren.offer("Yes", "No")
         finish(site, result(900, "Good morning. KYRON is ready.\nCan we switch to Record for step 2: <b>x</b>? Please answer yes or no."))
         return 900
     site.eren.greets = greets
     tab = brave.tab(site.link())
     tab.until("document.body.classList.contains('open')")
-    assert "Good morning." in tab.text("talk") and "<b>x</b>" in tab.text("talk")
-    assert tab.run("[...document.querySelectorAll('#talk li:last-child button')].map(e => e.textContent)") == ["Yes", "No"]
+    assert "Good morning." in tab.text("talk") and "<b>x</b>" in tab.text("talk") and "yes or no" not in tab.text("talk")
+    assert tab.run("[...document.querySelectorAll('#choices button')].map(e => e.textContent)") == ["Yes", "No"]
     assert site.eren.asked_home.count("hello") == 1
 
 
 @pytest.mark.parametrize("answers", [False, True])
 def test_the_briefing_is_spoken_at_the_first_click_unless_it_answers(brave, site, answers, monkeypatch):  # noqa: F811
     def greets() -> int:
+        site.eren.offer("Yes", "No")
         finish(site, result(900, "Good morning. Can we switch to Record? Please answer yes or no."))
         return 900
     site.eren.greets, site.eren.voice, site.eren.sounds = greets, True, {}
@@ -97,10 +99,10 @@ def test_the_briefing_is_spoken_at_the_first_click_unless_it_answers(brave, site
     site.eren.speaks, site.eren.speaking_problem = lambda: True, lambda: ""
     tab = brave.tab(site.link())
     monkeypatch.setattr(tab, "run", lambda script: tab.ask("Runtime.evaluate", expression=script, returnByValue=True)["result"].get("value"))  # only looks: this is no action of the user
-    tab.until("document.querySelectorAll('#talk li:last-child button').length === 2", 30)
+    tab.until("document.querySelectorAll('#choices button').length === 2", 30)
     time.sleep(0.4)
     assert asked == []  # Brave allows no sound before
-    where = tab.run("(() => { const b = (" + ("document.querySelector('#talk li:last-child button')" if answers else "document.getElementById('h-talk')") + ").getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()")
+    where = tab.run("(() => { const b = (" + ("document.querySelector('#choices button')" if answers else "document.getElementById('h-talk')") + ").getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()")
     for kind in ("mousePressed", "mouseReleased"):
         tab.ask("Input.dispatchMouseEvent", type=kind, x=where[0], y=where[1], button="left", clickCount=1)
     if answers:

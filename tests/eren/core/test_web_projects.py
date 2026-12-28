@@ -12,6 +12,7 @@ import pytest
 
 from eren.conversation.projects import ProjectWish, understand
 from eren.core import web_composition
+from eren.core.web_offers import offers
 from eren.core import web_projects as w
 from eren.core.contracts import ResultStatus
 from eren.engines.knowledge import SystemKnowledge
@@ -105,7 +106,7 @@ def test_a_file_is_added_by_its_number_and_no_button_is_offered_that_cannot_work
     made.eren.home("projects new Birds")
     made.eren.home("at " + json.dumps({"place": "projects", "tab": "galaxy", "folder": "", "item": 0}))
     for words in ("show them", "add this to my project"):
-        assert made.eren.offers(made.say(words).message) == ("Go to learn",)
+        assert offers(made.say(words).message) == ("Go to learn",)
     key = made.eren.knowledge("Images")["lines"][0]["key"]
     assert "I have added \"zebrafinch.png\"" in view(made, f"link 1 {key}")["told"] and "already" in view(made, f"link 1 {key}")["told"]
     assert view(made, "link 1 999999")["told"] == w.NOTHING_CHOSEN
@@ -206,7 +207,7 @@ def test_opening_never_changes_a_program(made):
         made.say(words)
         made.say("no")
     assert everything(made.place) == before and len(made.ai.told) == asked
-    assert made.eren.offers(made.say("show my projects").message) == ("Open project Record snake game", "Open project snake game")
+    assert offers(made.say("show my projects").message) == ("Open project Record snake game", "Open project snake game")
     assert "Your projects:" in made.say("open project").message
 
 

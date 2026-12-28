@@ -81,7 +81,7 @@ HELP = ("I understand fixed commands. For example:\n"
         "This PC: \"what pc do I have\", \"check my drivers\", \"is my pc safe\", \"which power plan is on\", \"open device manager\"\n"
         "Startup: \"show my startup apps\", \"turn off steam at startup\"\n"
         "PC: \"shut down my PC\", \"put the PC to sleep\"\n"
-        "Modes: \"gaming mode\", \"creation mode\", \"normal mode\", \"how is my PC doing\"\n"
+        "Modes: \"gaming mode\", \"editing mode\", \"normal mode\", \"how is my PC doing\"\n"
         "Games: \"is a game running\", \"this is a game\", \"show my games\", \"remove 1 from my games\"\n"
         "Notifications: \"show notifications\", \"quiet mode\", \"normal notifications\"\n"
         "Several steps: \"open notepad and type hello\". And \"stop\" ends what I am doing.\n"
@@ -91,7 +91,7 @@ HELP = ("I understand fixed commands. For example:\n"
         "My experience: \"when I say work time, open brave and open notepad\", \"what have you learned\", \"remember this problem: ... solution: ...\", "
         "\"I solved it by ...\", \"that worked\", \"look further\"\n"
         "Applications must be ON in System, under Applications. I change files only in my own two workspaces. I cannot save files, press keys, start downloads, or "
-        "send anything. Everything else you write is conversation.")
+        "send anything. Everything else you write leads to options, and one of them is to ask the local AI.")
 _CANNOT = ((_FILES, "I cannot delete, rename, copy or move files by their name. In my own workspaces I can do it by number: find the file first, then say for example \"rename 1 to ...\" or \"remove 1\"."),
            (_SAVE, "I cannot save files. Please save it yourself."),
            (_REMIND, "I have no reminders, alarms or timers yet."),

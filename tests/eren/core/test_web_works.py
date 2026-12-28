@@ -7,6 +7,7 @@ from collections.abc import Iterator
 import pytest
 
 from eren.core import web_programs as w
+from eren.core.web_offers import offers
 from eren.core.contracts import ResultStatus
 from integrations.code.lock import PYTHON
 from tests.eren.ai.fake_ollama_server import stop_all
@@ -344,7 +345,7 @@ def test_a_name_that_is_not_complete_counts_only_in_develop(made, game):
     made.eren.code("place develop")
     asked = made.say("open photo file")
     assert asked.message in (w.WHICH_ONE.format(names='"open photo list" or "open photo list 2"'), w.WHICH_ONE.format(names='"open photo list 2" or "open photo list"'))
-    assert set(made.eren.offers(asked.message)) == {"Open photo list", "Open photo list 2"}
+    assert set(offers(asked.message)) == {"Open photo list", "Open photo list 2"}
     assert made.say("open greeter").message == w.OPENED.format(name="greeter") == made.say("open the greeter file").message
     made.eren.code("place other")
     assert made.say("open photo file").kind != "code"
@@ -362,7 +363,7 @@ def test_what_was_deleted_is_told_with_the_way_back(made, game):
     made.say("yes")
     before = made.results()["touched"]["number"]
     told = made.say("open greeter").message
-    assert told == w.IS_DELETED.format(name="greeter") and made.eren.offers(told) == ("Bring back greeter",)
+    assert told == w.IS_DELETED.format(name="greeter") and offers(told) == ("Bring back greeter",)
     made.say("bring back greeter")
     after = made.results()["touched"]
     assert after["number"] > before and made.key(game, "main.py") in after["keys"] and made.view()["name"] == "greeter"  # so the page reads its list again

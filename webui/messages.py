@@ -14,11 +14,12 @@ from __future__ import annotations
 import re
 import threading
 from collections import deque
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from enum import Enum
 
 from eren.core.contracts import ErenRequest, ErenResult, ErenUnavailableError, FacadeState, FacadeStatus
 from eren.core.facade import RuntimeStatus
+from eren.core.web_choices import without_the_words
 from eren.core.web_facade import WebFacade
 from eren.core.web_notifications import News, Notifications
 
@@ -36,7 +37,7 @@ class ModelState(str, Enum):
     UNAVAILABLE = "unavailable"  # something needed is missing or has failed
 
 
-_YES_OR_NO = re.compile(r"answer yes or no|\bShall I\b")  # in every question of EREN that takes a yes
+_CLICK = re.compile(r"choose (\d{1,9}) (-[12]|\d{1,2})")
 _MODEL_STATES = {  # the states of ``eren.ai.runtime``; any other one is a failure, also one added later
     "not_started": ModelState.NOT_CONNECTED, "stopped": ModelState.NOT_CONNECTED,
     "checking": ModelState.PREPARING, "starting": ModelState.PREPARING, "loading": ModelState.PREPARING,
@@ -61,8 +62,6 @@ class Event:
     request: int  # the same for a message and its answer
     text: str
     status: str | None = None  # of an answer: completed, unsupported or error
-    asks: bool = False  # whether EREN waits for a yes or no
-    offers: tuple[str, ...] = ()  # commands that EREN names in it
 
 
 @dataclass(frozen=True)
@@ -95,6 +94,7 @@ class Updates:
     cards: int = 0  # changes with every change of a flashcard
     computer: int = 0  # changes with every measured folder and every switched startup app
     recording: int = 0  # changes when a recording begins, pauses, ends or gets a mark
+    options: dict[str, object] = field(default_factory=dict)  # what the user can click now (``Choices.view``)
 
 
 class Messages:
@@ -114,7 +114,7 @@ class Messages:
         self._missions = self._health = self._experience = self._code = 0
         self._place: tuple[int, str] = (0, "")
         self._go: tuple[int, str] = (0, "")
-        self._cards = self._own_notes = self._computer = self._own_cards = self._recording = 0
+        self._cards = self._own_notes = self._computer = self._own_cards = self._recording = self._options = 0
         self._model = ModelStatus()
         self._closing = False
         eren.add_observer(self)
@@ -135,6 +135,18 @@ class Messages:
             ErenUnavailableError: If EREN or KYRON Web is stopping.
         """
         request = ErenRequest(text)
+        with self._changed:
+            if self._closing:
+                raise ErenUnavailableError("KYRON Web is stopping.")
+            number = self._eren.submit(request)
+            self._add("message", number, request.text)
+            return number
+
+    def choose(self, options: int, at: int) -> int:
+        """Do what the user has clicked: the option ``at`` of the options with this number. Returns the number of the request, or 0 if they are not present any more. Raises as ``send``."""
+        request = self._eren.click(options, at)
+        if request is None:
+            return 0
         with self._changed:
             if self._closing:
                 raise ErenUnavailableError("KYRON Web is stopping.")
@@ -210,7 +222,9 @@ class Messages:
         return self._eren.quick(what)
 
     def home(self, what: str) -> dict[str, object]:
-        """Give the briefing to the first page (``hello``), or take where the page is. Raises ``ValueError`` if ``what`` is not understood."""
+        """Give the briefing to the first page (``hello``), or take where the page is, or what was clicked (``choose 17 2``). Raises ``ValueError`` if ``what`` is not understood."""
+        if match := _CLICK.fullmatch(what):
+            return {"request": self.choose(int(match[1]), int(match[2]))}
         return self._eren.home(what)
 
     def make_folders(self) -> dict[str, object]:
@@ -278,7 +292,7 @@ class Messages:
                            self._state.value, self._model, after < self._dropped, self._closing, self._step, self._news, self._mode,
                            getattr(self._eren, "speaks", lambda: False)(),
                            getattr(self._eren, "speaking_problem", lambda: "Voice is not available.")(),
-                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions, self._health, self._experience, *self._place, self._code, *self._go, self._cards, self._own_notes, self._own_cards, self._computer, self._recording)
+                           getattr(self._eren, "speaks_alerts", lambda: False)(), self._alert, self._missions, self._health, self._experience, *self._place, self._code, *self._go, self._cards, self._own_notes, self._own_cards, self._computer, self._recording, getattr(self._eren, "options", dict)())
 
     def close(self) -> None:
         """Free all waiting pages at once and take no more messages; may be called again."""
@@ -298,9 +312,9 @@ class Messages:
             now = (status.state, step, mode, alert, getattr(self._eren, "health_news", int)(), getattr(self._eren, "experience_news", int)(),
                    getattr(self._eren, "place_to_show", lambda: (0, ""))(), getattr(self._eren, "code_news", int)(),
                    getattr(self._eren, "place_to_go", lambda: (0, ""))(), getattr(self._eren, "project_news", int)(),
-                   getattr(self._eren, "note_news", int)(), getattr(self._eren, "computer_news", int)(), getattr(self._eren, "card_news", int)(), getattr(self._eren, "recording_news", int)())
-            if now != (self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place, self._code, self._go, self._cards, self._own_notes, self._computer, self._own_cards, self._recording) and self._state is not FacadeState.STOPPED:
-                self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place, self._code, self._go, self._cards, self._own_notes, self._computer, self._own_cards, self._recording = now
+                   getattr(self._eren, "note_news", int)(), getattr(self._eren, "computer_news", int)(), getattr(self._eren, "card_news", int)(), getattr(self._eren, "recording_news", int)(), getattr(self._eren, "options_news", int)())
+            if now != (self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place, self._code, self._go, self._cards, self._own_notes, self._computer, self._own_cards, self._recording, self._options) and self._state is not FacadeState.STOPPED:
+                self._state, self._step, self._mode, self._alert, self._health, self._experience, self._place, self._code, self._go, self._cards, self._own_notes, self._computer, self._own_cards, self._recording, self._options = now
                 self._latest += 1
                 self._changed.notify_all()
 
@@ -333,15 +347,13 @@ class Messages:
     def on_result(self, result: ErenResult) -> None:
         """Keep the answer, without EREN's internal details."""
         with self._changed:
-            own = result.kind not in ("chat", "card")  # the words of the AI model never become buttons
-            offers = tuple(getattr(self._eren, "offers", lambda _: ())(result.message)) if own and _YES_OR_NO.search(result.message) is None else ()
+            own = result.kind not in ("chat", "card")  # "Please answer yes or no" is what the buttons are for
             if not self._closing:
-                self._add("card" if result.kind == "card" else "answer", result.request_id, result.message, result.status.value,
-                          own and _YES_OR_NO.search(result.message) is not None, offers)
+                self._add("card" if result.kind == "card" else "answer", result.request_id, without_the_words(result.message) if own else result.message, result.status.value)
 
-    def _add(self, kind: str, request: int, text: str, status: str | None = None, asks: bool = False, offers: tuple[str, ...] = ()) -> None:
+    def _add(self, kind: str, request: int, text: str, status: str | None = None) -> None:
         self._latest += 1
-        self._events.append(Event(self._latest, kind, request, text, status, asks, offers))
+        self._events.append(Event(self._latest, kind, request, text, status))
         if len(self._events) > self._limit:
             self._dropped = self._events.popleft().number
         self._changed.notify_all()

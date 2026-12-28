@@ -16,19 +16,23 @@ from eren.conversation import knowledge
 from eren.conversation.home import MISSIONS, PLACES, STARS, TABS, PlaceWish, place_wish
 from eren.core.contracts import ResultStatus
 from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer
+from eren.core.web_choices import Menu, Option
 from eren.core.web_knowledge import KnowledgeControl
 from eren.files.knowledge import INSIDE
 
 QUESTION_SECONDS = 120.0
 FOR = {
     "home": "Home is where I tell you what is unfinished, and where we make plans.",
-    "create": "Create is for making videos and pictures. Its panels are not connected yet, but I can open OpenShot and show your recent videos and images.",
+    "create": "Create is for making videos and pictures. Its panels are not connected yet, but I can show your recent videos and images and turn on Editing Mode.",
     "develop": "Develop is where I write programs and change them, and where you can run them.",
-    "record": "Record is for recording your screen. Its panels are not connected yet, but I can open OBS.",
+    "record": "Record is for recording your screen with OBS, with marks and with your newest recordings.",
     "learn": "Learn holds the Knowledge Galaxy with your references, and what I have learned.",
     "projects": "Projects holds your projects, each with its plan, programs, files and history.",
     "system": "System shows how this computer and KYRON are doing, your storage, startup apps and network, and which applications I may open.",
 }
+FOR_SHORT = {"home": "What is unfinished, and plans", "create": "Videos and pictures", "develop": "Programs", "record": "Recording with OBS", "learn": "References, notes and flashcards",
+             "projects": "Your projects", "system": "This computer and KYRON"}
+WHERE_TO = "Where do you want to go?"
 TAB_FOR = {"notes": "Here are your notes and collections. Tell me \"write this down: ...\", and I keep it.", "cards": "Here are your own flashcards. Say \"quiz me\", and I ask you.", "flashcards": "Here is what I have learned from our work."}
 NOW_IN = "We are in {name} now."
 ALREADY = "We are in {name} already."
@@ -93,6 +97,14 @@ class PlaceControl:
     def drop_question(self) -> None:
         """Another part of EREN has taken the message."""
         self._question = None
+
+    def options(self) -> tuple[Option, ...]:
+        """Offer the other workspaces."""
+        return (Option("Another workspace", hint=f"We are in {PLACES[self._at.place]}", part="place", do=self._which),)
+
+    def _which(self) -> AppAnswer:
+        ways = tuple(Option(name, f"go to {name.casefold()}", FOR_SHORT[place]) for place, name in PLACES.items() if place != self._at.place)
+        return AppAnswer(ResultStatus.COMPLETED, WHERE_TO, "options: place", Menu(WHERE_TO, ways, part="place"))
 
     def answer(self, text: str) -> AppAnswer | None:
         """Answer ``text``, or return ``None`` if it is about no place."""

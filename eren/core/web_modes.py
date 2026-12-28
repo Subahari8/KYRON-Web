@@ -2,7 +2,7 @@
 
 * **Gaming**: KYRON's AI models leave the video memory, only critical notifications pop up, and before the AI model
   answers, EREN asks. Everything else works as always.
-* **Creation**: EREN asks whether to record or to edit, and opens OpenShot. The AI model stays available.
+* **Editing** ("creation" in the code and as a word): the same, so that the user's editing program has the graphics card (IX-11).
 * **Normal**: as usual. After every start of KYRON the mode is Normal; it is not saved.
 
 When a game begins, Gaming Mode turns on by itself, and when it has ended, the earlier mode returns (Web M5-F2, MO-6 to
@@ -33,11 +33,10 @@ _LOGGER = logging.getLogger(__name__)
 
 FREE_SECONDS = 14.0  # longer than the manager tries it, so that its result is told
 QUESTION_SECONDS = 120.0
-OPEN_EDITOR = "open openshot"
 
 RECORDING = "Shall I prepare recording, sir?"
-RECORD_OR_EDIT = "Would you like to record or to edit?"
-ASK_AI = "Gaming Mode is on, and an answer of the AI model could slow down your game. Answer anyway? Please answer yes or no."
+PREPARE = "start recording"
+ASK_AI = "{mode} is on, and an answer of the AI model could slow down your {what}. Answer anyway? Please answer yes or no."
 NO_AI = "All right, I do not ask the AI model."
 DECLINED = "All right."
 NO_GAME = "No game that I know is running. If one is, say \"this is a game\" right after you have used it."
@@ -59,14 +58,12 @@ _FREED = {
     Freed.FAILED: "I could not take KYRON's AI model out of the video memory.",
     Freed.LATER: "KYRON's AI model leaves the video memory as soon as Ollama is ready for it.",
 }
-_NAMES = {GAMING: "Gaming Mode", CREATION: "Creation Mode", NORMAL: "Normal Mode"}
+_NAMES = {GAMING: "Gaming Mode", CREATION: "Editing Mode", NORMAL: "Normal Mode"}
 _RECORD = re.compile(r"(?:please )?(?:(?:i (?:want|would like) to|let'?s) )?(?:record|recording)(?: please)?", re.IGNORECASE)
-_EDIT = re.compile(r"(?:please )?(?:(?:i (?:want|would like) to|let'?s) )?(?:edit|editing)(?: please)?", re.IGNORECASE)
 
 
 class _Ask(Enum):
     RECORDING = "recording"
-    RECORD_OR_EDIT = "record or edit"
     AI = "ai"
     GAME = "game"
 
@@ -74,12 +71,12 @@ class _Ask(Enum):
 class ModeControl:
     """The present mode and its questions. ``answer`` is called on EREN's request worker only."""
 
-    def __init__(self, system: SystemState, open_app: Callable[[str], AppAnswer | None], runtime: WebRuntime | None = None,
+    def __init__(self, system: SystemState, prepare: Callable[[str], AppAnswer | None], runtime: WebRuntime | None = None,
                  *, games: GameWatch | None = None, notes: Notifications | None = None,
                  clock: Callable[[], float] = time.monotonic) -> None:
-        """``open_app`` hands one request to the applications; ``runtime`` is EREN's one Ollama manager; ``games``
+        """``prepare`` hands "start recording" to the part that records; ``runtime`` is EREN's one Ollama manager; ``games``
         notices games, and ``notes`` keeps what the user could miss meanwhile."""
-        self._system, self._open_app, self._runtime, self._clock = system, open_app, runtime, clock
+        self._system, self.prepare, self._runtime, self._clock = system, prepare, runtime, clock
         self._games, self._notes = games, notes
         self._program: Path | None = None  # that the question about a game means
         self._changing = threading.RLock()  # the mode is changed by the user and by the watcher of games
@@ -95,6 +92,11 @@ class ModeControl:
     def mode(self) -> str:
         """Return ``normal``, ``gaming`` or ``creation``; from any thread."""
         return self._mode
+
+    @property
+    def rests(self) -> bool:
+        """Whether KYRON's AI models leave the graphics card to a game or to the user's editing program."""
+        return self._mode in (GAMING, CREATION)
 
     def begin(self, changed: Callable[[], None]) -> None:
         """KYRON starts: notice games from now on; ``changed`` is called when one has changed the mode."""
@@ -141,8 +143,9 @@ class ModeControl:
         if wish == GAMING:
             return self._gaming()
         if wish == CREATION:
+            already = self._mode == CREATION
             self._change(CREATION)
-            return self._ask(_Ask.RECORD_OR_EDIT, f"Creation Mode is on. {RECORD_OR_EDIT}")
+            return _done(f"Editing Mode is on{' already' if already else ''}. {self._free()}".strip(), wish)
         if wish in (NORMAL, "end"):
             was, _ = self._mode, self._change(NORMAL)
             return _done("Normal Mode is on already." if was == NORMAL else "Normal Mode is on. Everything works as usual.", wish)
@@ -156,10 +159,10 @@ class ModeControl:
 
     def ask_before_ai(self, text: str) -> str | None:
         """The AI model would answer ``text`` now. Return the question to ask first, or ``None`` to go ahead."""
-        if self._mode != GAMING or self._agreed:
+        if not self.rests or self._agreed:
             return None
         self._question = (_Ask.AI, self._clock(), text)
-        return ASK_AI
+        return ASK_AI.format(mode=_NAMES[self._mode], what="game" if self._mode == GAMING else "editing program")
 
     def agreed(self, text: str) -> str | None:
         """If ``text`` is the yes to that question, return the message that the AI model shall answer."""
@@ -176,11 +179,11 @@ class ModeControl:
 
     def may_answer(self, agreed: bool) -> bool:
         """Whether the AI model may answer a message that has waited; Gaming Mode may have begun meanwhile."""
-        return agreed or self._mode != GAMING
+        return agreed or not self.rests
 
     def ai_ended(self) -> None:
-        """The AI model has answered. If Gaming Mode began meanwhile, it still has to leave the video memory."""
-        if self._mode == GAMING and self._runtime is not None:
+        """The AI model has answered. If such a mode began meanwhile, it still has to leave the video memory."""
+        if self.rests and self._runtime is not None:
             self._runtime.spare_memory()
 
     # -- the parts -------------------------------------------------------------------------------------------------
@@ -212,7 +215,7 @@ class ModeControl:
 
     def _change(self, mode: str) -> None:
         with self._changing:
-            if mode != GAMING and self._runtime is not None:
+            if mode not in (GAMING, CREATION) and self._runtime is not None:
                 self._runtime.use_memory()
             if mode != self._mode:
                 self._mode = mode
@@ -277,12 +280,8 @@ class ModeControl:
             return AppAnswer(ResultStatus.COMPLETED, NO_AI if kind is _Ask.AI else DECLINED, "declined")
         if kind is _Ask.GAME and YES.fullmatch(text) and self._games is not None and self._program is not None:
             return _changed(self._games.add(self._program), _CHANGED, str(self._program), "add game")
-        if kind is _Ask.RECORD_OR_EDIT:
-            if YES.fullmatch(text):
-                return self._ask(kind, RECORD_OR_EDIT)
-            return self._open_app(OPEN_EDITOR) if _RECORD.fullmatch(text) or _EDIT.fullmatch(text) else None
         if kind is _Ask.RECORDING and (YES.fullmatch(text) or _RECORD.fullmatch(text)):
-            return self._open_app(OPEN_EDITOR)
+            return self.prepare(PREPARE)
         return None
 
 

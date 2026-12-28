@@ -352,6 +352,8 @@ class LocalServer:
             return _json(do(value))
         except ValueError:
             raise Refused(400, "The content is not as expected.") from None
+        except ErenUnavailableError:  # a click while KYRON stops
+            raise Refused(503, "EREN takes no messages now.") from None
 
     def _galaxy(self, route: Route, value: str) -> _Content:
         """Look behind the Knowledge Galaxy, or open or make something there. ``value`` is a fixed place or a number, never a path."""

@@ -17,6 +17,7 @@ from eren.conversation.programs import opens
 from eren.conversation.projects import ProjectWish, understand
 from eren.core.contracts import ResultStatus
 from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer
+from eren.core.web_choices import Menu, Option
 from eren.core.web_code import CodeControl
 from eren.core.web_places import PlaceControl
 from eren.engines.code import CodeProblem, CodeProjects
@@ -43,6 +44,7 @@ NEARLY = "You have no project with the name \"{name}\". Did you mean another one
 NO_PRESENT = "No project is open. Say \"show my projects\", and then for example \"open project ...\"."
 NAME_IT = "How shall it be called? Say for example: new project holiday video."
 MADE = "The project \"{name}\" is there now, and it is your present one. Tell me what you want to do in it, for example: make a plan to record a video."
+MADE_NOW = "The project \"{name}\" is there now, and it is open."
 TOO_MANY = f"There is no room for more. I keep at most {MOST_CARDS} projects with 100 files each."
 NOTHING_CHOSEN = "No file is chosen now. Say \"go to learn\", press the three dots at a file, and then \"Add to project\". A program you can add when it is open in Develop."
 TAKEN_OUT = "\"{what}\" is taken out of \"{name}\". The file itself is still there."
@@ -66,6 +68,12 @@ FOLDER_OPEN = "The folder of \"{name}\" is open in File Explorer."
 NOT_OPENED = "Windows did not open the folder."
 NOT_SAVED = "I could not save this, so everything is as before."
 GONE = "This project is not there any more."
+WHICH_ONE = "Which project shall be open?"
+NAME_NEW = "What is the name of the new project? Please write it."
+THERE_ALREADY = "You have a project with the name \"{name}\" already. Please write another one."
+WHICH_OFF = "Which project shall I take off the list? Its plan and history go and cannot come back. Your files, recordings and programs stay.\n{names}\nPlease write its exact name."
+NOT_EXACT = "You have no project with exactly this name, so nothing was changed.\n{names}\nPlease write the exact name."
+MOST_WRITTEN = 12
 _NUMBER = re.compile(r"\d{1,9}")
 
 
@@ -180,6 +188,75 @@ class ProjectControl:
         self._projects.use(card.number)
         self._places.go("projects")
         return _said(OPENED.format(name=card.name, state=self._state(card)), "opened")
+
+    # -- with options --------------------------------------------------------------------------------------------------
+
+    def options(self) -> tuple[Option, ...]:
+        """Return what the user can do with the open project now."""
+        card, others = self._projects.present(), self._projects.kept()
+        ways = []
+        if card is not None and card.state == "active":
+            ways.append(self._option("Put it on hold", lambda: self._to(card.number, "hold"), card.name))
+        elif card is not None:
+            ways.append(self._option("Open it again", lambda: self._to(card.number, "active"), card.name))
+        if others > (card is not None):
+            ways.append(self._option("Another project" if card is not None else "Open a project", self._which))
+        return tuple(ways)
+
+    def more_options(self) -> tuple[Option, ...]:
+        """Return what belongs to Projects itself."""
+        card = self._projects.present()
+        there = (Option("How far is it?", "show my plan" if card.steps else "what is left in my project", card.name),) if card is not None else ()
+        return (*there, self._option("New project", lambda: self._name_new(NAME_NEW), "Without a plan"), *([self._option("Take a project off the list", self._which_off, "You write its name")] if self._projects.kept() else []))
+
+    def named(self, name: str) -> Card | None:
+        """Return the project with exactly this name."""
+        return self._projects.named(name)
+
+    def open_named(self, number: int) -> AppAnswer:
+        """The user has chosen this project."""
+        card = self._projects.use(number)
+        if card is None:
+            return _no(GONE, "gone")
+        self._places.go("projects")
+        return _said(OPENED.format(name=card.name, state=self._state(card)), "opened")
+
+    def _to(self, number: int, state: str) -> AppAnswer:
+        card = self._projects.set_state(number, state)
+        return _said(STATES[state].format(name=card.name), "state") if card is not None else _no(GONE, "gone")
+
+    def _which(self) -> AppAnswer:
+        present = self._projects.present()
+        ways = tuple(self._option(one.name, lambda number=one.number: self.open_named(number), state_of(one).capitalize()) for one in self._projects.cards() if present is None or one.number != present.number)
+        return AppAnswer(ResultStatus.COMPLETED, WHICH_ONE, "options: project", Menu(WHICH_ONE, ways, part="project"))
+
+    def _name_new(self, told: str) -> AppAnswer:
+        return AppAnswer(ResultStatus.COMPLETED, told, "options: project", Menu(told, write="The name of the project", part="project", take=self._make))
+
+    def _make(self, name: str) -> AppAnswer:
+        name = " ".join(name.strip(" \"'").split())
+        if self._projects.named(name) is not None:
+            return self._name_new(THERE_ALREADY.format(name=name))
+        card = self._projects.add(name)
+        self._places.go("projects")
+        return _said(MADE_NOW.format(name=card.name), "new")
+
+    def _which_off(self, told: str = WHICH_OFF) -> AppAnswer:
+        cards = self._projects.cards()
+        names = "\n".join([*(f"\u2022 {one.name}" for one in cards[:MOST_WRITTEN]), *([f"\u2022 and {len(cards) - MOST_WRITTEN} more, as in Projects"] if len(cards) > MOST_WRITTEN else [])])
+        text = told.format(names=names)
+        return AppAnswer(ResultStatus.COMPLETED, text, "options: project", Menu(text, write="The exact name of the project", part="project", take=self._take_off, any_text=True))
+
+    def _take_off(self, name: str) -> AppAnswer:
+        """The exact name, written by the user after they have read what goes, is the yes (IX-5)."""
+        card = next((one for one in self._projects.cards() if one.name == name.strip()), None)
+        if card is None:
+            return self._which_off(NOT_EXACT)
+        return _said(REMOVED.format(name=card.name), "removed") if self._projects.remove(card.number) else _no(GONE, "gone")
+
+    @staticmethod
+    def _option(label: str, do: Callable[[], AppAnswer], hint: str = "") -> Option:
+        return Option(label, hint=hint, part="project", do=do)
 
     def _meant(self, wish: ProjectWish) -> Card | AppAnswer | None:
         """Return the project that is meant, or what to say, or ``None`` if another part shall answer."""

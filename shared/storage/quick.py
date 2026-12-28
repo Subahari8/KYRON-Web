@@ -18,7 +18,7 @@ PLACES = 9  # Alt+1 to Alt+9; an empty text is a place without a button
 LONGEST = 200  # characters
 FIRST: dict[str, tuple[str, ...]] = {  # what makes sense there, and only what EREN really can do
     "home": ("What is unfinished?", "Show my plan", "Check your health", "Show recent files", "Show my downloads", "Show my programs", "Gaming mode", "Normal mode", "Mute"),
-    "create": ("Show recent videos", "Show recent images", "Open OpenShot", "Show my references", "Open my E workspace", "Creation mode"),
+    "create": ("Show recent videos", "Show recent images", "Show my recordings", "Show my references", "Open my E workspace", "Editing mode"),
     "develop": ("Run it", "Stop the program", "What is wrong here?", "Go back", "Which files are open", "Show my programs"),
     "record": ("Start recording", "Mark this", "Pause recording", "Resume recording", "Stop recording", "Show my recordings", "Open OBS", "Quiet mode"),
     "learn": ("Quiz me", "Show my flashcards", "Show my notes", "New note", "Show my collections", "Show my references", "Take my shared files", "What have you learned?", "Open the galaxy"),

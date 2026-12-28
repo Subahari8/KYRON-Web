@@ -29,6 +29,7 @@ from pathlib import Path
 
 from eren.conversation.apps import WishKind, named, understand
 from eren.core.contracts import ResultStatus
+from eren.core.web_choices import Menu
 from eren.core.web_missions import result_of
 from eren.engines.apps import (
     APPS,
@@ -92,6 +93,7 @@ class AppAnswer:
     status: ResultStatus
     message: str
     reason: str
+    menu: Menu | None = None  # the options that belong to it
 
 
 class _Ask(Enum):

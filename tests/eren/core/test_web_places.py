@@ -41,7 +41,7 @@ def test_eren_goes_to_every_place_and_the_page_is_told(made):  # noqa: F811
 
 def test_where_and_what_for(made):  # noqa: F811
     at(made, "record")
-    assert made.say("where am I?").message.startswith("We are in Record.") and "not connected yet" in made.say("what can I do here").message
+    assert made.say("where am I?").message.startswith("We are in Record.") and "OBS" in made.say("what can I do here").message
     at(made, tab="notes")
     assert made.say("which workspace is this").message.startswith("We are in Learn, at Notes.")
     at(made, "home")

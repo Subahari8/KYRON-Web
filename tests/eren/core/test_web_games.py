@@ -68,7 +68,7 @@ def test_a_game_turns_gaming_mode_on_and_the_earlier_mode_returns(player, before
     assert player.eren.mode() == "gaming" and seen[-1] == "gaming" and wait_for(lambda: player.ollama.loaded == {}, 5)
     assert player.say("is a game running").message == "Yes, a game is running: zebrafinch."
     player.stop_playing(game)
-    assert player.eren.mode() == before and seen[-1] == before and not player.runtime.sparing
+    assert player.eren.mode() == before and seen[-1] == before and player.runtime.sparing is (before == "creation")
     assert len(player.notes()) == 2
 
 

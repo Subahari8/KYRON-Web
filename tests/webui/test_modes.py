@@ -58,7 +58,12 @@ def test_the_mode_is_shown_and_gaming_lets_only_critical_ones_pop_up(tab, site):
     tab.until("document.querySelector('#pops [data-level=critical]') !== null")
     assert tab.run("document.querySelectorAll('#pops > div').length") == 1 and tab.text("unread") == "2"
     change_mode(site, "creation")
-    tab.until(f"{mode} === 'Creation'")
+    tab.until(f"{mode} === 'Editing'")
+    centre.add(WARNING, "a", "while editing")  # as in Gaming Mode (IX-11)
+    tab.until("document.getElementById('unread').textContent === '3'")
+    assert tab.run("document.querySelector('#pops [data-level=warning]')") is None
+    change_mode(site, "normal")
+    tab.until(f"{mode} === 'Normal'")
     centre.add(WARNING, "a", "three")
     tab.until("document.querySelector('#pops [data-level=warning]') !== null")
 

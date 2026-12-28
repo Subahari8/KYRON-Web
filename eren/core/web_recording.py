@@ -19,6 +19,7 @@ from pathlib import Path
 from eren.conversation.recording import RecordingWish, understand
 from eren.core.contracts import ResultStatus
 from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer, AppControl, AppNow
+from eren.core.web_choices import Menu, Option
 from eren.core.web_missions import result_of
 from eren.core.web_offers import is_command
 from eren.engines.projects import NotSaved, UserProjects
@@ -37,6 +38,7 @@ LITTLE = 10 * 2 ** 30
 READY_SECONDS = 900.0  # so long the next "start recording" starts
 MOST_NAMED, MOST_SHOWN = 5, 20
 MOST_WAYS = 3
+MOST_OFFERED = 6
 _CALLED = re.compile(r"(?:(?:the )?(?:name|project) is|it is|it's|call it|(?:the )?project)\s+(?=\S)", re.IGNORECASE)
 
 ASK_ON = "OBS Studio is OFF for me. Shall I turn it ON{open} and make it ready for recording? Please answer yes or no."
@@ -57,6 +59,7 @@ AS_OBS = "It has the name that OBS gave it. Say \"save the last recording as\" a
 WHICH = "What is the name of the project?{known} To record without one, say \"record without a project\"."
 KNOWN = " Tell me a name, or say {names}."
 NEW_NAME = " Just tell me a name, and I make the project."
+FOR_WHICH = "For which project shall it be? Choose one, or write a new name."
 NO_NAME = "I cannot use this as a name. Please tell me another one."
 SAVED_AS = "The last recording is \"{name}\" now."
 NOT_FOUND = "The recording has ended after {time}, but I do not find its file. Please look at OBS."
@@ -71,6 +74,9 @@ LIST = "Your newest recordings:\n{names}"
 FOLDER = "The folder of this recording is open now."
 FOLDER_BEHIND = "The folder is open, but behind this window: Windows did not let me put it in front. Please click it in the taskbar."
 NO_FOLDER = "I do not find the folder of this recording any more."
+FOLDER_OF = "The folder with your files is open now. Bring them into your editing program."
+FILES_GONE = "I do not find these files any more."
+SEVERAL_FOLDERS = "Your files lie in several folders. Which one shall I open?"
 KEPT = "All right, nothing is recorded."
 NOT_NOW = "This is not possible now, because KYRON is starting or stopping."
 STILL = "I am still waiting for OBS. Please look at OBS."
@@ -165,7 +171,7 @@ class RecordControl:
         told, ask = self._start(allowed)
         if ask:
             self._question = (ask, self._clock())
-            return _said(told, "question: recording")
+            return AppAnswer(ResultStatus.COMPLETED, told, "question: recording", self._names(told) if ask == "name" else None)
         return _said(told, "started") if self._recorder.recording else _said(told, "ready") if self.ready else _no(told, "not started")
 
     def _start(self, allowed: str) -> tuple[str, str]:
@@ -234,6 +240,68 @@ class RecordControl:
     def _which(self) -> str:
         names = [f"\"record for {card.name}\"" for card in self._projects.cards()[:MOST_WAYS]] if self._projects is not None else []
         return WHICH.format(known=KNOWN.format(names=", or ".join(names)) if names else NEW_NAME)
+
+    def _names(self, told: str) -> Menu:
+        """Offer the newest projects; another name can be written."""
+        cards = self._projects.cards()[:MOST_OFFERED] if self._projects is not None else ()
+        return Menu(told, (*(Option(card.name, hint="Project", part="recording", do=lambda name=card.name: self.record_for(name)) for card in cards),
+                           Option("Without a project", "record without a project", "It keeps the name that OBS gives it")), write="The name of a new project", part="recording", take=self.record_for)
+
+    def record_for(self, name: str) -> AppAnswer:
+        """Make everything ready for a recording of this project, which is a new one if there is none with this name."""
+        return self._take(_CALLED.sub("", name.strip(" .!"), count=1))
+
+    def options(self) -> tuple[Option, ...]:
+        """Return what the user can do with recordings now."""
+        present = self._recorder.present()
+        if present is not None:
+            private = present.marks and any(mark.kind == PRIVATE for mark in present.marks) and [mark.kind for mark in present.marks if mark.kind != MARK][-1] == PRIVATE
+            return (Option("Set a mark", "mark this", f"Or press {KEY}"), Option("Private part ends", "private end") if private else Option("Private part begins", "private from here", "Only a mark: the recording goes on"),
+                    Option("Go on", "resume recording") if self._paused() else Option("Pause", "pause recording"), Option("Stop the recording", "stop recording"))
+        name = self._project_name(self._project())
+        ways = [Option("Start now", "start recording", f"For {name}" if name else ""), Option("Not now", "cancel recording")] if self.ready else [Option("Get ready for recording", "start recording", f"For {name}" if name else "I ask for the project")]
+        if self._projects is not None:
+            ways.append(Option("Record for another project" if name else "Record for a project", part="recording", do=self._for_another))
+        last = next(iter(self._finished()), None)
+        if last is not None:
+            ways += [Option("Show my recordings", "show my recordings"), Option("Open the folder of the last one", "open the last recording", last.name)]
+            if not last.name and last.state == DONE and name:
+                ways.append(Option("Give the last one its name", part="recording", do=lambda: self._save_as(name), hint=f"For {name}"))
+        return tuple(ways)
+
+    def _paused(self) -> bool:
+        status = self._recorder.look().status
+        return status is not None and status.paused
+
+    def _for_another(self) -> AppAnswer:
+        return AppAnswer(ResultStatus.COMPLETED, FOR_WHICH, "options: recording", self._names(FOR_WHICH))
+
+    def newest(self) -> tuple[Recording, ...]:
+        """Return the finished recordings whose files were found, the newest first."""
+        return tuple(one for one in self._finished() if one.file and one.state == DONE)
+
+    def about(self, one: Recording) -> str:
+        """Return the length and the marks of a recording in a few words."""
+        marks = sum(mark.kind == MARK for mark in one.marks)
+        return ", ".join(filter(None, (_time(one.milliseconds), f"{marks} mark{'s' if marks != 1 else ''}" if marks else "")))
+
+    def show_files(self, footage: tuple[str, ...]) -> AppAnswer:
+        """Open the folder in which the files of a project lie. ``footage`` as in ``Card``."""
+        files = [self.file_of(int(mark.partition(":")[2])) if re.fullmatch(r"recording:\d{1,9}", mark) else Path(mark) for mark in footage]
+        folders = list(dict.fromkeys(one.parent for one in files if one is not None and one.is_file()))
+        if not folders:
+            return _no(FILES_GONE, "no files")
+        if len(folders) > 1:
+            return AppAnswer(ResultStatus.COMPLETED, SEVERAL_FOLDERS, "options: recording", Menu(SEVERAL_FOLDERS, tuple(Option(one.name, hint=str(one), part="recording", do=lambda one=one: self._shown(one)) for one in folders), part="recording"))
+        return self._shown(folders[0])
+
+    def _shown(self, folder: Path) -> AppAnswer:
+        shown = self._explorer(folder)
+        return _said(FOLDER_OF if shown == "front" else FOLDER_BEHIND, "folder") if shown else _no(FILES_GONE, "no folder")
+
+    def file_of(self, number: int) -> Path | None:
+        """Return where a recording lies now."""
+        return next((Path(one.file) for one in self._finished() if one.number == number and one.file), None)
 
     def _open(self, name: str) -> str:
         """Make the project with this name the present one, or a new one; return why that did not work, or an empty text."""

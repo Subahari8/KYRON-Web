@@ -11,6 +11,7 @@ from eren.ai.flashcards import cards_in, question
 from eren.ai.web import Asked
 from eren.conversation.flashcards import reply, understand
 from eren.core import web_flashcards as w
+from eren.core.web_offers import offers
 from tests.eren.core.test_web_composition import guarded, paths  # noqa: F401 - fixtures
 from tests.eren.core.test_web_notes import Reader
 from tests.eren.core.test_web_projects import made as projects  # noqa: F401 - fixture
@@ -48,9 +49,9 @@ def test_a_card_is_made_in_one_sentence_or_step_by_step(made):
 def test_a_whole_quiz(made):
     three(made)
     first = made.say("quiz me")
-    assert "Card 1 of 3 (numbers):\nOne?" in first.message and "1\n" not in first.message.replace("Card 1 of 3", "") and made.eren.offers(first.message) == ("Show the answer", "Skip it")
+    assert "Card 1 of 3 (numbers):\nOne?" in first.message and "1\n" not in first.message.replace("Card 1 of 3", "") and offers(first.message) == ("Show the answer", "Skip it")
     back = made.say("I think it is 7")
-    assert "The answer is:\n1\nDid you know it?" in back.message and "wrong" not in back.message and made.eren.offers(back.message) == ("I knew it", "Not yet")
+    assert "The answer is:\n1\nDid you know it?" in back.message and "wrong" not in back.message and offers(back.message) == ("I knew it", "Not yet")
     assert view(made)["cards"][-1]["known"] == 0  # EREN judges nothing
     assert "it comes back tomorrow.\nCard 2 of 3" in made.say("I knew it").message
     assert "The answer is:\n2" in made.say("show the answer").message

@@ -12,7 +12,7 @@ from eren.ai.runtime import RuntimeState
 from eren.ai.web import CHAT_MODEL, CODE_MODEL, create_web_ai, web_config
 from eren.core import web_composition, web_modes
 from eren.core.contracts import ErenRequest
-from eren.core.web_modes import ASK_AI, NO_AI, RECORD_OR_EDIT, RECORDING, told
+from eren.core.web_modes import ASK_AI as ASKS, NO_AI, RECORDING, told
 from eren.engines.system import SystemValues
 from tests.eren.ai.fake_ollama_server import FakeOllama, FakeServerFactory, stop_all, wait_for
 from tests.eren.ai.test_web_ai import BOTH, QUICK, chats
@@ -21,6 +21,7 @@ from tests.eren.fake_system import FakeSystem
 from tests.eren.fake_windows import applications
 
 FOREIGN = "llama:1b"
+ASK_AI = ASKS.format(mode="Gaming Mode", what="game")
 
 
 class Kyron:
@@ -36,6 +37,7 @@ class Kyron:
         monkeypatch.setattr(web_composition, "create_applications", lambda _: self.apps)
         monkeypatch.setattr(web_composition, "create_system", lambda: self.system.state)
         self.eren = web_composition.create_web_facade(held)
+        self.eren.talk(True)  # as in test_m5_integration
         self.eren.start()
         assert wait_for(lambda: self.runtime.status().state in (RuntimeState.AVAILABLE, RuntimeState.READY), 10)
 
@@ -163,8 +165,8 @@ def test_an_old_question_is_over(make):
     assert "zebrafinches" not in str(chats(kyron.ollama))
 
 
-@pytest.mark.parametrize("mode", ["normal mode", "creation mode"])
-def test_the_other_modes_ask_nothing_and_let_a_model_stay(make, mode):
+@pytest.mark.parametrize("mode", ["normal mode", "stop gaming mode"])
+def test_normal_mode_asks_nothing_and_lets_a_model_stay(make, mode):
     kyron = make()
     kyron.say("gaming mode")
     kyron.say(mode)
@@ -176,27 +178,27 @@ def test_the_other_modes_ask_nothing_and_let_a_model_stay(make, mode):
 # -- the modes and their questions ---------------------------------------------------------------------------------
 
 
-def test_recording_after_a_yes_opens_openshot(make):
+def test_recording_after_a_yes_makes_obs_ready(make):
+    """Until IX-11 this opened OpenShot, which records no games and is not on this computer any more."""
     kyron = make()
     kyron.say("gaming mode")
-    kyron.say("yes")
-    assert len(kyron.programs.started) == 1
+    assert "OBS" in kyron.say("yes").message and kyron.programs.started == []
 
 
-@pytest.mark.parametrize("reply, opened", [("record", 1), ("edit", 1), ("I want to edit", 1), ("no", 0), ("mute", 0)])
-def test_creation_mode_asks_record_or_edit(make, reply, opened):
+@pytest.mark.parametrize("words", ["EREN, Editing Mode", "creation mode", "I want to go to editing mode", "turn on edit mode"])
+def test_editing_mode_leaves_the_graphics_card_to_the_editing_program(make, words):
+    """The Owner on 2026-12-28 (IX-11): "go into Editing mode (gaming mode)"."""
     kyron = make()
-    assert kyron.say("EREN, Creation Mode").message == f"Creation Mode is on. {RECORD_OR_EDIT}"
-    kyron.say(reply)
-    assert len(kyron.programs.started) == opened and kyron.eren.mode() == "creation"
-
-
-def test_a_plain_yes_does_not_choose_between_two(make):
-    kyron = make()
-    kyron.say("creation mode")
-    assert kyron.say("yes").message == RECORD_OR_EDIT and kyron.programs.started == []
-    kyron.say("record")
-    assert len(kyron.programs.started) == 1
+    kyron.ollama.loaded.update({CHAT_MODEL: "5m", CODE_MODEL: "5m", FOREIGN: "5m"})
+    answer = kyron.say(words)
+    assert answer.message == f"Editing Mode is on. {web_modes._FREED[web_modes.Freed.DONE]}" and kyron.eren.mode() == "creation"
+    assert set(kyron.ollama.loaded) == {FOREIGN} and "already" in kyron.say("editing mode").message
+    asked = kyron.say("tell me about zebrafinches")
+    assert "Editing Mode is on" in asked.message and "editing program" in asked.message and chats(kyron.ollama) == []
+    assert kyron.say("yes").message == "hi" and wait_for(lambda: CHAT_MODEL not in kyron.ollama.loaded, 5)
+    assert kyron.say("which mode is on").message == "Editing Mode is on."
+    kyron.say("stop editing mode")
+    assert kyron.eren.mode() == "normal" and kyron.say("tell me about penguins").message == "hi" and CHAT_MODEL in kyron.ollama.loaded
 
 
 def test_which_mode_and_the_way_back(make):
@@ -217,8 +219,8 @@ def test_the_mode_can_be_a_step(make):
     answer = kyron.say("normal mode and how much memory is used")
     assert answer.message == ("Step 1: Normal Mode is on. Everything works as usual.\n"
                               "Step 2: Memory: 8.0 of 16.0 GB used, 8.0 GB free.")
-    asked = kyron.say("how much memory is used and creation mode")
-    assert asked.kind == "steps" and RECORD_OR_EDIT in asked.message and kyron.eren.mode() == "creation"
+    asked = kyron.say("how much memory is used and editing mode")
+    assert asked.kind == "steps" and "Editing Mode is on." in asked.message and kyron.eren.mode() == "creation"
 
 
 # -- measurements ---------------------------------------------------------------------------------------------------

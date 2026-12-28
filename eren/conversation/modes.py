@@ -8,7 +8,7 @@ from __future__ import annotations
 from eren.conversation.windows import _whole
 
 GAMING, CREATION, NORMAL = "gaming", "creation", "normal"
-_NAMES = {GAMING: r"(?:gaming|game|gamer)", CREATION: r"(?:creation|creative|creator)", NORMAL: r"normal"}
+_NAMES = {GAMING: r"(?:gaming|game|gamer)", CREATION: r"(?:editing|edit|editor|creation|creative|creator)", NORMAL: r"normal"}
 _ON = (r"(?:(?:start|enable|activate|begin|enter|use|open|launch) |(?:turn|switch) on |(?:go|switch|change|set)(?: me| it| yourself)? "
        r"(?:back )?(?:in)?to |back to )?(?:the )?{name} mode(?: on)?|(?:turn|switch) (?:the )?{name} mode on")
 _OFF = (rf"(?:(?:end|stop|leave|exit|quit|disable|close) |(?:turn|switch) off )(?:the )?(?:{_NAMES[GAMING]}|{_NAMES[CREATION]}) mode|"

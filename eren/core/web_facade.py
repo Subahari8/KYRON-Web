@@ -36,17 +36,20 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from eren.ai.web import CUT_OFF, WebAIService
+from eren.conversation.choices import choice_word, loses_the_name, own_words
 from eren.conversation.coding import is_coding_request
-from eren.conversation import mistakes
+from eren.conversation import flashcards, mistakes, notes, programs, projects
 from eren.conversation.continuity import local_now
 from eren.conversation.daily import briefing_text
 from eren.conversation.control import is_stop, voice_wish
+from eren.conversation.home import plan_wish
 from eren.conversation.handler import NOT_UNDERSTOOD_MESSAGE, Outcome, OutcomeKind
 from eren.core import web_experience, web_mission_view
 from eren.core.contracts import ErenRequest, ErenResult, FacadeState, FacadeStatus, ResultStatus
 from eren.core.facade import ERROR_MESSAGE, ErenFacade
 from eren.core.web_answers import Answers, Question
-from eren.core.web_apps import AppAnswer, AppControl
+from eren.core.web_apps import NO, YES, AppAnswer, AppControl
+from eren.core.web_choices import BACK, Choice, Choices, Menu, Option, WebResult, asks_yes_or_no, yes_or_no
 from eren.core.web_details import DetailControl
 from eren.core.web_recording import RecordControl
 from eren.core.web_downloads import DownloadControl
@@ -74,6 +77,7 @@ from eren.core.web_sound import SoundControl
 from eren.core.web_steps import StepControl
 from eren.core.web_typing import TypingControl
 from eren.core.web_windows import WindowControl
+from eren.engines.projects import NotSaved, TooMany
 from eren.engines.apps import AppsView, SettingsProblem  # noqa: F401 - the page's server needs the second one
 from eren.engines.system import SystemValues
 from eren.execution.history import HISTORY_LIMIT
@@ -114,8 +118,27 @@ NO_VOICE = "Voice is not available."
 _FIXED_COMMANDS = frozenset(mistakes.commands())
 HUSH = "All right. If my voice is on, it stays on for the next answers. Say \"stop speaking to me\" to turn it off."
 NOT_BEGUN = "I did not start this, because you said stop."
-GAMING_NOW = "Gaming Mode has begun meanwhile, so I did not ask the AI model. Please send this message again if you still want an answer."
+GAMING_NOW = "The AI model rests now, because Gaming Mode or Editing Mode has begun meanwhile. Please send this message again if you still want an answer."
+BACK_TO_THE_START = "All right."
+CANCELLED = "All right, nothing was done."
+QUESTION_OVER = "This question is over, so nothing was done. Here is what you can do now."
+OLD_OPTIONS = "Something else has come in between, so nothing was done. Here is what you can do now."
+NOT_SURE = "I am not sure what you mean."
+NO_COMMAND = "I do not know this as a command."
+TALKING = "Let us talk. Write what you want; the local AI answers until you press \"End talk\"."
+TALK_ENDED = "All right. What do you want to do next?"
+WRITE_IT = "Please write what you want."
+NOT_SAVED = "I could not save this, so everything is as before."
+TOO_MANY = "There is no room for more."
+SHORTCUTS = "Your shortcuts for this workspace:"
+NO_SHORTCUTS = "You have no shortcuts for this workspace."
+_KINDS = {"plan": "plan", "project": "project", "recording": "recording", "place": "place", "own": "control"}  # of a part, for its answers
 _LATER = "later"  # ``ErenResult.kind`` inside this file: the AI model answers later, and nobody gets this result
+
+
+def _is_request(text: str) -> bool:
+    """Whether ``text`` is a wish of any kind, so that it is no name: "make a plan", also with something to add."""
+    return web_offers.is_command(text) or plan_wish(text) is not None or any(part.understand(text) is not None for part in (programs, projects, notes, flashcards))
 
 
 class _Conversation:
@@ -149,7 +172,7 @@ class WebFacade(ErenFacade):
                  alerts: Alerts | None = None, health: Health | None = None,
                  knowledge: KnowledgeControl | None = None, keeper: KeeperControl | None = None,
                  experience: ExperienceControl | None = None, code: CodeControl | None = None, quick: QuickMessages | None = None, guesser: Guesser | None = None, programs: ProgramControl | None = None,
-                 places: PlaceControl | None = None, plans: PlanControl | None = None, projects: ProjectControl | None = None, own_notes: NoteControl | None = None, computer: ComputerControl | None = None, own_cards: FlashcardControl | None = None, details: DetailControl | None = None, recording: RecordControl | None = None, **parts: Any) -> None:
+                 places: PlaceControl | None = None, plans: PlanControl | None = None, projects: ProjectControl | None = None, own_notes: NoteControl | None = None, computer: ComputerControl | None = None, own_cards: FlashcardControl | None = None, details: DetailControl | None = None, recording: RecordControl | None = None, choices: Choices | None = None, **parts: Any) -> None:
         """Take the parts of ``ErenFacade``; ``chat`` can be stopped, ``apps`` opens applications, ``windows`` manages
         open windows, ``sound`` changes the system volume, ``workspace_files`` finds and opens files,
         ``typing`` types into Notepad, ``power`` shuts the computer down, ``steps`` does several things
@@ -162,7 +185,7 @@ class WebFacade(ErenFacade):
         ``quick`` the user's own messages on the buttons, ``guesser`` finds the command that a sentence could mean,
         ``programs`` writes programs, ``places`` knows where the user is in KYRON, ``plans`` gives the briefing and keeps the user's plan,
         ``projects`` keeps the user's projects, ``own_notes`` their notes and collections,
-        ``computer`` tells about storage, startup apps and the network, ``own_cards`` keeps the user's flashcards, ``details`` tells what this computer is, ``recording`` records with OBS."""
+        ``computer`` tells about storage, startup apps and the network, ``own_cards`` keeps the user's flashcards, ``details`` tells what this computer is, ``recording`` records with OBS, ``choices`` holds the options that can be clicked; without it EREN only understands sentences."""
         super().__init__(handler if chat is None else _Conversation(handler), chat=chat, **parts)
         self._answers = chat
         self._apps = apps
@@ -187,15 +210,20 @@ class WebFacade(ErenFacade):
         self._details = details
         self._recording = recording
         self._was_recording = False
+        self._choices = choices
+        self._chosen = False  # the present message is an option
+        if choices is not None:
+            choices.main, choices.changed = self._main_options, super()._notify_status
         if own_cards is not None:
             own_cards.last_answer = lambda: self._last_said
         if own_notes is not None:
             own_notes.last_answer = lambda: self._last_said
+        self._is_beside, self._now_id = threading.local(), 0
         self._talk_only = False  # the present message is conversation: the user has said no to a guess
         self._note = ""  # of the present message, for the AI model
         if alerts is not None:
             alerts.changed = self._notify_status
-        self._was_gaming = False
+        self._was_gaming, self._was_mode = False, "normal"
         self._beside = Answers(self._answer_beside, self._answered_beside) if chat is not None else None
         self._forgotten = 0  # how often the user has made EREN forget something
         self._cancelled: set[int] = set()  # requests that the user has stopped and that have not ended yet
@@ -207,7 +235,7 @@ class WebFacade(ErenFacade):
 
     def submit(self, request: ErenRequest) -> int:
         """Queue ``request``. If it only says "stop", also end the present work now, without waiting for it."""
-        stop = isinstance(request, ErenRequest) and is_stop(request.text)
+        stop = isinstance(request, ErenRequest) and not isinstance(request, Choice) and is_stop(request.text)
         aside = stop and self._downloads is not None and self._downloads.stop_automatic()  # it belongs to no message
         with self._lock:
             if stop:
@@ -313,9 +341,17 @@ class WebFacade(ErenFacade):
         """Do what the user does on the page with a code project. Raises ``ValueError`` if ``what`` is not understood."""
         return self._code.do(what) if self._code is not None else dict(web_code.NOT_NOW)
 
-    def offers(self, message: str) -> tuple[str, ...]:
-        """Return the commands that EREN names in an answer, for buttons on the page."""
-        return web_offers.offers(message)
+    def options(self) -> dict[str, object]:
+        """Return what the user can click now."""
+        return self._choices.view() if self._choices is not None else {}
+
+    def options_news(self) -> int:
+        """Return a number that changes with every change of the options."""
+        return self._choices.number if self._choices is not None else 0
+
+    def click(self, number: int, at: int) -> ErenRequest | None:
+        """Return the request for the option ``at`` of the options ``number``, or ``None`` if they are not present any more. ``submit`` does it."""
+        return self._choices.click(number, at) if self._choices is not None else None
 
     def give_file(self, program: int, name: str, content: bytes) -> dict[str, object]:
         """Copy a file that the user has chosen on the page into a program of EREN."""
@@ -336,6 +372,8 @@ class WebFacade(ErenFacade):
         ``cards`` for the flashcards (``FlashcardControl.do``), ``details`` for this computer itself (``DetailControl.do``), ``record`` for recording (``RecordControl.do``). Raises ``ValueError`` if ``what`` is nothing of that."""
         if what.startswith("at ") and self._places is not None:
             self._places.told(what[3:])
+            if self._choices is not None:
+                self._choices.wake()
         elif what.startswith("projects "):
             return self._cards.do(what[9:]) if self._cards is not None else {"projects": [], "present": 0, "chosen": None, "events": [], "month": 0, "told": NOT_NOW}
         elif what.startswith("computer "):
@@ -365,6 +403,7 @@ class WebFacade(ErenFacade):
             return 0
         _LOGGER.info("EREN has given the briefing (%s).", answer.reason)
         self._notify_result(ErenResult(request_id=number, status=answer.status, kind=PLAN_RESULT_KIND, message=answer.message, reason=answer.reason))
+        super()._notify_status()
         return number
 
     def project_news(self) -> int:
@@ -456,7 +495,12 @@ class WebFacade(ErenFacade):
         return self._speaking.sound(request, piece) if self._speaking is not None else b""
 
     def _notify_status(self) -> None:
+        if self._choices is not None:
+            self._choices.wake()
         gaming = self.mode() == "gaming"
+        if self.mode() == "creation" and self._answers is not None and self._was_mode != "creation":
+            self._answers.stop_check()  # the video memory is for the editing program
+        self._was_mode = self.mode()
         if gaming and not self._was_gaming and self._speaking is not None:
             self._speaking.rest()  # the memory is for the game
         if gaming and not self._was_gaming and self._answers is not None:
@@ -552,6 +596,8 @@ class WebFacade(ErenFacade):
             self._notes.alert_setting_unusable()
         if self._beside is not None:
             self._beside.start()
+        if self._choices is not None:
+            self._choices.start()
         super().start()
         if self._interrupted is not None and self._notes is not None and self._interrupted.found():
             self._notes.interrupted()
@@ -594,6 +640,8 @@ class WebFacade(ErenFacade):
 
     def stop(self) -> None:
         """Stop a running answer first: nobody will read it, and it must not hold up the stop."""
+        if self._choices is not None:
+            self._choices.close()
         if self._health is not None:
             self._health.close()
         if self._knowledge is not None:
@@ -666,13 +714,23 @@ class WebFacade(ErenFacade):
         if result.kind != _LATER:
             if result.kind not in (NOTE_RESULT_KIND, CARD_RESULT_KIND, FLASHCARD_RESULT_KIND):  # for "write that down"; only in memory
                 self._last_said = result.message
+            self._offer(result, beside=getattr(self._is_beside, "on", False))
             if self._speaking is not None:
                 self._speaking.keep(result)  # first, because a page may ask for it at once
             super()._notify_result(result)
 
     def _answer_now(self, request_id: int, request: ErenRequest) -> ErenResult:
         """Look for a stop, several steps and then a request for one of the parts; never logs a text."""
-        self._kind, self._name = CONTROL_RESULT_KIND, "control"
+        self._kind, self._name, self._chosen = CONTROL_RESULT_KIND, "control", False
+        said = ""  # the user's own words, if they have chosen a command for them
+        if self._choices is not None and request_id >= self._stopped_before:
+            taken = self._choose(request_id, request)
+            if isinstance(taken, ErenResult):
+                return taken
+            if isinstance(taken, Option):
+                request, said, self._chosen = ErenRequest(taken.says), taken.said, True
+                if said and self._experience is not None:
+                    self._experience.meant(said, taken.says, True)
         if self._modes is not None and request_id >= self._stopped_before and (
                 message := self._modes.agreed(request.text)) is not None:
             try:
@@ -680,7 +738,7 @@ class WebFacade(ErenFacade):
             finally:
                 self._modes.answered()
         try:
-            if is_stop(request.text):
+            if is_stop(request.text) and not self._chosen:
                 answer: AppAnswer | None = self._after_stop(request.text)
             elif request_id < self._stopped_before:
                 answer = AppAnswer(ResultStatus.UNSUPPORTED, NOT_BEGUN, "not begun")
@@ -706,7 +764,7 @@ class WebFacade(ErenFacade):
                 if answer is None and self._interrupted is not None:
                     answer = self._interrupted.answer(request.text)
                 if self._experience is not None:
-                    answer = self._experience.after(request.text, answer)
+                    answer = self._experience.after("yes" if said else request.text, answer)
         except Exception as error:  # noqa: BLE001 - every failure becomes an error result
             _LOGGER.error("EREN request %d %s failed: %s.", request_id, self._name, type(error).__name__)
             return ErenResult(request_id=request_id, status=ResultStatus.ERROR, kind=self._kind,
@@ -715,12 +773,212 @@ class WebFacade(ErenFacade):
             if self._steps is not None:
                 self._steps.talked()
             self._recall(request_id, request.text)
-            return super()._answer(request_id, request)
+            result = super()._answer(request_id, request)
+            if result.kind == OutcomeKind.NOT_UNDERSTOOD.value and (led := self._leads(request_id, request.text)) is not None:  # there is no AI model at all
+                return led
+            return result
         with self._lock:
             self._briefed = False  # this was the first message after a briefing
         _LOGGER.info("EREN request %d %s (%s: %s).", request_id, answer.status.value, self._name, answer.reason)
-        return ErenResult(request_id=request_id, status=answer.status, kind=self._kind, message=answer.message,
-                          reason=answer.reason)
+        return self._result(request_id, answer)
+
+    def _result(self, request_id: int, answer: AppAnswer) -> ErenResult:
+        return WebResult(request_id=request_id, status=answer.status, kind=self._kind, message=answer.message, reason=answer.reason, menu=answer.menu)
+
+    # -- the options (IX-1 to IX-10) -----------------------------------------------------------------------------------
+
+    def _choose(self, request_id: int, request: ErenRequest) -> ErenResult | Option | None:
+        """Do what was clicked, or what the user has written instead of clicking. Returns the option if it is a sentence, ``None`` if this is another message."""
+        assert self._choices is not None
+        choices, text = self._choices, request.text
+        if isinstance(request, Choice):
+            if not choices.is_present(request):
+                return self._told(request_id, OLD_OPTIONS, "old options", ResultStatus.UNSUPPORTED, choices.menu)
+            if request.option is not None:
+                return self._chose(request_id, request.option)
+            return self._back(request_id) if request.at == BACK else self._cancel_options(request_id)
+        menu, word = choices.menu, choice_word(text)
+        if menu is None:
+            option = choices.named(text) if not word and not web_offers.is_command(text) else None
+            return self._chose(request_id, option) if option is not None else None
+        if word == "back":
+            return self._back(request_id)
+        plain = text.strip(" .!")
+        yes, no = word == "confirm" or YES.fullmatch(plain) is not None, word == "cancel" or NO.fullmatch(plain) is not None
+        if no and choices.named("no") is None:
+            if is_stop(text) and self._stops:
+                self._stops.popleft()
+            return self._cancel_options(request_id)
+        if menu.take is not None and not yes and not no and (menu.any_text or "?" not in text and not _is_request(text)):
+            choices.leave()
+            take = menu.take
+            return self._do(request_id, menu.part, lambda: take(text))
+        option = choices.named("yes" if yes else "no" if no else text)
+        if option is None or option.says and (yes or no) and word != "confirm":
+            return None  # the part that has asked understands it
+        if no and is_stop(text) and self._stops:
+            self._stops.popleft()
+        return self._chose(request_id, option)
+
+    def _chose(self, request_id: int, option: Option) -> ErenResult | Option:
+        assert self._choices is not None
+        self._choices.leave()
+        return self._do(request_id, option.part, option.do) if option.do is not None else option
+
+    def _do(self, request_id: int, part: str, work: Callable[[], Any]) -> ErenResult:
+        """Let a part do what one of its options stands for; the question of every other part is then over."""
+        self._drop_questions(part)
+        self._kind, self._name = _KINDS.get(part, CONTROL_RESULT_KIND), part
+        self._now_id = request_id
+        try:
+            answer = work()
+            if isinstance(answer, Begin):
+                answer = self._about_programs(answer.wish) or AppAnswer(ResultStatus.UNSUPPORTED, ERROR_MESSAGE, "no program")
+        except NotSaved:
+            answer = AppAnswer(ResultStatus.UNSUPPORTED, NOT_SAVED, "not saved")
+        except TooMany:
+            answer = AppAnswer(ResultStatus.UNSUPPORTED, TOO_MANY, "too many")
+        except Exception as error:  # noqa: BLE001 - every failure becomes an error result
+            _LOGGER.error("EREN request %d %s failed: %s.", request_id, self._name, type(error).__name__)
+            return ErenResult(request_id=request_id, status=ResultStatus.ERROR, kind=self._kind, message=ERROR_MESSAGE, reason=type(error).__name__, error=type(error).__name__)
+        if isinstance(answer, ErenResult):
+            return answer
+        if not isinstance(answer, AppAnswer):
+            return self._beside_the_rest(request_id, "", answer)
+        _LOGGER.info("EREN request %d %s (%s: %s).", request_id, answer.status.value, self._name, answer.reason)
+        return self._result(request_id, answer)
+
+    def _drop_questions(self, name: str = "") -> None:
+        """Every question that waits is over."""
+        self._only(CONTROL_RESULT_KIND, name)
+        for part in (self._plans, self._writer, self._cards, self._own_notes):
+            if part is not None:
+                part.drop_question()
+
+    def _back(self, request_id: int) -> ErenResult:
+        """Show the options before. Nothing that was done is undone."""
+        assert self._choices is not None
+        self._drop_questions()
+        before = self._choices.before()
+        return self._told(request_id, before.text if before is not None else BACK_TO_THE_START, "back", menu=before)
+
+    def _cancel_options(self, request_id: int) -> ErenResult:
+        self._drop_questions()
+        return self._told(request_id, CANCELLED, "cancelled")
+
+    def _told(self, request_id: int, message: str, reason: str, status: ResultStatus = ResultStatus.COMPLETED, menu: Menu | None = None) -> ErenResult:
+        self._kind, self._name = CONTROL_RESULT_KIND, "options"
+        _LOGGER.info("EREN request %d %s (options: %s).", request_id, status.value, reason)
+        return self._result(request_id, AppAnswer(status, message, reason, menu))
+
+    def _offer(self, result: ErenResult, *, beside: bool = False) -> None:
+        """Before an answer is shown: what can be clicked with it."""
+        if self._choices is None or result.kind == CARD_RESULT_KIND:
+            return
+        menu = result.menu if isinstance(result, WebResult) else None
+        first: tuple[Option, ...] = ()
+        if menu is None and result.kind != "chat":  # the words of the AI model never become options
+            if result.reason in ("question: go on", "question: switch"):
+                rest = tuple(one for one in (*self._main_options(), *(self._cards.options() if self._cards is not None else ())) if one.label != "Continue with the plan")
+                menu = Menu(result.message, (Option("Continue with the plan", "yes", role="yes"), Option("Not now", "no", role="no"), *rest))
+            elif asks_yes_or_no(result.message):
+                menu = yes_or_no(result.message, result.reason)
+            elif result.reason != "at a step":  # its options are in the main menu
+                first = tuple(Option(one, one) for one in web_offers.offers(result.message))
+        self._choices.present(menu, first, beside=beside)
+
+    def _main_options(self) -> tuple[Option, ...]:
+        """Return the main menu of the present workspace, made of what every part offers."""
+        place = self._places.at.place if self._places is not None else "home"
+        plans = self._plans.options() if self._plans is not None else ()
+        projects = self._cards.options() if self._cards is not None else ()
+        records = self._recording.options() if self._recording is not None else ()
+        elsewhere = self._places.options() if self._places is not None else ()
+        shortcuts = tuple(Option(words, words) for words in self._shortcuts(place))
+        talk: tuple[Option, ...] = ()
+        if self._choices is not None and self._choices.talking:
+            talk = (Option("End talk", do=self._end_talk), *((Option("Write that down", "write that down"),) if self._own_notes is not None else ()))
+        elif self._answers is not None:
+            elsewhere = (*elsewhere, Option("Talk with the AI", hint="It answers questions, on this computer", do=self._begin_talk))
+        mine = (Option("My shortcuts", part="own", do=self._show_shortcuts),) if shortcuts else ()
+        if self._recording is not None and self._recording.recording:
+            return (*talk, *records, *elsewhere)
+        if place == "record":
+            at_a_step = any(one.label.startswith("Step ") for one in plans)
+            plans = tuple(one for one in plans if one.says != "start recording")  # Record itself knows whether it is ready
+            return (*talk, *((*records[:1 + (len(records) > 1 and records[1].label == "Not now")], *plans, *records) if at_a_step else (*records, *plans)), *mine, *elsewhere)
+        if place == "projects":
+            return (*talk, *plans, *projects, *(self._cards.more_options() if self._cards is not None else ()), *mine, *elsewhere)
+        if place == "home":
+            return (*talk, *plans, *projects, *mine, *elsewhere)
+        return (*talk, *(one for one in plans if one.label != "New plan" and one.label != "Change the plan"), *shortcuts, *elsewhere)
+
+    def _shortcuts(self, place: str) -> tuple[str, ...]:
+        places = self._quick.do("show")["places"] if self._quick is not None else {}
+        return tuple(words for words in (places.get(place, ()) if isinstance(places, dict) else ()) if words)
+
+    def _show_shortcuts(self) -> AppAnswer:
+        own = self._shortcuts(self._places.at.place if self._places is not None else "home")
+        text = SHORTCUTS if own else NO_SHORTCUTS
+        return AppAnswer(ResultStatus.COMPLETED, text, "shortcuts", Menu(text, tuple(Option(words, words) for words in own)))
+
+    def talk(self, on: bool) -> None:
+        """Begin or end talking with the AI model: until then, what is no command leads to options."""
+        if self._choices is not None:
+            self._choices.talking = on
+
+    def _begin_talk(self) -> AppAnswer:
+        self.talk(True)
+        return AppAnswer(ResultStatus.COMPLETED, TALKING, "talk")
+
+    def _end_talk(self) -> AppAnswer:
+        self.talk(False)
+        return AppAnswer(ResultStatus.COMPLETED, TALK_ENDED, "talk ended")
+
+    def _ask_the_ai(self, text: str) -> ErenResult:
+        """The user has chosen that the AI model answers what they have written."""
+        self.talk(True)
+        return self._as_talk(self._now_id, text)
+
+    def _answered_options(self) -> None:
+        """What was asked is answered, and the rest comes later: before the other thread begins, because it may be faster."""
+        if self._choices is not None:
+            self._choices.present(None)
+
+    def _leads(self, request_id: int, text: str) -> ErenResult | None:
+        """Return what follows if nobody has understood ``text``, or ``None`` if the AI model shall answer."""
+        if self._choices is None or self._talk_only or request_id < self._stopped_before:
+            return None
+        if self._chosen:
+            return self._told(request_id, QUESTION_OVER, "question over", ResultStatus.UNSUPPORTED)
+        return self._about_own_words(request_id, text) if not self._choices.talking else None
+
+    def _about_own_words(self, request_id: int, text: str) -> ErenResult:
+        """Nobody has understood ``text``: offer what it could mean, always with the name in it, and the AI model (IX-4)."""
+        own = own_words(text)
+        ways: list[Option] = []
+        if own.name:
+            named = self._cards.named(own.name) if self._cards is not None else None
+            if "record" in own.about and "plan" not in own.about and named is not None and self._recording is not None:
+                return self._do(request_id, "recording", lambda: self._recording.record_for(own.name) if self._recording is not None else None)  # a project of the user: nothing is unclear
+            if "record" in own.about and self._recording is not None:
+                ways.append(Option(f"Record for \"{own.name}\"", hint="Your project" if named is not None else "It becomes a new project", part="recording", do=lambda: self._recording.record_for(own.name) if self._recording is not None else None))
+            if named is not None and self._cards is not None:
+                ways.append(Option(f"Open the project \"{named.name}\"", part="project", do=lambda: self._cards.open_named(named.number) if self._cards is not None else None))
+            kind = next((kind for about, kind in (("record", "recording"), ("edit", "editing"), ("code", "coding")) if about in own.about), "")
+            if named is None and self._plans is not None and self._plans.new_plan is not None:
+                new = self._plans.new_plan
+                ways.append(Option(f"New {kind + ' ' if kind else ''}plan \"{own.name}\"", hint="It becomes a new project", part="plan", do=lambda: new.begin(kind=kind, name=own.name)))
+            if "plan" in own.about:
+                ways.sort(key=lambda one: one.part != "plan")
+        elif self._guesser is not None and not (self._experience is not None and self._experience.declined(text)):
+            ways = [Option(command[:1].upper() + command[1:], command, said=text) for command in self._guesser.commands_for(text)]
+        told = NOT_SURE if ways else NO_COMMAND
+        if self._answers is not None:
+            ways.append(Option("Ask the local AI", hint="It answers what you wrote", do=lambda: self._ask_the_ai(text)))
+        self._kind, self._name = CONTROL_RESULT_KIND, "options"
+        _LOGGER.info("EREN request %d completed (options: own words, %d).", request_id, len(ways))
+        return self._result(request_id, AppAnswer(ResultStatus.COMPLETED, told, "options: own words", Menu(told, (*ways, *(() if len(ways) > 1 else self._main_options())))))
 
     def _as_talk(self, request_id: int, text: str) -> ErenResult:
         """Answer ``text`` as conversation, without looking for a command in it again."""
@@ -784,7 +1042,7 @@ class WebFacade(ErenFacade):
     def _learned(self, text: str) -> AppAnswer | None:
         """Do what the user has taught EREN to do for ``text``, as if they had written the commands."""
         card = self._experience.meaning(text) if self._experience is not None else None
-        if card is None or self._experience is None:
+        if card is None or self._experience is None or self._choices is not None and loses_the_name(text, card.solution):
             return None
         answer = self._experience.use(card, self._command)
         if answer.reason == "not possible any more":
@@ -854,6 +1112,7 @@ class WebFacade(ErenFacade):
     def _beside_the_rest(self, request_id: int, text: str, job: Callable[[], AppAnswer]) -> ErenResult:
         """Let the thread of the AI's answers do ``job``, so that commands go on meanwhile."""
         assert self._beside is not None
+        self._answered_options()
         self._beside.add(request_id, text, None, agreed=False, forgotten=self._forgotten, job=job, part=self._name)
         return ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=_LATER, message="", reason=_LATER)
 
@@ -982,14 +1241,17 @@ class WebFacade(ErenFacade):
             self._only_programs()
             _LOGGER.info("EREN request %d completed (program: %s).", request_id, about.reason)
             return ErenResult(request_id=request_id, status=about.status, kind=CODE_RESULT_KIND, message=about.message, reason=about.reason)
+        if (led := self._leads(request_id, text)) is not None:
+            return led
         if (guessed := self._guess(request_id, text)) is not None:
             return guessed
         if self._guesser is not None:
             self._guesser.talked()
-        gaming = self.mode() == "gaming"  # and no question then means that the user has said yes
+        gaming = self.mode() in ("gaming", "creation")  # and no question then means that the user has said yes
         question = self._modes.ask_before_ai(text) if self._modes is not None else None
         if question is None and self._beside is not None:
             note, self._note = self._note, ""
+            self._answered_options()
             self._beside.add(request_id, text, outcome, agreed=gaming, forgotten=self._forgotten, note=note)
             return ErenResult(request_id=request_id, status=ResultStatus.COMPLETED, kind=_LATER, message="", reason=_LATER)
         if question is None:
@@ -1029,7 +1291,7 @@ class WebFacade(ErenFacade):
             if question.part == "program" and self._plans is not None:
                 answer = self._plans.after(answer)
             _LOGGER.info("EREN request %d %s (%s: %s).", question.request, answer.status.value, question.part, answer.reason)
-            return ErenResult(request_id=question.request, status=answer.status, kind={"plan": PLAN_RESULT_KIND, "note": NOTE_RESULT_KIND, "flashcard": FLASHCARD_RESULT_KIND}.get(question.part, CODE_RESULT_KIND), message=answer.message, reason=answer.reason)
+            return WebResult(request_id=question.request, status=answer.status, kind={"plan": PLAN_RESULT_KIND, "note": NOTE_RESULT_KIND, "flashcard": FLASHCARD_RESULT_KIND}.get(question.part, CODE_RESULT_KIND), message=answer.message, reason=answer.reason, menu=answer.menu)
         if self._modes is not None and not self._modes.may_answer(question.agreed):
             return ErenResult(request_id=question.request, status=ResultStatus.UNSUPPORTED, kind=MODE_RESULT_KIND, message=GAMING_NOW,
                               reason="gaming mode")
@@ -1046,5 +1308,6 @@ class WebFacade(ErenFacade):
 
     def _answered_beside(self, question: Question, result: ErenResult) -> None:
         self._keep_note(question.request, result, question.began)
+        self._is_beside.on = question.job is None  # the answer to a job is awaited, the talk of the AI model is not
         self._notify_result(result)
         self._notify_status()

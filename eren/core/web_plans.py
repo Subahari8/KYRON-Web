@@ -21,10 +21,13 @@ from eren.ai import plans as ai_words
 from eren.ai.web import Asked
 from eren.conversation import flashcards, notes, projects
 from eren.conversation.home import PLACES, PlanWish, goal_in, no_plans, plan_wish
-from eren.conversation.programs import more_about_it, understand
+from eren.conversation.plan_types import OTHER
+from eren.conversation.programs import about_existing, more_about_it, understand
 from eren.core.contracts import ResultStatus
 from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer
+from eren.core.web_choices import Option, yes_or_no
 from eren.core.web_mission_view import DONE, FAILED, shown
+from eren.core.web_new_plan import Draft, NewPlan, listed
 from eren.core.web_places import PlaceControl
 from eren.core.web_steps import is_step
 from eren.engines.projects import NotSaved, TooMany, UserProjects
@@ -61,9 +64,9 @@ BEGIN = "Shall I begin with it? Please answer yes or no."
 NOT_BEGUN = "All right, I do not begin. Tell me when, or what should be different. When this step is done, say \"step done\"."
 HOW = {
     "home": "We can do this here in our conversation.",
-    "create": "The editing is yours, in your own program. I can help: say \"open OpenShot\" or \"show recent videos\".",
+    "create": "The editing is yours, in your own program. I can turn on Editing Mode and show you your files.",
     "develop": "Tell me what I should write or change.",
-    "record": "The recording is yours. I can help: say \"open OBS\".",
+    "record": "You start the recording yourself. Say \"start recording\", and I make OBS ready.",
     "learn": "Say \"show my references\" to see what you have collected.",
     "projects": "Say \"show recent files\" or \"show my programs\".",
     "system": "Say \"show my downloads\" or \"check your health\".",
@@ -87,7 +90,7 @@ STAYS = "All right, your plan stays."
 CHANGE_HOW = "What should be different? Say for example: change the plan: without the thumbnail."
 REST = "All right. I am here when you need me."
 NO_AI = "The local AI cannot be used now, so I could not make a plan. Please try again soon, or check my health in System."
-GAMING = "Gaming Mode is on, and making a plan needs the graphics card. Say \"normal mode\" first."
+GAMING = "My AI model rests now, so that your game or editing program has the graphics card, and I need it for this. Say \"normal mode\" first."
 NO_USE = "I could not make a plan of this. Please say it in a simpler way."
 STOPPED = "I stopped. No plan was made."
 TOO_MANY = "You have as many projects as I can keep. Please take one off the list in Projects first."
@@ -95,7 +98,6 @@ NOT_SAVED = "I could not save the plan, so it is as before."
 UNREADABLE = "Your plan cannot be read now. Nothing was changed. Please try again."
 _DIFFERENT = re.compile(r"(?:and |but |please |also |no[ ,]+)*(?:without|with|but|also|add|remove|leave out|drop|skip|instead|first|then|after|before|step \d|the (?:first|second|third|fourth|fifth|sixth|last) step|"
                         r"make (?:it|step|the)|change|replace|put|move|swap|i (?:do not|don't|also|only|already)|not )\b.+", re.IGNORECASE | re.DOTALL)  # what changes a plan that waits for a yes
-_MARKS = {"open": "\u2610", "done": "\u2611", "skipped": "\u2013"}
 
 Job = Callable[[], AppAnswer]
 
@@ -147,6 +149,9 @@ class PlanControl:
         self._working = False
         self.step = ""  # for the page
         self.cards_due: Callable[[], int] = lambda: 0  # how many flashcards are to be repeated today
+        self.new_plan: NewPlan | None = None  # asks for the type and what belongs to it (IX-6); without it the AI splits every goal
+        self.show_files: Callable[[tuple[str, ...]], AppAnswer] | None = None  # opens the folder with what shall be edited
+        self.names: Callable[[], tuple[str, ...]] = tuple  # the programs that EREN has written
 
     # -- for the facade ------------------------------------------------------------------------------------------------
 
@@ -207,7 +212,8 @@ class PlanControl:
                 return answer
             self._begun = False
             self._question = _Question("done", self._clock(), self._active, project=self._active_in)
-            return replace(answer, message=f"{answer.message}\n{IS_IT_DONE.format(number=self._active)}")
+            message = f"{answer.message}\n{IS_IT_DONE.format(number=self._active)}"
+            return replace(answer, message=message, menu=yes_or_no(message, "question: done"))
 
     def answer(self, text: str) -> AppAnswer | Job | Begin | None:
         """Answer ``text``, return what has to be done for it beside everything else, or ``None`` if it is about no plan."""
@@ -235,7 +241,7 @@ class PlanControl:
                 if is_step(text) or understand(text) is not None or notes.understand(text) is not None or projects.understand(text) is not None or flashcards.understand(text) is not None:
                     self._asked_for_plans = asked  # a command in between
                 elif goal := goal_in(text):
-                    return self._begin(goal, new=True)
+                    return self._new(goal)
             return None
         except NotSaved:
             return _no(NOT_SAVED, "not saved")
@@ -276,7 +282,7 @@ class PlanControl:
             return self._mark(plan, question.number, "done")
         if question.what == "begin":
             self._begun = True
-            return Begin(plan.steps[question.number - 1].what)
+            return self._begin_step(plan, question.number)
         return self._arrive(plan, question.number)
 
     def _no(self, question: _Question) -> AppAnswer:
@@ -287,11 +293,7 @@ class PlanControl:
         if wish.what == "brief":
             return self.briefing()
         if wish.what == "new":
-            if wish.text:
-                return self._begin(wish.text, new=True)
-            with self._guard:
-                self._asked_for_plans = self._clock()
-            return _said(WHAT_GOAL, "asks for the goal")
+            return self._new(wish.text)
         if wish.what == "again":
             known = self._program
             return Begin(known[1]) if known is not None and known[0].casefold() == wish.text.casefold() else None
@@ -302,7 +304,7 @@ class PlanControl:
         if wish.what in ("done", "not done", "skip") and not 0 < number <= len(plan.steps):
             return _no(NO_STEP.format(number=number), "no such step")
         if wish.what == "show":
-            return self._ask_next(SHOWN.format(name=plan.name, steps=_listed(plan)), plan)
+            return self._ask_next(SHOWN.format(name=plan.name, steps=listed(plan.steps)), plan)
         if wish.what == "go on":
             return self._ask_next("", plan)
         if wish.what == "next":
@@ -311,9 +313,98 @@ class PlanControl:
             return self._mark(plan, number, "done") if self._is_active(plan) else None
         if wish.what in ("done", "skip", "not done"):
             return self._mark(plan, number, {"done": "done", "skip": "skipped"}.get(wish.what, "open"))
+        if wish.what == "change" and not wish.text and self.new_plan is not None and (card := self._projects.present()) is not None:
+            return self.new_plan.change_kept(card)
         if wish.what == "delete":
             return self._ask("delete", 0, DELETE.format(name=plan.name))
         return self._begin(f"{plan.goal}. {wish.text}", new=False) if wish.text else _said(CHANGE_HOW, "change how")
+
+    # -- with options --------------------------------------------------------------------------------------------------
+
+    def _new(self, goal: str) -> AppAnswer | Job:
+        """Ask for the type, or without the types let the AI split the goal, which must be told first."""
+        if self.new_plan is not None:
+            return self.new_plan.begin(goal)
+        if goal:
+            return self._begin(goal, new=True)
+        with self._guard:
+            self._asked_for_plans = self._clock()
+        return _said(WHAT_GOAL, "asks for the goal")
+
+    def options(self) -> tuple[Option, ...]:
+        """Return what the user can do with the plan now."""
+        begun = self.new_plan.options() if self.new_plan is not None else ()
+        plan, card = self._projects.plan(), self._projects.present()
+        new = Option("New plan", hint="Coding, recording, editing", part="plan", do=lambda: self._new(""))
+        if plan is None or card is None:
+            return (*begun, new)
+        number, change = _next(plan), Option("Change the plan", hint=card.name, part="plan", do=self._change_kept)
+        if not number:
+            return (*begun, Option("The project is finished", "the project is finished", card.name), change, new)
+        step = plan.steps[number - 1]
+        if not (self._is_active(plan) and self._active == number):
+            return (*begun, Option("Continue with the plan", hint=f"Next: {step.what}", part="plan", do=self._continue), change, new)
+        return (*self._for_step(card.footage, step), Option(f"Step {number} is done", hint=step.what, part="plan", do=lambda: self._step_is_done(card.number, number)), *begun, change, new)
+
+    def _for_step(self, footage: tuple[str, ...], step: PlanStep) -> tuple[Option, ...]:
+        """Return what helps with this step."""
+        if step.where == "record":
+            return (Option("Show my recordings", "show my recordings"),) if step.what.startswith("Look at") else (Option("Get ready for recording", "start recording"),)
+        if step.where == "create":
+            show = self.show_files
+            files = (Option("Open the folder with the files", part="plan", do=lambda: show(footage)),) if footage and show is not None else ()
+            return (*files, Option("Editing Mode", "editing mode", "The AI rests, so that your editing program is fast"), Option("Show recent videos", "show recent videos"))
+        if step.where == "develop" and ((wish := understand(step.what)) is not None and wish.what in ("new", "change") or about_existing(step.what, self.names()) is not None):
+            return (Option("Begin with it", hint="I write it, and you try it", part="plan", do=self._begin_now),)
+        return ()
+
+    def _continue(self) -> AppAnswer | Begin:
+        """Go to the next open step; the click is the yes."""
+        plan = self._projects.plan()
+        return self._arrive(plan, _next(plan)) if plan is not None and _next(plan) else _no(NO_PLAN, "no plan")
+
+    def _begin_now(self) -> AppAnswer | Begin:
+        plan = self._projects.plan()
+        if plan is None or not self._is_active(plan):
+            return _no(NO_PLAN, "no plan")
+        return self._begin_step(plan, self._active)
+
+    def _begin_step(self, plan: UserPlan, number: int) -> Begin:
+        """Hand a step to the part that writes programs. The goal holds the whole wish if it was too long for a step."""
+        self._begun, what = True, plan.steps[number - 1].what
+        return Begin(plan.goal if what.endswith("...") and plan.goal.startswith(what[:-3]) else what)
+
+    def _step_is_done(self, project: int, number: int) -> AppAnswer:
+        plan = self._projects.plan()
+        return self._mark(plan, number, "done") if plan is not None and self._present() == project and number <= len(plan.steps) else _no(NO_PLAN, "no plan")
+
+    def _change_kept(self) -> AppAnswer:
+        card = self._projects.present()
+        return self.new_plan.change_kept(card) if card is not None and card.steps and self.new_plan is not None else _no(NO_PLAN, "no plan")
+
+    def keep(self, draft: Draft) -> AppAnswer:
+        """The user has chosen "Keep it"."""
+        footage, card = tuple(one.mark for one in draft.picks), self._projects.card(draft.project) if draft.project else None
+        kind = "" if draft.kind == OTHER else draft.kind
+        if card is None:
+            card = self._projects.add(draft.name, draft.goal, draft.steps, kind=kind, footage=footage)
+        elif draft.is_kept:
+            self._projects.set_plan(card.number, draft.steps, draft.goal)
+        else:
+            self._projects.set_plan(card.number, draft.steps, draft.goal, kind=kind, footage=footage)
+        self._projects.use(card.number)
+        for one in draft.picks:
+            if one.found is not None:
+                try:
+                    self._projects.link_file(card.number, one.found)
+                except ValueError:
+                    continue  # it lies in no workspace, or there are too many; the plan remembers it all the same
+        self._active, self._begun = 0, False
+        return self._ask_next(KEPT_CHANGED if draft.is_kept else KEPT, self._projects.plan() or UserPlan(draft.name, draft.goal, draft.steps))
+
+    def split(self, goal: str, name: str, project: int) -> AppAnswer | Job:
+        """Let the AI split a goal that has no type of its own; the name stays as the user wrote it."""
+        return self._begin(goal, new=not project, name=name)
 
     def _is_active(self, plan: UserPlan) -> bool:
         return self._active_in == self._present() and 0 < self._active <= len(plan.steps) and plan.steps[self._active - 1].state == "open"
@@ -418,7 +509,7 @@ class PlanControl:
 
     # -- the job, on the thread of the AI's answers -----------------------------------------------------------------------
 
-    def _begin(self, goal: str, *, new: bool) -> AppAnswer | Job:
+    def _begin(self, goal: str, *, new: bool, name: str = "") -> AppAnswer | Job:
         if self._gaming():
             return _no(GAMING, "gaming mode")
         if self._ai is None:
@@ -428,13 +519,13 @@ class PlanControl:
             new = False  # the user has just made this project, and it waits for its plan
         self._stop = threading.Event()
         self._working, self.step = True, "Making a plan"
-        return lambda: self._made(goal, new)
+        return lambda: self._made(goal, new, name)
 
     def forget_job(self) -> None:
         """A job that was given is not done any more, because EREN stops."""
         self._working, self.step = False, ""
 
-    def _made(self, goal: str, new: bool) -> AppAnswer:
+    def _made(self, goal: str, new: bool, name: str = "") -> AppAnswer:
         """Let the AI split the goal, and ask whether to keep the plan."""
         assert self._ai is not None
         try:
@@ -462,21 +553,18 @@ class PlanControl:
         plan = replace(plan, steps=tuple(replace(one, state=done.get(one.what.casefold(), "open")) for one in plan.steps))
         if not new and card is not None:
             plan = replace(plan, name=card.name)
+        if self.new_plan is not None:
+            number = card.number if not new and card is not None else 0
+            return self.new_plan.show(Draft(OTHER, name or plan.name, number, goal, steps=plan.steps, is_kept=bool(number and card is not None and card.steps)))
         more = BESIDE.format(name=before.name) if new and before is not None and _next(before) else ""
         with self._guard:
             self._question = _Question("keep", self._clock(), plan=plan, new=new, project=self._present())
-        return _said(PLAN.format(name=plan.name, steps=_listed(plan), more=more), "question: keep")
+        return _said(PLAN.format(name=plan.name, steps=listed(plan.steps), more=more), "question: keep")
 
 
 def _next(plan: UserPlan | None) -> int:
     """Return the number of the first open step, or 0."""
     return next((at for at, one in enumerate(plan.steps, 1) if one.state == "open"), 0) if plan is not None else 0
-
-
-def _listed(plan: UserPlan) -> str:
-    def line(at: int, one: PlanStep) -> str:
-        return f"{at}. {_MARKS[one.state]} {one.what} ({PLACES.get(one.where, 'outside of KYRON')})"
-    return "\n".join(line(at, one) for at, one in enumerate(plan.steps, 1))
 
 
 def _said(message: str, reason: str) -> AppAnswer:

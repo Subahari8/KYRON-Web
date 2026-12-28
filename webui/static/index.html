@@ -580,10 +580,20 @@
         <p id="nothing">Nothing has been said yet.</p>
         <p id="busy" role="status" hidden><span>EREN is working on an answer.</span> <button type="button" id="halt" class="quiet">Stop</button></p>
       </div>
-      <div id="ways" role="group" aria-label="What EREN can do here"></div>
+      <div id="options" role="group" aria-labelledby="options-head">
+        <p id="options-head">What do you want to do?</p>
+        <div id="choices"></div>
+        <div id="options-ends">
+          <button type="button" id="options-back">Back</button>
+          <button type="button" id="options-cancel">Cancel</button>
+          <button type="button" id="options-more" aria-expanded="false">More</button>
+          <button type="button" id="options-other" title="Write something else">Other…</button>
+          <button type="button" id="change-ways" title="Write your own messages on Alt+1 to Alt+9 for this workspace">Edit shortcuts</button>
+        </div>
+      </div>
       <form id="form">
         <label class="unseen" for="text">Message to EREN</label>
-        <textarea id="text" rows="1" placeholder="Ask EREN anything…" disabled spellcheck="false"
+        <textarea id="text" rows="1" placeholder="Write a command or a name…" disabled spellcheck="false"
           autocomplete="off" autocorrect="off" autocapitalize="off" writingsuggestions="false"></textarea>
         <div id="tools" role="group" aria-label="Kinds of input">
           <button type="button"><svg class="icon" aria-hidden="true"><use href="#i-type"/></svg>Type</button>

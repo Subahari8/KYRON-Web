@@ -11,7 +11,7 @@ const MODEL = {
   not_connected: "Not connected", preparing: "Preparing", available: "Available", ready: "Ready",
   unavailable: "Unavailable",
 };
-const MODE = {normal: "Normal", gaming: "Gaming", creation: "Creation"};
+const MODE = {normal: "Normal", gaming: "Gaming", creation: "Editing"};
 const SESSION_ENDED = "Session ended. Press Enter in KYRON's window for a new link.";
 const STOPPED = "KYRON was stopped. Start it again and use the new link.";
 const LOST = "No connection to KYRON. Trying again ...";
@@ -74,7 +74,7 @@ function core(name) {
 function allow(yes) {
   part("text").disabled = !yes;
   part("send").disabled = !yes || sending;
-  for (const button of part("ways").children) button.disabled = !yes;
+  enable_options();
   aloud_is();
 }
 
@@ -220,12 +220,10 @@ function show(updates, known) { // known: the conversation so far, which is no n
     (MODEL[model.state] || MODEL.unavailable) + (model.problem ? " (" + model.problem + ")" : "");
   if (updates.missed) say("Older messages are no longer shown.");
   const page = part("talk");
-  const atEnd = page.scrollHeight - page.scrollTop - page.clientHeight < 80;
+  const atEnd = at_the_end || page.scrollHeight - page.scrollTop - page.clientHeight < 80;
   for (const event of updates.events) {
     if (event.number <= shown) continue;
     shown = event.number;
-    if (choice !== null) choice.remove();
-    choice = null;
     const question = event.kind === "answer" && last_line !== event.request ? texts.get(event.request) : undefined;
     const texts_before = texts.get(event.request) || "";
     if (event.kind === "message") {
@@ -250,8 +248,6 @@ function show(updates, known) { // known: the conversation so far, which is no n
       line.append(to);
     }
     line.append(words);
-    if (event.asks) offer(line, ["Yes", "No"]);
-    else if (event.offers.length) offer(line, event.offers);
     page.append(line);
     if (event.kind === "card") {
       line.classList.add("card");
@@ -263,6 +259,8 @@ function show(updates, known) { // known: the conversation so far, which is no n
       say_aloud(event.request);
     }
   }
+  if (clicked && !waiting.size) clicked = 0; // answered, and the options are the same
+  show_options(updates.options, known);
   busy(updates.state === "processing", updates.step);
   news_of(updates.news, known);
   steps_are(updates.step);
@@ -554,7 +552,6 @@ function show_place(name) {
     ask_jots("show");
   }
   else if (key !== null) save_jot(); // not while the page is still being made
-  show_ways();
   open_missions(false);
   draw();
   measure();
@@ -607,25 +604,102 @@ function ways() { // what every shortcut sends now, by its number
   return all;
 }
 
-function show_ways() {
-  const change = document.createElement("button");
-  change.type = "button";
-  change.id = "change-ways";
-  change.textContent = "Change";
-  change.title = "Write your own messages on the buttons of this workspace";
-  change.addEventListener("click", open_quick);
-  part("ways").replaceChildren(...[...ways()].map(([number, words]) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = words;
-    button.title = words;
-    button.dataset.key = "Alt+" + number; // shown by the style, so that the button's words stay the message
-    button.setAttribute("aria-keyshortcuts", button.dataset.key);
-    button.addEventListener("click", () => send(words));
-    return button;
-  }), change);
-  for (const button of part("ways").children) button.disabled = part("text").disabled;
+// -- the options: what can be clicked now. KYRON makes them; a click only names the place in the list --------------
+
+const AT_ONCE = 8;
+let offered = {number: 0, asks: false, field: "", options: [], back: false, cancel: false};
+let all_options = false; // "More" was pressed for these
+let clicked = 0; // the number of the options of which one was clicked just now
+
+function show_options(now, known) {
+  if (!now.options) return;
+  const news = now.number !== offered.number, inside = part("options").contains(document.activeElement);
+  offered = now;
+  if (news) all_options = false;
+  if (clicked && clicked !== now.number) clicked = 0;
+  if (!news && part("choices").children.length) return enable_options();
+  part("options-head").textContent = now.asks ? (now.field && !now.options.length ? "Please write it:" : now.field ? "Choose, or write it:" : "Choose the best answer:") : "What do you want to do?";
+  part("options").classList.toggle("asks", now.asks);
+  part("text").placeholder = now.asks && now.field ? now.field : "Write a command or a name…";
+  draw_options();
+  if (now.asks && now.field && !known && document.body.classList.contains("open")) part("text").focus();
+  else if (inside && !known) part("choices").querySelector("button")?.focus();
 }
+
+function draw_options() {
+  const shown = all_options ? offered.options : offered.options.slice(0, offered.options.length === AT_ONCE + 1 ? AT_ONCE + 1 : AT_ONCE);
+  part("choices").replaceChildren(...shown.map((one, at) => {
+    const button = document.createElement("button"), label = document.createElement("b");
+    button.type = "button";
+    label.textContent = one.label;
+    button.title = one.hint ? one.label + ": " + one.hint : one.label;
+    button.append(label);
+    if (one.hint) {
+      const hint = document.createElement("small");
+      hint.textContent = one.hint;
+      button.append(hint);
+    }
+    button.addEventListener("click", () => choose(at));
+    return button;
+  }));
+  part("options-other").hidden = offered.field !== "";
+  part("options-back").hidden = !offered.back;
+  part("options-cancel").hidden = !offered.cancel;
+  part("options-more").hidden = shown.length === offered.options.length && !all_options;
+  part("options-more").textContent = all_options ? "Fewer" : "More";
+  part("options-more").setAttribute("aria-expanded", all_options);
+  part("change-ways").hidden = offered.asks;
+  enable_options();
+}
+
+function enable_options() {
+  const no = part("text").disabled || clicked !== 0;
+  for (const button of part("options").querySelectorAll("button")) button.disabled = no;
+}
+
+async function choose(at) { // -1 is "Back", -2 is "Cancel"
+  if (sending || clicked || part("text").disabled) return;
+  const mine = session, number = offered.number;
+  sending = true;
+  clicked = number;
+  texts_sent += 1;
+  enable_options();
+  part("send").disabled = true;
+  say("");
+  hush();
+  if (speaks) open_speech();
+  let reply = null;
+  try {
+    reply = await ask("home", {do: "choose " + number + " " + at});
+  } catch {
+    // told below; clicking again by itself could do the same twice
+  }
+  sending = false;
+  if (mine !== session) return;
+  part("send").disabled = part("text").disabled;
+  if (reply?.status === 401) return end(SESSION_ENDED);
+  if (reply?.status === 200 && reply.data.request) {
+    own.add(reply.data.request);
+    say_aloud(reply.data.request); // if the answer was faster
+    return;
+  }
+  clicked = 0;
+  enable_options();
+  if (reply === null) say("It is unknown whether EREN received this. It was not sent again.");
+  else say(reply.status === 200 ? "The options have changed meanwhile. Please choose again." : reply.data.error);
+}
+
+part("options-back").addEventListener("click", () => choose(-1));
+part("options-cancel").addEventListener("click", () => choose(-2));
+part("options-more").addEventListener("click", () => {
+  all_options = !all_options;
+  draw_options();
+});
+part("options-other").addEventListener("click", () => {
+  if (!offered.field) part("text").placeholder = "Write what you want…";
+  part("text").focus();
+});
+part("change-ways").addEventListener("click", open_quick);
 
 function send_way(number) { // a shortcut; the answer shall be seen
   const words = ways().get(number);
@@ -646,7 +720,6 @@ async function ask_quick(what) { // returns what to tell, or null if it did not 
   if (reply.status === 401) end(SESSION_ENDED);
   if (reply.status !== 200) return reply.data.error;
   quick = reply.data.places;
-  show_ways();
   return reply.data.told;
 }
 
@@ -671,24 +744,9 @@ part("first-ways").addEventListener("click", async () => {
   else part("own-ways").close();
 });
 
-let choice = null; // the buttons under EREN's last answer
-
-function offer(line, all) { // buttons for what can be said now: yes and no, or commands that EREN names; they are gone as soon as something else is said
-  choice = document.createElement("span");
-  choice.className = "asked";
-  for (const words of all) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = words;
-    button.addEventListener("click", () => {
-      if (sending) return; // the message before is still on its way
-      for (const one of choice === null ? [] : choice.children) one.disabled = true;
-      send(words);
-    });
-    choice.append(button);
-  }
-  line.append(choice);
-}
+let at_the_end = true; // the talk is scrolled to its newest line, and stays there when the options need more room
+part("talk").addEventListener("scroll", () => { at_the_end = part("talk").scrollHeight - part("talk").scrollTop - part("talk").clientHeight < 80; });
+new ResizeObserver(() => { if (at_the_end) part("talk").scrollTop = part("talk").scrollHeight; }).observe(part("talk"));
 
 function announce() {
   if (!document.body.classList.contains("open")) part("news").hidden = false;
@@ -2041,7 +2099,7 @@ async function pop_new(since, first) {
   if (now === null) return;
   for (const note of now.notes.slice().reverse()) {
     if (note.number <= Math.max(since, popped) || note.read) continue;
-    if (note.level === "critical" || (note.level === "warning" && !now.quiet && mode !== "gaming" && !first)) {
+    if (note.level === "critical" || (note.level === "warning" && !now.quiet && mode !== "gaming" && mode !== "creation" && !first)) {
       popped = note.number;
       pop(note);
     }

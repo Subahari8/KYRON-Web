@@ -29,6 +29,7 @@ class FakeEren:
 
     def __init__(self) -> None:
         self.state, self.requests, self.observers = FacadeState.IDLE, [], []
+        self.clicks: list[tuple[int, int]] = []
         self.model: RuntimeStatus | None = None  # as in M2: no model service
         self.model_observers: list = []
 
@@ -116,9 +117,23 @@ class FakeEren:
             self.buttons[wish["place"]] = wish["messages"] or filled(FIRST[wish["place"]])
         return {"places": self.buttons, "told": getattr(self, "quick_told", "")}
 
-    def offers(self, message: str) -> tuple[str, ...]:
-        from eren.core.web_offers import offers
-        return offers(message)
+    def options(self) -> dict:
+        return getattr(self, "can_choose", {"number": 1, "asks": False, "field": "", "options": [], "back": False, "cancel": False})
+
+    def options_news(self) -> int:
+        return self.options()["number"]
+
+    def click(self, number: int, at: int) -> ErenRequest | None:
+        self.clicks.append((number, at))
+        now = self.options()
+        return ErenRequest({-1: "Back", -2: "Cancel"}.get(at) or now["options"][at]["label"]) if number == now["number"] else None
+
+    def offer(self, *labels: str, **more) -> None:
+        """Show these options. ``more``: as in ``Choices.view``."""
+        self.can_choose = {"number": self.options()["number"] + 1, "asks": True, "field": "", "back": False, "cancel": False, **more,
+                           "options": [{"label": one, "hint": hint} for one, _, hint in (label.partition("|") for label in labels)]}
+        for observer in list(self.observers):
+            observer.on_status(FacadeStatus(self.state))
 
     def add_ai_observer(self, observer) -> None:
         self.model_observers.append(observer)

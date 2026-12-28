@@ -126,7 +126,7 @@ def test_eren_is_composed_without_touching_a_file_or_starting_a_thread(guarded, 
 
 def test_every_store_has_its_own_explicit_runtime_path(guarded, paths):
     assert paths_held(create_web_facade(paths)) == {
-        paths.memory, paths.missions, paths.briefing, paths.forgotten, paths.backup_config, paths.notifications, paths.knowledge, paths.experience, paths.projects, paths.plans, paths.user_projects, paths.collections, paths.flashcards, paths.recordings, paths.logs, Path(),
+        paths.memory, paths.missions, paths.briefing, paths.forgotten, paths.backup_config, paths.notifications, paths.knowledge, paths.experience, paths.projects, paths.plans, paths.user_projects, paths.collections, paths.flashcards, paths.recordings, paths.choices, paths.logs, Path(),
         Path(r"C:\Kyron WorkSpace D-C\Development"),  # where the user's own new code projects go (Web V1); nothing of KYRON is kept there
         paths.experience.with_suffix(".json"),  # the first file of Web E1, taken over once
         paths.apps_config, paths.web_config, paths.games_config, paths.downloads_config, paths.voice_config, paths.alerts_config, paths.quick_config,  # Web M5-A, M5-F2, M5-E3, VO2, VO3, QM-1
@@ -351,6 +351,8 @@ def test_without_the_local_ai_chat_gets_a_plain_answer(guarded, paths):
     eren.start()
     try:
         assert eren.ai_status() is None
+        assert ask(eren, "tell me something nice").kind == "control"  # options, as for everything that is no command (IX-4)
+        eren.talk(True)
         assert ask(eren, "tell me something nice").kind == "not_understood"
     finally:
         eren.stop()

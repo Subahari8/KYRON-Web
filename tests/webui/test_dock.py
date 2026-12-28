@@ -55,16 +55,16 @@ def test_the_dock_leaves_every_workspace_as_it_is(tab, width, height):  # noqa: 
 def test_every_sentence_that_the_dock_offers_is_understood(tab, site):  # noqa: F811
     from eren.conversation import experience, flashcards, home, notes, programs, projects
     from eren.core.web_steps import judge
+    from shared.storage.quick import FIRST
     size(tab, 1920, 1080)
-    seen_ones = []
-    for name in PLACES[1:]:
-        way(tab, name)
-        seen_ones += tab.run("[...document.querySelectorAll('#ways [data-key]')].map(e => e.textContent)")
+    seen_ones = [words for name in PLACES[1:] for words in FIRST[name]]  # EREN offers them as options (IX-1)
     assert len(seen_ones) >= 12
     assert all(judge(words) in ("yes", "last") or experience.understand(words) is not None or programs.understand(words) is not None or home.plan_wish(words) is not None or projects.understand(words) is not None or notes.understand(words) is not None or flashcards.understand(words) is not None for words in seen_ones), seen_ones
     way(tab, "develop")
     tab.run(PANEL)
-    tab.run("document.querySelector('#ways [data-key]').click()")
+    site.eren.offer("Run it")
+    tab.until("document.querySelectorAll('#choices button').length === 1")
+    tab.run("document.querySelector('#choices button').click()")
     assert until(lambda: site.eren.requests == ["Run it"])
 
 

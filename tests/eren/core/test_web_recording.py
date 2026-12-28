@@ -13,6 +13,7 @@ import pytest
 
 from eren.conversation.recording import RecordingWish, understand
 from eren.core import web_composition
+from eren.core.web_offers import offers
 from eren.core import web_recording as w
 from eren.core.contracts import ResultStatus
 from eren.engines import recorder as engine
@@ -499,7 +500,7 @@ def test_without_an_open_project_eren_asks_for_the_name(made, named):
     made.projects.add("Snake game")
     made.projects._save(replace(made.projects._load(), present=0))
     asked = made.say("start recording")
-    assert "say \"record for Snake game\"" in asked.message and not made.recorder.recordings() and made.eren.offers(asked.message)[-1] == "Record without a project"
+    assert "say \"record for Snake game\"" in asked.message and not made.recorder.recordings() and offers(asked.message)[-1] == "Record without a project"
     assert made.say("the name is Emu tour").message.startswith("Ready for recording \"Emu tour\"") and made.projects.present().name == "Emu tour"
     made.obs.begin()
     assert wait_for(lambda: made.recorder.recording, 3)

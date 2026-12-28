@@ -53,6 +53,8 @@ class Everything:
         if web_composition.create_code is _CREATE_CODE:  # otherwise the Owner's real programs would be looked at
             monkeypatch.setattr(web_composition, "create_code", lambda file, _: CodeProjects(ProjectStore(file), lambda *_: False, new_projects=folder / "code" / "Development", refused=lambda: ()))
         self.eren = web_composition.create_web_facade(held)
+        self.eren.talk(True)  # what is no command is conversation here; the options for it have their own tests (test_web_choices)
+        self.new_plan, self.eren._plans.new_plan = self.eren._plans.new_plan, None  # and a goal goes to the AI at once; the types of plans too (test_web_new_plan)
 
     def make_downloads(self, notify):
         self.arrivals = arrivals(self.folder / "downloads", notify)

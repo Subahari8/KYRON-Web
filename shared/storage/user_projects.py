@@ -47,6 +47,8 @@ class Card:
     folders: tuple[str, ...] = ()  # the user's own code folders
     files: tuple[tuple[str, str], ...] = ()
     history: tuple[Event, ...] = ()
+    kind: str = ""  # the type of its plan (IX-6), or empty
+    footage: tuple[str, ...] = ()  # what shall be edited: ``recording:12`` or the place of a file
 
 
 @dataclass(frozen=True)
@@ -122,8 +124,8 @@ def _card(data: dict[str, Any]) -> Card:
     _texts([one.text for one in history], LONGEST_EVENT, MOST_EVENTS)
     _texts([part for one in files for part in one], 1000, 2 * MOST_LINKS)
     card = Card(data["number"], data["name"], data["goal"], steps, data["state"], data["favourite"], float(data["made"]), float(data["used"]),
-                _texts(data["programs"], 200), _texts(data["folders"], 1000), files, history)
+                _texts(data["programs"], 200), _texts(data["folders"], 1000), files, history, data.get("kind", ""), _texts(data.get("footage", []), 1000))  # both came later
     if (type(card.number) is not int or card.number < 1 or not isinstance(card.name, str) or not 0 < len(card.name) <= LONGEST_NAME or not isinstance(card.goal, str)
-            or len(card.goal) > LONGEST_GOAL or card.state not in CARD_STATES or type(card.favourite) is not bool):
+            or len(card.goal) > LONGEST_GOAL or card.state not in CARD_STATES or type(card.favourite) is not bool or not isinstance(card.kind, str) or len(card.kind) > 20):
         raise ValueError("no project")
     return card

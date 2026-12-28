@@ -31,6 +31,7 @@ from eren.ai.web import WebAIService, WebRuntime, create_web_ai
 from eren.conversation.continuity import BriefingDateStore
 from eren.conversation.handler import RequestHandler
 from eren.conversation.modes import GAMING
+from eren.core.web_choices import Choices
 from eren.core.facade import _LazyBrain
 from eren.core.web_apps import AppControl
 from eren.core.web_backups import ManagedBackups
@@ -50,6 +51,7 @@ from eren.core.web_code import CodeControl
 from eren.core.web_computer import ComputerControl
 from eren.core.web_modes import ModeControl
 from eren.core.web_notifications import Notifications
+from eren.core.web_new_plan import NewPlan, Pick
 from eren.core.web_notes import NoteControl
 from eren.core.web_places import PlaceControl
 from eren.core.web_plans import PlanControl
@@ -87,7 +89,9 @@ from eren.engines.windows import OpenWindows
 from eren.execution.history import MissionStore
 from eren.execution.mission_manager import MissionManager
 from eren.execution.registry import ExecutorRegistry
+from eren.files.finder import Finder
 from eren.files.folders import FolderStore
+from eren.files.kinds import CATEGORIES
 from eren.files.knowledge import RECORDINGS, SHARED
 from eren.files.service import FileDiscovery
 from eren.learning.extract import Learner
@@ -100,6 +104,7 @@ from shared.configuration.original_guard import PathIsolationError, guard_is_act
 from shared.storage.downloads import DownloadSettingStore
 from shared.storage.experience import ExperienceStore
 from shared.storage.knowledge import KnowledgeStore
+from shared.storage.choices import ChoiceStore
 from shared.storage.collections import CollectionStore
 from shared.storage.flashcards import FlashcardStore
 from shared.storage.plans import PlanStore
@@ -183,6 +188,11 @@ def create_notes(files: SystemFiles, collections: Path) -> Notes:
     return Notes(lambda: place, CollectionStore(collections))
 
 
+def create_shared() -> SystemFiles:
+    """Return the files of the Shared Workspace, which are only looked for. In tests there are none."""
+    return SystemFiles(None if os.environ.get("KYRON_TEST_NO_PROGRAMS") else Finder((SHARED,)))
+
+
 def create_typing(applications: Applications) -> SystemTyping:
     """Return typing in Notepad, only while it is ON. A test replaces this function, so that none types for real."""
     return SystemTyping(lambda: applications.is_on("notepad"))
@@ -242,6 +252,7 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     collection_file = _required(paths, planned, "collections")
     flashcard_file = _required(paths, planned, "flashcards")
     recording_file = _required(paths, planned, "recordings")
+    choice_file = _required(paths, planned, "choices")
     files = _required(paths, planned, "files_root")
     _required(paths, planned, "backups")
     _required(paths, planned, "forgotten")
@@ -292,30 +303,34 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     modes = ModeControl(system, apps.answer, runtime, games=create_games(own_games, system), notes=centre)
     speaking = create_speaking(paths.speaker, voice_setting, lambda: modes.mode == GAMING or recorder.recording)  # so that EREN is in no recording (CR-15)
     file_control = FileControl(workspace_files, manager)
-    own_space = KeeperControl(keeper, galaxy, workspace_files, file_control, manager, chat, gaming=lambda: modes.mode == GAMING,
+    own_space = KeeperControl(keeper, galaxy, workspace_files, file_control, manager, chat, gaming=lambda: modes.rests,
                               other_change=lambda: downloads.done_at, tell=centre.shared_ready)
     code = CodeControl(projects, code_runs, manager)
     written = Programs(projects)
-    programs = ProgramControl(written, code_runs, code, chat, lambda: modes.mode == GAMING, explorer=workspace_files.show_folder)
+    programs = ProgramControl(written, code_runs, code, chat, lambda: modes.rests, explorer=workspace_files.show_folder)
     code.programs = programs
     known = KnowledgeControl(galaxy, workspace_files, manager, words_of=own_space.words_of)
     places = PlaceControl(known, own_space.show_star)
     places.in_develop = programs.which
     interrupted = Interrupted(manager)
     kept = UserProjects(CardStore(cards_file), written, projects, workspace_files, old=PlanStore(plan_file))
-    plans = PlanControl(PlanStore(plan_file), kept, places, chat, lambda: modes.mode == GAMING, missions=manager, interrupted=interrupted.found,
+    plans = PlanControl(PlanStore(plan_file), kept, places, chat, lambda: modes.rests, missions=manager, interrupted=interrupted.found,
                         shared=lambda: len(keeper.waiting().files))
     programs.unfinished = plans.program
-    own_projects = ProjectControl(kept, written, projects, code, places, workspace_files, lambda: modes.mode == GAMING, explorer=workspace_files.show_folder)
+    own_projects = ProjectControl(kept, written, projects, code, places, workspace_files, lambda: modes.rests, explorer=workspace_files.show_folder)
     own_projects.step_of = plans.begun_in
     programs.done = own_projects.worked
-    own_notes = NoteControl(create_notes(workspace_files, collection_file), places, workspace_files, chat, lambda: modes.mode == GAMING)
-    own_cards = FlashcardControl(Flashcards(FlashcardStore(flashcard_file)), places, chat, lambda: modes.mode == GAMING)
+    own_notes = NoteControl(create_notes(workspace_files, collection_file), places, workspace_files, chat, lambda: modes.rests)
+    own_cards = FlashcardControl(Flashcards(FlashcardStore(flashcard_file)), places, chat, lambda: modes.rests)
     own_cards.text_of, plans.cards_due = own_notes.text_of, own_cards.due
     places.in_notes, own_projects.open_note = own_notes.about_open, own_notes.file_of_open
     recording = RecordControl(recorder, apps, manager, projects=kept, explorer=workspace_files.show_folder)
     own_projects.recordings_of = recording.recordings_of
     recording.tell = centre.recording_told
+    modes.prepare = recording.answer
+    plans.names = written.names
+    plans.new_plan = NewPlan(kept, plans, written.names, lambda: _picked(recording), _finding(workspace_files, create_shared()), ChoiceStore(choice_file))
+    plans.show_files = lambda footage: recording.show_files(footage)
     return WebFacade(
         RequestHandler(_LazyBrain()),
         missions=manager,
@@ -332,24 +347,25 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         computer=ComputerControl(computer, manager),
         details=DetailControl(details, manager),
         recording=recording,
+        choices=Choices(),
         keeper=own_space,
         code=code,
         programs=programs,
-        experience=ExperienceControl(experience, learner=learner, research=Research(experience, chat, lambda: modes.mode == GAMING), open_web=apps.open_web,
+        experience=ExperienceControl(experience, learner=learner, research=Research(experience, chat, lambda: modes.rests), open_web=apps.open_web,
                                      show=own_space.show_star),
         typing=TypingControl(typing, manager),
         power=PowerControl(power, windows, manager),
         steps=StepControl(),
         notifications=centre,
         downloads=DownloadControl(downloads, manager, notes=centre, setting=DownloadSettingStore(sorting),
-                                  gaming=lambda: modes.mode == GAMING),
+                                  gaming=lambda: modes.rests),
         modes=modes,
         interrupted=interrupted,
         speaking=speaking,
         quick=QuickMessages(QuickStore(quick)),
-        guesser=Guesser(chat, lambda: modes.mode == GAMING),
+        guesser=Guesser(chat, lambda: modes.rests),
         alerts=Alerts(centre, VoiceSettingStore(alert_setting), speaking, gaming=lambda: modes.mode == GAMING or recorder.recording),
-        health=Health(Parts(chat, lambda: modes.mode == GAMING, speaking.problem, apps.view,
+        health=Health(Parts(chat, lambda: modes.rests, speaking.problem, apps.view,
                             lambda: str(centre.view()["problem"]), memory, missions)),
         files=FileDiscovery(FileIndex(files / "index.sqlite3"),
                             FolderStore(files / "folders.json", protected=protected["folders"])),
@@ -358,6 +374,25 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
         runtime=runtime,
         chat=chat,
     )
+
+
+def _picked(recording: RecordControl) -> tuple[Pick, ...]:
+    """Return the newest recordings as files that can be edited."""
+    return tuple(Pick(one.name or Path(one.file).stem, f"recording:{one.number}", recording.about(one)) for one in recording.newest())
+
+
+def _finding(workspaces: SystemFiles, shared: SystemFiles) -> Callable[[str, str], tuple[Pick, ...]]:
+    """Return what looks for files of one kind in the workspaces and in the Shared Workspace, the newest first. OBS's recordings are offered apart."""
+    def find(words: str, kind: str) -> tuple[Pick, ...]:
+        found = []
+        for files in (workspaces, shared):
+            for one in files.search(words, extensions=frozenset(f".{ending}" for ending in CATEGORIES[kind].split()), folders=False).files:
+                behind = files.behind(one.key)
+                if behind is not None and not (files is shared and f"\\{RECORDINGS[0]}\\".casefold() in behind.record.path.casefold()):
+                    found.append((one.changed, Pick(one.name, behind.record.path, one.place, behind if files is workspaces else None)))
+        found.sort(key=lambda one: -one[0])
+        return tuple(pick for _, pick in found)
+    return find
 
 
 def _present(paths: ExperimentalPaths, name: str) -> Path:

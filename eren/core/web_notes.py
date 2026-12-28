@@ -80,7 +80,7 @@ NOTHING_REMOVED = "No note was removed."
 NO_AI = "The local AI cannot be used now."
 NO_USE = "I could not do this with your note. Please say it in another way."
 TOO_LONG = "This note is too long for the free AI on this computer. You can change it yourself in Learn, under Notes."
-GAMING = "Gaming Mode is on, and this needs the graphics card. Say \"normal mode\" first."
+GAMING = "My AI model rests now, so that your game or editing program has the graphics card, and I need it for this. Say \"normal mode\" first."
 STOPPED = "I stopped. Nothing was changed."
 
 Job = Callable[[], AppAnswer]

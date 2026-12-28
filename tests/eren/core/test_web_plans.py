@@ -103,7 +103,7 @@ def test_from_the_briefing_to_a_plan_and_through_the_workspaces(made):
     assert made.states() == ["open"] * 3  # only the user can say so
     assert "Can we switch to Record for step 2" in made.say("yes").message and made.states() == ["done", "open", "open"]
     record = made.say("yes")
-    assert made.eren.place_to_go() == (2, "record") and "open OBS" in record.message and "step done" in record.message
+    assert made.eren.place_to_go() == (2, "record") and "start recording" in record.message and "step done" in record.message
     outside = made.say("step done")
     assert "Shall we go on with step 3: Upload the video?" in outside.message and made.states() == ["done", "done", "open"]
     assert "outside of KYRON" in made.say("yes").message and made.eren.place_to_go() == (2, "record")

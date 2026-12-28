@@ -1,4 +1,4 @@
-"""Web QM-1 and QM-2 on the page: the message buttons with their shortcuts, and Yes and No under a question."""
+"""Web QM-1 and IX-1 on the page: the user's shortcuts, and the options that can be clicked."""
 
 from __future__ import annotations
 
@@ -12,11 +12,12 @@ from tests.webui.test_develop import FRAME, work  # noqa: F401
 from tests.webui.test_messages import result
 from tests.webui.test_page import MODE, SIZES, boxes, brave, seen, site, size, tab, until, way  # noqa: F401
 
-WAYS = "JSON.stringify([...document.querySelectorAll('#ways [data-key]')].map(e => [e.dataset.key, e.textContent]))"
+LABELS = "[...document.querySelectorAll('#choices button b')].map(e => e.textContent)"
+PLACE = "[...document.querySelectorAll('#quick-form input')].map(e => e.value)"
 
 
-def first(place: str) -> list[list[str]]:
-    return [[f"Alt+{number}", words] for number, words in enumerate(FIRST[place], 1)]
+def press(tab, label: str) -> None:  # noqa: F811
+    tab.run(f"[...document.querySelectorAll('#options button')].find(e => (e.querySelector('b') || e).textContent === {json.dumps(label)}).click()")
 
 
 def alt(tab, number: int, modifiers: int = 1, code: str = "Digit", repeat: bool = False) -> None:  # noqa: F811
@@ -25,17 +26,13 @@ def alt(tab, number: int, modifiers: int = 1, code: str = "Digit", repeat: bool 
                 autoRepeat=repeat and kind == "rawKeyDown")
 
 
-def question(number: int, text: str, kind: str = "control") -> ErenResult:
-    return ErenResult(request_id=number, status=ResultStatus.COMPLETED, kind=kind, message=text, reason="question: guess")
-
-
 @pytest.mark.parametrize("name", FIRST)
-def test_every_workspace_has_its_own_buttons(tab, site, name):  # noqa: F811
+def test_every_workspace_has_its_own_shortcuts(tab, site, name):  # noqa: F811
     """The Owner on 2026-12-27: "unwanted commands for the Develop workspace"."""
     size(tab, 1920, 1080)
     way(tab, name)
-    tab.until(f"JSON.parse({WAYS}).length === {len(FIRST[name])}")
-    assert json.loads(tab.run(WAYS)) == first(name)
+    tab.until(f"document.getElementById('change-ways').click() || document.getElementById('own-ways').open && {PLACE}[0] !== '' || document.getElementById('own-ways').close()")
+    assert tab.run(PLACE) == [*FIRST[name], *[""] * (9 - len(FIRST[name]))]
 
 
 def test_a_shortcut_sends_its_message_from_everywhere_and_shows_the_answer(tab, site):  # noqa: F811
@@ -79,19 +76,21 @@ def test_the_user_writes_own_messages_for_one_workspace(tab, site):  # noqa: F81
     tab.talk()
     tab.run("document.getElementById('change-ways').click()")
     fields = "[...document.querySelectorAll('#quick-form input')]"
-    assert seen(tab, "#own-ways") and tab.text("h-quick") == "Your buttons in Record" and tab.run(f"{fields}.map(e => e.value)") == [*FIRST["record"], ""]
+    assert seen(tab, "#own-ways") and tab.text("h-quick") == "Your buttons in Record" and tab.run(PLACE) == [*FIRST["record"], ""]
     tab.run(f"{fields}[0].value = 'Open <b>Brave</b>'; {fields}[1].value = ''; document.querySelector('#quick-form [type=submit]').click()")
     tab.until("!document.getElementById('own-ways').open")
-    assert json.loads(tab.run(WAYS))[:2] == [["Alt+1", "Open <b>Brave</b>"], ["Alt+3", "Pause recording"]]  # words stay words, and the places stay
-    alt(tab, 2)
+    alt(tab, 2)  # empty now
     alt(tab, 1)
     assert until(lambda: site.eren.requests == ["Open <b>Brave</b>"])
     way(tab, "learn")
-    assert json.loads(tab.run(WAYS)) == first("learn")  # only Record was changed
+    tab.run("document.getElementById('change-ways').click()")
+    assert tab.run(PLACE)[:2] == list(FIRST["learn"][:2])  # only Record was changed
+    tab.run("document.getElementById('own-ways').close()")
     way(tab, "record")
     tab.run("document.getElementById('change-ways').click(); document.getElementById('first-ways').click()")
     tab.until("!document.getElementById('own-ways').open")
-    assert json.loads(tab.run(WAYS)) == first("record")
+    tab.run("document.getElementById('change-ways').click()")
+    assert tab.run(PLACE)[:2] == list(FIRST["record"][:2])
 
 
 def test_a_failure_to_save_is_told_in_the_window(tab, site):  # noqa: F811
@@ -106,52 +105,97 @@ def test_a_failure_to_save_is_told_in_the_window(tab, site):  # noqa: F811
 
 @pytest.mark.parametrize("width, height", SIZES)
 @pytest.mark.parametrize("name", ["home", "develop"])
-def test_there_is_room_for_the_talk(tab, name, width, height):  # noqa: F811
+@pytest.mark.parametrize("many", [2, 14])
+def test_there_is_room_for_the_talk_and_the_options(tab, site, name, width, height, many):  # noqa: F811
     size(tab, width, height)
     way(tab, name)
+    site.eren.offer(*[f"Option {number} with quite a long label|And a hint that says more about it" for number in range(many)], back=True, cancel=True)
+    tab.until("document.querySelectorAll('#choices button').length > 0")
     tab.talk() if name == "home" else tab.run("document.getElementById('eren-panel').click()")
-    ways, form, talk = boxes(tab, "#ways", "#form", "#lines")
-    assert ways["bottom"] <= form["top"] + 1 and form["bottom"] <= height and talk["bottom"] - talk["top"] > 120, (talk, ways)
-    assert ways["left"] >= 0 and ways["right"] <= width + 1
+    box, form, talk, first = boxes(tab, "#options", "#form", "#lines", "#choices button")
+    assert box["bottom"] <= form["top"] + 1 and form["bottom"] <= height and talk["bottom"] - talk["top"] > 90, (talk, box)
+    assert box["left"] >= 0 and box["right"] <= width + 1 and first["bottom"] - first["top"] >= 44, first
+    assert first["left"] >= box["left"] - 1 and first["bottom"] <= box["bottom"]
+    assert tab.run("document.getElementById('choices').scrollWidth <= document.getElementById('choices').clientWidth + 1")
 
 
-def test_yes_and_no_under_a_question(tab, site):  # noqa: F811
-    asked = "document.querySelectorAll('#talk .asked button').length"
-    tab.write("dont disturb me")
-    tab.until("document.getElementById('text').value === ''")
-    site.messages.on_result(question(1, "Did you mean: quiet mode? Please answer yes or no."))
-    tab.until(f"{asked} === 2")
-    tab.run("document.querySelector('#talk .asked button').click()")
-    assert until(lambda: site.eren.requests == ["dont disturb me", "Yes"])
-    tab.until(f"{asked} === 0")
-    site.messages.on_result(result(2, "Quiet Mode is on."))
-    site.messages.on_result(question(3, "Shall I run it?"))
-    tab.until(f"{asked} === 2")
-    tab.run("[...document.querySelectorAll('#talk .asked button')][1].click()")
-    assert until(lambda: site.eren.requests[2:] == ["No"])
+def test_a_click_sends_the_place_of_the_option_and_nothing_else(tab, site):  # noqa: F811
+    tab.talk()
+    site.eren.offer("Continue with the plan|Next: record it", "Put <b>it</b> on hold", back=True, cancel=True)
+    tab.until(f"{LABELS}.length === 2")
+    assert tab.run(LABELS) == ["Continue with the plan", "Put <b>it</b> on hold"] and tab.text("options-head") == "Choose the best answer:"
+    assert tab.run("document.querySelector('#choices small').textContent") == "Next: record it" and not tab.run("/[0-9]/.test(document.getElementById('options').textContent)")  # IX-2: no numbers
+    press(tab, "Put <b>it</b> on hold")
+    number = site.eren.options()["number"]
+    assert until(lambda: site.eren.clicks == [(number, 1)] and site.eren.requests == ["Put <b>it</b> on hold"])
+    tab.until("[...document.querySelectorAll('#talk .message span')].some(e => e.textContent === 'Put <b>it</b> on hold')")
+    assert tab.run("[...document.querySelectorAll('#options button')].every(e => e.disabled)")  # until EREN has answered
+    press(tab, "Continue with the plan")
+    tab.run("new Promise(done => setTimeout(done, 200))")
+    assert len(site.eren.clicks) == 1
+    site.eren.offer("Yes", "No")
+    site.messages.on_result(result(1, "Done."))
+    tab.until("!document.querySelector('#choices button').disabled")
+    assert tab.run(LABELS) == ["Yes", "No"] and not seen(tab, "#options-back") and not seen(tab, "#options-cancel")
 
 
-def test_the_words_of_the_ai_make_no_buttons_and_an_old_question_has_none(tab, site):  # noqa: F811
-    site.messages.on_result(question(1, "Shall I? Please answer yes or no.", kind="chat"))
-    tab.until("document.querySelectorAll('#talk li').length === 1")
-    assert tab.run("document.querySelectorAll('#talk .asked').length") == 0
-    site.messages.on_result(question(2, "Did you mean: mute? Please answer yes or no."))
-    tab.until("document.querySelectorAll('#talk .asked button').length === 2")
-    site.messages.on_result(result(3, "Something else."))
-    tab.until("document.querySelectorAll('#talk li').length === 3 && document.querySelectorAll('#talk .asked').length === 0")
+def test_back_and_cancel(tab, site):  # noqa: F811
+    tab.talk()
+    for label, at in (("Back", -1), ("Cancel", -2)):
+        site.eren.offer(f"One before {label}", back=True, cancel=True)
+        number = site.eren.options()["number"]
+        tab.until(f"{LABELS}[0] === 'One before {label}'")
+        press(tab, label)
+        assert until(lambda: site.eren.clicks[-1:] == [(number, at)])  # noqa: B023
+        site.messages.on_result(result(len(site.eren.requests), "All right."))
 
 
-def test_a_command_that_eren_names_gets_a_button(tab, site):  # noqa: F811
-    offered = "[...document.querySelectorAll('#talk .asked button')].map(e => e.textContent)"
-    site.messages.on_result(question(1, 'I have deleted "photo list 2". To have it again, say "bring back photo list 2".', kind="code"))
-    tab.until("document.querySelectorAll('#talk .asked button').length === 1")
-    assert tab.run(offered) == ["Bring back photo list 2"]
-    tab.run("document.querySelector('#talk .asked button').click()")
-    assert until(lambda: site.eren.requests == ["Bring back photo list 2"])
-    tab.until("document.querySelectorAll('#talk .asked').length === 0")
-    site.messages.on_result(question(2, 'You can say "go back" now.', kind="chat"))  # the words of the AI model make no button
-    tab.until("document.querySelectorAll('#talk li').length === 3")
-    assert tab.run(offered) == []
-    site.messages.on_result(question(3, 'Say "go on" to try again, or "skip it". Please answer yes or no.'))
-    tab.until("document.querySelectorAll('#talk .asked button').length === 2")
-    assert tab.run(offered) == ["Yes", "No"]  # a question has only its answers
+def test_options_that_are_gone_do_nothing(tab, site):  # noqa: F811
+    tab.talk()
+    site.eren.offer("Shut down the PC")
+    tab.until(f"{LABELS}.length === 1")
+    site.eren.can_choose = {**site.eren.can_choose, "number": 99}  # the page has not heard of it yet
+    press(tab, "Shut down the PC")
+    tab.until("document.getElementById('note').textContent.includes('have changed meanwhile')")
+    assert site.eren.requests == [] and not tab.run("document.querySelector('#choices button').disabled")
+
+
+def test_more_than_eight_options(tab, site):  # noqa: F811
+    tab.talk()
+    site.eren.offer(*[f"Way {one}" for one in "abcdefghijkl"])
+    tab.until(f"{LABELS}.length === 8")
+    press(tab, "More")
+    assert len(tab.run(LABELS)) == 12
+    press(tab, "Way k")
+    assert until(lambda: site.eren.requests == ["Way k"])
+
+
+def test_eren_asks_for_a_name(tab, site):  # noqa: F811
+    tab.talk()
+    site.eren.offer(field="The name of the project", cancel=True)
+    tab.until("document.getElementById('text').placeholder === 'The name of the project'")
+    assert tab.text("options-head") == "Please write it:" and tab.run("document.activeElement.id") == "text"
+    site.eren.offer("New plan", asks=False)
+    tab.until("document.getElementById('text').placeholder !== 'The name of the project'")
+    assert seen(tab, "#change-ways")
+    press(tab, "Other\u2026")
+    assert tab.run("document.activeElement.id") == "text"
+
+
+def test_the_options_survive_a_reload_and_need_no_mouse(tab, site):  # noqa: F811
+    tab.talk()
+    site.eren.offer("One", "Two")
+    tab.until(f"{LABELS}.length === 2")
+    tab.ask("Page.reload")
+    tab.until(f"{LABELS}.length === 2 && !document.getElementById('text').disabled")
+    tab.talk()
+    tab.run("document.querySelectorAll('#choices button')[1].focus()")
+    tab.ask("Input.dispatchKeyEvent", type="keyDown", key="Enter", code="Enter", windowsVirtualKeyCode=13, text="\r")
+    assert until(lambda: site.eren.requests == ["Two"])
+
+
+def test_the_words_for_the_buttons_are_not_shown(tab, site):  # noqa: F811
+    for number, (kind, text, shown) in enumerate((("control", "Did you mean: mute? Please answer yes or no.", "Did you mean: mute?"), ("chat", "Please answer yes or no.", "Please answer yes or no.")), 1):
+        site.messages.on_result(ErenResult(request_id=number, status=ResultStatus.COMPLETED, kind=kind, message=text, reason="question: guess"))
+        tab.until(f"document.querySelectorAll('#talk li').length === {number}")
+        assert tab.run("document.querySelector('#talk li:last-child span').textContent") == shown
