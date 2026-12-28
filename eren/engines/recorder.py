@@ -2,7 +2,7 @@
 
 KYRON starts a recording only for a yes of the user that counts once. Pause, stop and marks are done at once and never wait behind another task. What OBS is
 doing is looked at again and again, also when the user works in OBS itself, so that EREN is silent during every recording. OBS keeps its own folder and settings;
-no recording is moved, renamed or deleted. While OBS is OFF under Applications, it is not even asked. Names and notes never go into the log or a mission.
+no recording is deleted, and only ``recording_files`` gives one the name of its project. While OBS is OFF under Applications, it is not even asked. Names and notes never go into the log or a mission.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from pathlib import Path
 from eren.engines.apps import Applications, Now
 from eren.execution.registry import ActionResult, ExecutorMetadata, completed, outcome_unknown, refused
 from eren.planning.plan import Action
+from eren.engines.recording_files import VIDEOS, RecordingFiles
 from integrations.obs.line import (SETUP_COMMAND, ObsAuthFailed, ObsConnectionLost, ObsCredentialMissing, ObsError, ObsLine, ObsRequestFailed, Keys, Status)
 from integrations.windows.hotkey import NAME, HotKey
 from shared.storage.recordings import DONE, LONGEST_NOTE, MARK, MOST_MARKS, PRIVATE, PUBLIC, RUNNING, UNKNOWN, Mark, Recording, RecordingStore
@@ -35,13 +36,16 @@ PERHAPS = "I am not sure whether OBS is recording now. Please look at OBS."
 NOT_RECORDING = "OBS is not recording now."
 ALREADY = "OBS is recording already."
 NOT_KEPT = "I could not save this mark."
+NONE_FINISHED = "There is no finished recording yet."
+HAS_NAME = "The last recording has the name \"{name}\" already."
+FILE_GONE = "I do not find the file of the last recording any more."
+NOT_NAMED = "I could not give it this name, so it is as before. It may lie on another drive, or another program uses it now."
 TOO_MANY = "This recording has the largest number of marks already."
 READY_SECONDS, BUSY_SECONDS, CALM_SECONDS, LOOKED_SECONDS = 0.3, 1.0, 5.0, 10.0  # between two looks, the first while the user is about to start; so long after the page has asked it is "busy"
 CONFIRM_SECONDS, FILE_SECONDS = 5.0, 5.0
 PREVIEW_SIDE = 960  # pixels of the longer side
 AGAIN_SECONDS = 60.0  # after a wrong password
 NEAR_SECONDS = 10.0  # so far a file's birth may be from the start of its recording
-_VIDEOS = (".mkv", ".mp4", ".mov", ".flv", ".ts", ".m4v")
 
 
 class RecorderProblem(Exception):
@@ -96,11 +100,12 @@ class RecorderExecutor:
 class Recorder:
     """What EREN and the page may do with OBS. Safe to use from several threads."""
 
-    def __init__(self, applications: Applications, store: RecordingStore, line: ObsLine | None = None, key: HotKey | None = None, *, clock: Callable[[], float] = time.monotonic,
+    def __init__(self, applications: Applications, store: RecordingStore, line: ObsLine | None = None, key: HotKey | None = None, files: RecordingFiles | None = None, *, clock: Callable[[], float] = time.monotonic,
                  now: Callable[[], datetime] = lambda: datetime.now().astimezone(), sleep: Callable[[float], None] = time.sleep) -> None:
         """Nothing is read or connected yet."""
         self._applications, self._store = applications, store
         self._line = line if line is not None else ObsLine()
+        self._files = files if files is not None else RecordingFiles(None)
         self.key = key if key is not None else HotKey()
         self._clock, self._now, self._sleep = clock, now, sleep
         self.executor = RecorderExecutor(self._start)
@@ -113,6 +118,7 @@ class Recorder:
         self._wake, self._closing = threading.Event(), threading.Event()
         self._thread: threading.Thread | None = None
         self.project: Callable[[], int] = lambda: 0  # the number of the user's present project
+        self.project_name: Callable[[int], str] = lambda _: ""
         self.changed: Callable[[], None] = lambda: None
         self.expecting: Callable[[], bool] = lambda: False  # whether the user is about to start with their own key of OBS
         self.over: Callable[[Recording], None] = lambda _: None  # a recording was ended in OBS, not by KYRON
@@ -375,7 +381,40 @@ class Recorder:
         last, self._length = self._length, 0
         done = replace(running, state=DONE if size else UNKNOWN, file=str(path) if size else "", size=size, milliseconds=max(last, *(mark.at for mark in running.marks), 0))
         self._replace(done)
-        return done
+        return self._named(done) if done.project else done
+
+    def _named(self, one: Recording) -> Recording:
+        """Give a finished recording the name of its project; it stays as it is if that does not work."""
+        project = self.project_name(one.project)
+        if not one.file or one.name or not project:
+            return one
+        with self._keep:
+            others = [other for other in self._load() if other.project == one.project and other.number != one.number and other.file and other.name]
+        try:
+            place, moved = self._files.give_name(Path(one.file), project, [Path(other.file) for other in others], one.marks, one.milliseconds)
+        except OSError as error:
+            _LOGGER.warning("A recording keeps the name that OBS gave it (%s).", type(error).__name__)
+            return one
+        new = replace(one, file=str(place), name=place.stem)
+        with self._keep:
+            self._save(tuple(new if other.number == one.number else replace(other, file=str(moved[Path(other.file)])) if other.file and Path(other.file) in moved else other for other in self._load()))
+        return new
+
+    def name_last(self, project: int) -> Recording:
+        """Give the newest recording, which has no project's name yet, to ``project``. Raises ``RecorderProblem``."""
+        with self._work:
+            last = next((one for one in self.recordings() if one.state != RUNNING), None)
+            if last is None:
+                raise RecorderProblem(NONE_FINISHED)
+            if last.name:
+                raise RecorderProblem(HAS_NAME.format(name=last.name))
+            if not last.file or not Path(last.file).is_file():
+                raise RecorderProblem(FILE_GONE)
+            new = self._named(replace(last, project=project))
+            if not new.name:
+                raise RecorderProblem(NOT_NAMED)
+        self._tell()
+        return new
 
     def _size(self, path: Path) -> int:
         """Return the size of a recording that is there and does not grow any more, or 0."""
@@ -406,7 +445,7 @@ class Recorder:
 def _born(folder: Path, started: datetime) -> Path | None:
     """Return the video in ``folder`` that was made when the recording started."""
     try:
-        videos = [(abs(path.stat().st_birthtime - started.timestamp()), path) for path in folder.iterdir() if path.suffix.casefold() in _VIDEOS and path.is_file()]
+        videos = [(abs(path.stat().st_birthtime - started.timestamp()), path) for path in folder.iterdir() if path.suffix.casefold() in VIDEOS and path.is_file()]
     except OSError:
         return None
     near = min(videos, default=None)

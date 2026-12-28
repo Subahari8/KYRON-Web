@@ -27,7 +27,7 @@ from eren.engines.downloads import _TEMPORARY, _told
 from eren.execution.registry import ActionResult, ExecutorMetadata, refused
 from eren.files.finder import Found, Mark, Workspace, _is_there, _mark, _same
 from eren.files.kinds import HEAD, category_of, fits
-from eren.files.knowledge import COLLECTIONS, SHARED, Shelves, _children, _folder, collection_of, file_at, path_of
+from eren.files.knowledge import COLLECTIONS, RECORDINGS, SHARED, Shelves, _children, _folder, collection_of, file_at, path_of
 from eren.planning.plan import Action
 from integrations.windows.downloads import Scan, WindowsDownloads
 from shared.storage.knowledge import MOST_WORDS, Card, KnowledgeStore
@@ -42,6 +42,7 @@ PIECE = 4 * 1024 * 1024
 RESERVE = 5 * 1024 ** 3  # that stays free on the drive
 MOST_NAME = 60
 PLAIN = "no reference"
+_STAY = frozenset(name.casefold() for name in RECORDINGS)
 KIND_FOLDERS = {"Images": "Pictures", "Videos": "Videos", "Documents": "Documents", "Audio": "Other files"}  # inside a collection
 PLAIN_PLACES = {"Images": "Images", "Videos": "Videos", "Documents": "Resources/Documents", "Audio": "Resources/Other files"}
 _UNFINISHED = re.compile(r"\.kyron-[0-9]+-[0-9]+\.part")
@@ -164,7 +165,7 @@ class Keeper:
         stays: list[tuple[str, str]] = []
         places = [(root, "")]
         for one in _children(root)[0]:
-            if one.record.is_directory:
+            if one.record.is_directory and one.record.name.casefold() not in _STAY:
                 places.append((one, collection_of(one.record.name)))
         for folder, collection in places:
             for one in _children(folder)[0]:

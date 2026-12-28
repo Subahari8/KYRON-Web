@@ -24,6 +24,7 @@ from enum import Enum
 
 from integrations.windows import programs as base
 from integrations.windows.desk import Desk, Facts, Identity
+from integrations.windows.desk import Did as DeskDid
 from shared.configuration.original_guard import PathIsolationError
 
 WINDOW_SECONDS = 10.0  # until the program must have shown it
@@ -82,6 +83,15 @@ class Files:
         """Show the folder in File Explorer."""
         folder = path.rstrip("\\/")
         return self._open(folder + "\\", os.path.basename(folder), EXPLORER, stopped)
+
+    def bring_folder(self, path: str) -> bool:
+        """Put the window of a folder that was just opened in front, as KYRON does it with programs; return whether it is there."""
+        name = os.path.basename(path.rstrip("\\/"))
+        shown = [facts for facts in self._desk.open() if _belongs(facts, EXPLORER) and _names(facts.title, name)]
+        front = self._desk.in_front()
+        if front is not None and any(facts.identity == front.identity for facts in shown):
+            return True
+        return bool(shown) and self._desk.switch(shown[0].identity, lambda: False) in (DeskDid.DONE, DeskDid.ALREADY)
 
     def _open(self, what: str, name: str, opener: Opener, stopped: Callable[[], bool]) -> Did:
         before = {facts.identity: facts.title for facts in self._desk.open()}

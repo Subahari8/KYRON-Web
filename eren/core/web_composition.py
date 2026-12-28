@@ -79,6 +79,7 @@ from eren.engines.notes import Notes
 from eren.engines.programs import Programs
 from eren.engines.projects import UserProjects
 from eren.engines.recorder import Recorder
+from eren.engines.recording_files import RecordingFiles
 from eren.engines.sound import SystemSound
 from eren.engines.system import SystemState
 from eren.engines.typing import SystemTyping
@@ -87,6 +88,7 @@ from eren.execution.history import MissionStore
 from eren.execution.mission_manager import MissionManager
 from eren.execution.registry import ExecutorRegistry
 from eren.files.folders import FolderStore
+from eren.files.knowledge import RECORDINGS, SHARED
 from eren.files.service import FileDiscovery
 from eren.learning.extract import Learner
 from eren.learning.monitor import Monitor
@@ -172,7 +174,7 @@ def create_details(logs: Path) -> ComputerDetails:
 
 def create_recorder(applications: Applications, recordings: Path) -> Recorder:
     """Return what records with OBS. In tests its line to OBS is locked. Nothing connects unless KYRON's start has silenced the library, which would log the password."""
-    return Recorder(applications, RecordingStore(recordings))
+    return Recorder(applications, RecordingStore(recordings), files=RecordingFiles(Path(SHARED.path, RECORDINGS[0]) if not os.environ.get("KYRON_TEST_NO_PROGRAMS") else None))
 
 
 def create_notes(files: SystemFiles, collections: Path) -> Notes:
@@ -304,7 +306,6 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     plans = PlanControl(PlanStore(plan_file), kept, places, chat, lambda: modes.mode == GAMING, missions=manager, interrupted=interrupted.found,
                         shared=lambda: len(keeper.waiting().files))
     programs.unfinished = plans.program
-    recorder.project = lambda: present.number if (present := kept.present()) is not None else 0
     own_projects = ProjectControl(kept, written, projects, code, places, workspace_files, lambda: modes.mode == GAMING, explorer=workspace_files.show_folder)
     own_projects.step_of = plans.begun_in
     programs.done = own_projects.worked
@@ -312,7 +313,8 @@ def create_web_facade(paths: ExperimentalPaths) -> WebFacade:
     own_cards = FlashcardControl(Flashcards(FlashcardStore(flashcard_file)), places, chat, lambda: modes.mode == GAMING)
     own_cards.text_of, plans.cards_due = own_notes.text_of, own_cards.due
     places.in_notes, own_projects.open_note = own_notes.about_open, own_notes.file_of_open
-    recording = RecordControl(recorder, apps, manager, project_name=lambda number: card.name if (card := kept.card(number)) is not None else "", explorer=workspace_files.show_folder)
+    recording = RecordControl(recorder, apps, manager, projects=kept, explorer=workspace_files.show_folder)
+    own_projects.recordings_of = recording.recordings_of
     recording.tell = centre.recording_told
     return WebFacade(
         RequestHandler(_LazyBrain()),

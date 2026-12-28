@@ -133,6 +133,14 @@ def test_every_kind_has_its_place(made):
                            "Resources/Documents/b.pdf", "Resources/Other files/c.wav"]
 
 
+def test_recordings_stay_where_they_are_and_are_not_offered(made):
+    for folder in ("OBS Recording", "Kyron Lumen Recording"):  # Web CR-28
+        made.share(f"{folder}/Snake game 1.png")
+    made.share("elsewhere/photo.png")
+    waiting = made.keeper.waiting()
+    assert [item.was for item in waiting.files] == ["photo.png"]
+
+
 def test_a_folder_with_the_name_of_a_collection_decides(made):
     made.share("self content/x.png")
     made.share("Gameplay ideas/y.png", PNG + b"another")

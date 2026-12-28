@@ -137,7 +137,7 @@ class ProgramControl:
     """Writes, changes, starts and brings back programs."""
 
     def __init__(self, programs: Programs, runs: CodeRuns, code: CodeControl, ai: Writes | None, gaming: Callable[[], bool], *,
-                 explorer: Callable[[Path], bool] = lambda folder: False, clock: Callable[[], float] = time.monotonic) -> None:
+                 explorer: Callable[[Path], object] = lambda folder: False, clock: Callable[[], float] = time.monotonic) -> None:
         """``code`` starts programs by the Mission Manager. ``explorer`` shows a folder in Windows."""
         self._store, self._runs, self._code, self._ai = programs, runs, code, ai
         self._gaming, self._explorer, self._clock = gaming, explorer, clock

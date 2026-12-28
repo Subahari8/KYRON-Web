@@ -207,9 +207,15 @@ class SystemFiles:
         """Return the sign with which the user ends the next search or action."""
         return self._executor.next_stop()
 
-    def show_folder(self, folder: Path) -> bool:
-        """Show a folder of KYRON's own choice in File Explorer: only for a button that the user has pressed, which is the yes."""
-        return folder.is_dir() and self.windows.open_folder(str(folder), lambda: False) not in (Did.REFUSED, Did.CANCELLED, Did.NO_PROGRAM)
+    def show_folder(self, folder: Path) -> str:
+        """Show a folder of KYRON's own choice in File Explorer: only for a button that the user has pressed, which is the yes.
+
+        Returns:
+            ``front`` or ``behind`` (Windows left it behind other windows), or an empty text if it was not opened.
+        """
+        if not folder.is_dir() or self.windows.open_folder(str(folder), lambda: False) in (Did.REFUSED, Did.CANCELLED, Did.NO_PROGRAM):
+            return ""
+        return "front" if self.windows.bring_folder(str(folder)) else "behind"
 
     def close(self) -> None:
         """KYRON stops: forget everything."""

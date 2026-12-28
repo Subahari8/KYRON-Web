@@ -18,6 +18,7 @@ from eren.files.finder import _NOT_SHOWN, Found, Workspace, _inside, _is_there, 
 from eren.files.scanner import ScanReport, scan
 from shared.contracts.files import FileRecord
 
+RECORDINGS = ("OBS Recording", "Kyron Lumen Recording")  # below it: videos that stay there and are not taken over (Web CR-28)
 SHARED = Workspace("Shared", r"E:\Shared Workspace")  # where the Owner puts files for EREN; EREN only reads it
 MOST_SHOWN = 500
 MOST_COUNTED = 20_000

@@ -45,6 +45,7 @@ class Recording:
     project: int = 0  # the number of the user's project; 0: none
     marks: tuple[Mark, ...] = ()
     paused: bool = False  # whether it was ever paused
+    name: str = ""  # with the project's name and a number, once KYRON has given it (CR-30)
 
 
 class RecordingStore:
@@ -92,7 +93,7 @@ def _parse(data: Any) -> tuple[Recording, ...]:
         recording = Recording(**{**one, "marks": tuple(Mark(**mark) for mark in marks)})
         if any(type(value) is not int or value < 0 for value in (recording.number, recording.milliseconds, recording.size, recording.project, *(mark.at for mark in recording.marks))):
             raise ValueError("not a number")
-        if recording.state not in (RUNNING, DONE, UNKNOWN) or type(recording.paused) is not bool or not isinstance(recording.file, str) or datetime.fromisoformat(recording.started).tzinfo is None:
+        if recording.state not in (RUNNING, DONE, UNKNOWN) or type(recording.paused) is not bool or not isinstance(recording.file, str) or not isinstance(recording.name, str) or datetime.fromisoformat(recording.started).tzinfo is None:
             raise ValueError("not a recording")
         if any(mark.kind not in (MARK, PRIVATE, PUBLIC) or not isinstance(mark.note, str) or len(mark.note) > LONGEST_NOTE for mark in recording.marks):
             raise ValueError("not a mark")

@@ -121,6 +121,18 @@ def test_a_folder_is_opened_as_a_folder(made):
     assert opening.started == ["C:\\space\\photos\\"]
 
 
+def test_a_folder_that_windows_left_behind_is_brought_to_the_front(made):
+    files, _, windows, _ = made
+    files.open_folder(r"C:\space\photos", never)
+    folder = windows.order[0]
+    brave = windows.add(title="KYRON - Brave", program=r"C:\Tools\brave.exe")
+    assert files.bring_folder(r"C:\space\photos") and windows.front == folder.facts.identity.window  # as after a press on KYRON's page
+    windows.user_works_in(brave)
+    windows.keeps_front = True
+    assert not files.bring_folder(r"C:\space\photos")  # and that is told
+    assert not files.bring_folder(r"C:\space\elsewhere")
+
+
 def test_stopped_before_and_after(made):
     files, opening, _, _ = made
     assert files.open_file(FILE, VLC, lambda: True) is Did.STOPPED and opening.started == []

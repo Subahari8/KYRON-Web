@@ -105,6 +105,30 @@ def test_the_preview_is_drawn_and_goes_away(tab, own, site):  # noqa: F811
     tab.until("!document.querySelector('#rec-screen canvas')")
 
 
+def test_the_name_of_the_project_is_asked_on_the_page(tab, own):  # noqa: F811
+    own.next = {"start": {**VIEW, "ask": "name", "told": "What is the name?"}, "for <b>Emu</b> tour": {**VIEW, "ready": True, "project": "<b>Emu</b> tour"}}
+    click(tab, "rec-start")
+    tab.until("document.getElementById('rec-mark').textContent === 'Use this name'")
+    assert text(tab, "rec-private") == "Without a project" and tab.run("document.getElementById('rec-note').placeholder") == "Name of the project"
+    click(tab, "rec-main")
+    assert tab.run("document.activeElement.id") == "rec-note" and own.did.count("start") == 1
+    tab.run("document.getElementById('rec-note').value = '<b>Emu</b> tour'")
+    click(tab, "rec-mark")
+    tab.until("document.getElementById('rec-next').textContent === 'Press F10 to start'")
+    assert text(tab, "rec-project") == "<b>Emu</b> tour" and text(tab, "rec-mark") == "Mark this"
+
+
+def test_a_long_press_is_not_lost_while_the_page_asks_again(tab, own):  # noqa: F811
+    own.now = {**VIEW, "recordings": [{"number": 7, "name": "Emu 1", "started": "2026-12-27T21:00:00+05:30", "milliseconds": 5000, "size": 5000, "found": True, "project": "Emu", "marks": 0}]}
+    tab.until("document.querySelectorAll('#rec-list button').length === 1")
+    x, y = tab.run("(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('#rec-list button').getBoundingClientRect())")
+    asked = own.did.count("show")
+    tab.ask("Input.dispatchMouseEvent", type="mousePressed", x=x, y=y, button="left", clickCount=1)
+    assert until(lambda: own.did.count("show") >= asked + 2, 6)
+    tab.ask("Input.dispatchMouseEvent", type="mouseReleased", x=x, y=y, button="left", clickCount=1)
+    assert until(lambda: "folder 7" in own.did) and "Emu 1: 0:05" in tab.run("document.querySelector('#rec-list li').textContent")
+
+
 def test_the_sign_is_on_every_page(tab, own, site):  # noqa: F811
     own.now = own.records()
     tab.until("!document.getElementById('rec-sign').hidden")

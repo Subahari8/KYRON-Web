@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -15,7 +16,9 @@ from eren.core import web_composition
 from eren.core import web_recording as w
 from eren.core.contracts import ResultStatus
 from eren.engines import recorder as engine
+from eren.engines import recording_files as files_of
 from eren.engines.recorder import ENGINE, START, Recorder
+from eren.engines.recording_files import RecordingFiles
 from eren.execution.registry import refused
 from eren.planning.plan import Action
 from integrations.obs.client import ObsClient, ObsLoggingUnsafe
@@ -29,7 +32,7 @@ from tests.eren.fake_obs import FakeObs
 
 SCENE = ", scene \"Quokka scene\""
 HOW = "Press F10 to start, and F10 again to stop. It works in every program."
-READY = w.READY.format(scene=SCENE, how=HOW) + " F7 sets a mark. Careful: F9 starts a live stream in OBS."
+READY = w.READY.format(project=" \"Wombat film\"", scene=SCENE, how=HOW) + " F7 sets a mark. Careful: F9 starts a live stream in OBS."
 
 
 class Key:
@@ -68,8 +71,10 @@ def made(guarded, paths, monkeypatch, tmp_path):  # noqa: F811
     one.waited, base = 0, datetime.now().astimezone()  # seconds of pauses
     one.recorder._now = lambda: base + timedelta(milliseconds=obs.milliseconds, seconds=one.waited)
     one.shown = []
-    one.eren._recording._explorer = lambda folder: one.shown.append(folder) or True
+    one.eren._recording._explorer = lambda folder: one.shown.append(folder) or "front"
+    one.projects = one.eren._recording._projects
     one.eren.start()
+    one.projects.add("Wombat film")  # the present project; without one EREN asks for it
     yield one
     stop_all([one.eren])
 
@@ -255,7 +260,7 @@ def test_marks_pause_and_stop(made):
     one = made.recorder.recordings()[0]
     assert one.file == str(made.obs.file) and one.size == 3000 and [(mark.at, mark.kind, mark.note) for mark in one.marks] == [(12_000, "mark", "great shot"), (61_000, "private", ""), (61_000, "public", "")]
     assert made.say("stop recording").message == engine.NOT_RECORDING and made.say("mark this").message == engine.NOT_RECORDING
-    assert "1 minute and 3 seconds, 1 mark" in made.say("show my recordings").message
+    assert "1 minute and 3 seconds, project \"Wombat film\", 1 mark" in made.say("show my recordings").message
     made.say("open the recording folder")
     assert made.shown == [made.obs.folder] and made.obs.file.read_bytes() == b"x" * 3000
 
@@ -369,7 +374,7 @@ def test_nothing_private_is_in_the_log(made, caplog):
     made.say("mark this as wombat dance")
     made.say("stop recording")
     text = caplog.text.casefold()
-    assert "wombat" not in text and "zebra" not in text and "quokka" not in text and str(made.obs.folder).casefold() not in text
+    assert "wombat" not in text.replace("wombat film", "") and "wombat film" not in text and "zebra" not in text and "quokka" not in text and str(made.obs.folder).casefold() not in text
 
 
 def test_in_tests_the_real_obs_is_locked():
@@ -409,3 +414,172 @@ def test_a_mark_has_a_note():
 @pytest.mark.parametrize("words", ["go to record", "stop", "pause", "record a video about my trip", "make a plan to record a video", "mark my words", "what is a recording", "mark step 2 as done", "stop the program", "i recorded a video yesterday"])
 def test_no_wishes(words):
     assert understand(words) is None
+
+
+# -- the project's name (CR-28 to CR-32) ---------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def named(made, tmp_path):
+    """The folder for recordings; OBS records right into it, as the Owner has set it up."""
+    root = made.obs.folder
+    made.recorder._files = RecordingFiles(root)
+    ready(made)
+    return root
+
+
+def record(made, *marks: tuple[int, str]) -> str:
+    """Make one recording; return what EREN says at the end."""
+    made.say("start recording")
+    made.obs.begin()
+    assert wait_for(lambda: made.recorder.recording, 3)
+    for at, words in marks:
+        made.obs.milliseconds = at
+        made.say(words)
+    told = made.say("stop recording").message
+    made.obs.milliseconds = 0
+    return told
+
+
+def tree(root: Path) -> list[str]:
+    return sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file())
+
+
+def test_the_first_lies_alone_and_from_the_second_on_there_is_a_folder(made, named):
+    assert "Its name is \"Wombat film 1\"." in record(made, (3000, "mark this as great shot")) and tree(named) == ["Wombat film 1.mkv", "Wombat film 1.srt"]
+    record(made)
+    assert tree(named) == ["Wombat film/Wombat film 1.mkv", "Wombat film/Wombat film 1.srt", "Wombat film/Wombat film 2.mkv"]
+    record(made)
+    assert tree(named)[-1] == "Wombat film/Wombat film 3.mkv" and [one.name for one in made.recorder.recordings()] == ["Wombat film 3", "Wombat film 2", "Wombat film 1"]
+    assert all(Path(one.file).is_file() for one in made.recorder.recordings()) and made.eren.home("projects show")["chosen"]["recordings"] == 3
+    made.eren.home("record folder 1")
+    assert made.shown == [named / "Wombat film"]
+    assert "\"Wombat film 3\", " in made.say("show my recordings").message
+
+
+def test_a_folder_behind_other_windows_is_told(made, named):
+    record(made)
+    made.eren._recording._explorer = lambda _: "behind"
+    assert page(made, "folder 1")["told"] == w.FOLDER_BEHIND
+    made.eren._recording._explorer = lambda _: ""
+    assert page(made, "folder 1")["told"] == w.NO_FOLDER
+
+
+def test_whether_the_folder_is_in_front_comes_from_windows(made, tmp_path, monkeypatch):
+    files = made.space.files
+    assert files.show_folder(tmp_path) == "front" and files.show_folder(tmp_path / "missing") == ""
+    monkeypatch.setattr(files.windows, "bring_folder", lambda _: False)
+    assert files.show_folder(tmp_path) == "behind"
+
+
+def test_names_of_projects_are_not_in_the_log(made, named, caplog):
+    caplog.set_level(logging.DEBUG)
+    record(made)
+    record(made)
+    assert "wombat" not in caplog.text.casefold()
+
+
+def test_the_own_key_of_obs_gives_the_name_too(made, named):
+    go(made)
+    made.obs.end()
+    assert wait_for(lambda: made.told, 4) and "Wombat film 1" in made.told[0][0] and tree(named) == ["Wombat film 1.mkv"]
+
+
+def test_other_files_are_never_touched(made, named):
+    for name in ("Wombat film 1.mkv", "2026-12-28 01-00-00.mkv", "Wombat film 7 old.mkv", "holiday.mp4"):
+        (named / name).write_bytes(b"the user's own")
+    record(made)
+    assert (named / "Wombat film 2.mkv").read_bytes() == b"x" * 3000 and not (named / "Wombat film").exists()
+    assert all((named / name).read_bytes() == b"the user's own" for name in ("Wombat film 1.mkv", "2026-12-28 01-00-00.mkv", "Wombat film 7 old.mkv", "holiday.mp4"))
+
+
+def test_without_an_open_project_eren_asks_for_the_name(made, named):
+    made.projects.set_state(made.projects.present().number, "done")
+    made.projects.remove(made.projects.present().number)
+    made.projects.add("Snake game")
+    made.projects._save(replace(made.projects._load(), present=0))
+    asked = made.say("start recording")
+    assert "say \"record for Snake game\"" in asked.message and not made.recorder.recordings() and made.eren.offers(asked.message)[-1] == "Record without a project"
+    assert made.say("the name is Emu tour").message.startswith("Ready for recording \"Emu tour\"") and made.projects.present().name == "Emu tour"
+    made.obs.begin()
+    assert wait_for(lambda: made.recorder.recording, 3)
+    made.say("stop recording")
+    assert tree(named) == ["Emu tour 1.mkv"]
+    assert made.say("record for snake game").message.startswith("Ready for recording \"Snake game\"") and len(made.projects.cards()) == 2
+
+
+@pytest.mark.parametrize("words", ["mute", "show my notes", "what is a good name?", "stop recording", "is my pc safe", "stop"])
+def test_a_command_or_question_is_no_name(made, named, words):
+    made.projects._save(replace(made.projects._load(), present=0))
+    before = len(made.projects.cards())
+    made.say("start recording")
+    made.say(words)
+    made.say("Emu tour")
+    assert len(made.projects.cards()) == before and not made.eren._recording.ready
+
+
+def test_without_a_project_obs_keeps_its_name_until_the_user_gives_one(made, named):
+    made.projects._save(replace(made.projects._load(), present=0))
+    made.say("start recording")
+    assert made.say("record without a project").message.startswith("Ready for recording, scene")
+    made.obs.begin()
+    assert wait_for(lambda: made.recorder.recording, 3)
+    assert w.AS_OBS in made.say("stop recording").message and tree(named) == [made.obs.file.name]
+    assert w.WHICH[:20] in made.say("start recording").message  # it was for one recording only
+    assert made.say("save the last recording as Emu tour").message == w.SAVED_AS.format(name="Emu tour 1") and tree(named) == ["Emu tour 1.mkv"]
+    assert "has the name \"Emu tour 1\" already" in made.say("save the last recording as Snake").message
+
+
+def test_what_does_not_work_keeps_the_old_name(made, named, monkeypatch):
+    monkeypatch.setattr(files_of, "_folder", lambda _: (_ for _ in ()).throw(OSError("invented")))
+    assert w.AS_OBS in record(made) and tree(named) == [made.obs.file.name]
+    assert made.say("save the last recording as Wombat film").message == engine.NOT_NAMED
+
+
+@pytest.mark.parametrize("project, name", [("..\\..\\x", "x"), ("a/b:c*?", "a b c"), ("CON", ""), ("...", ""), ("  Snake   game. ", "Snake game"), ("x" * 90, "x" * 64), ("\u0baa\u0bbe\u0bae\u0bcd\u0baa\u0bc1", "\u0baa\u0bbe\u0bae\u0bcd\u0baa\u0bc1")])
+def test_a_name_never_leads_anywhere_else(project, name):
+    assert files_of.safe_name(project) == name
+
+
+def test_a_name_that_appears_at_the_last_moment_is_not_replaced(tmp_path, monkeypatch):
+    for name in ("a.mkv", "Z 1.mkv"):
+        (tmp_path / name).write_text(name, encoding="utf-8")
+    monkeypatch.setattr(files_of.os, "listdir", lambda _: [])  # it was not there yet when the folder was looked at
+    assert RecordingFiles(tmp_path).give_name(tmp_path / "a.mkv", "Z", [], (), 0)[0].name == "Z 2.mkv" and (tmp_path / "Z 1.mkv").read_text(encoding="utf-8") == "Z 1.mkv"
+
+
+def test_another_drive_is_never_copied(tmp_path):
+    (tmp_path / "a.mkv").write_bytes(b"1")
+    other = "Q:" if tmp_path.drive.upper() != "Q:" else "R:"
+    with pytest.raises(OSError, match="another drive"):
+        RecordingFiles(Path(other + "\\Recordings")).give_name(tmp_path / "a.mkv", "Z", [], (), 0)
+    assert (tmp_path / "a.mkv").is_file()
+
+
+def test_a_link_is_no_folder_and_nothing_is_overwritten(tmp_path):
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "a.mkv").write_bytes(b"1")
+    (root / "Z").mkdir()
+    (root / "Z" / "Z 4.srt").write_text("kept", encoding="utf-8")
+    place, moved = RecordingFiles(root).give_name(root / "a.mkv", "Z", [], (Mark(1000),), 5000)
+    assert place == root / "Z" / "Z 5.mkv" and moved == {} and (root / "Z" / "Z 4.srt").read_text(encoding="utf-8") == "kept" and (root / "Z" / "Z 5.srt").is_file()
+    with pytest.raises(OSError):
+        RecordingFiles(None).give_name(place, "Z", [], (), 0)
+
+
+def test_marks_as_subtitles_that_lumen_reads():
+    text = files_of.subtitles((Mark(12_345, "mark", "great <shot>"), Mark(20_000, "private"), Mark(21_000), Mark(3_725_000, "public"), Mark(3_800_000, "private")), 3_900_000)
+    assert text == ("1\n00:00:12,345 --> 00:00:14,345\nMark 1: great <shot>\n\n2\n00:00:20,000 --> 01:02:05,000\nPRIVATE\n\n3\n00:00:21,000 --> 00:00:23,000\nMark 2\n\n4\n01:03:20,000 --> 01:05:00,000\nPRIVATE\n")
+    assert files_of.subtitles((), 5000) == ""
+
+
+@pytest.mark.parametrize("words, wish", [("record for Snake game", RecordingWish("for", "Snake game")), ("record without a project", RecordingWish("without")), ("save the last recording as Emu tour", RecordingWish("save as", "Emu tour")),
+                                         ("record in this project", RecordingWish("start")), ("record for five minutes", None), ("record for a while", None)])
+def test_wishes_with_a_project(words, wish):
+    assert understand(words) == wish
+
+
+def test_an_old_list_is_still_read(tmp_path):
+    (tmp_path / "r.json").write_text('{"format": 1, "recordings": [{"number": 1, "started": "2026-12-27T21:00:00+05:30", "state": "done", "file": "E:/x.mkv", "milliseconds": 5, "size": 5, "project": 1, "marks": [], "paused": false}]}', encoding="utf-8")
+    assert RecordingStore(tmp_path / "r.json").load()[0].name == ""

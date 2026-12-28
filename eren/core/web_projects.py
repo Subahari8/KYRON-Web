@@ -73,12 +73,13 @@ class ProjectControl:
     """``answer`` is called on EREN's request worker, ``do`` on the threads of the page's server."""
 
     def __init__(self, projects: UserProjects, programs: Programs, chosen: CodeProjects, code: CodeControl, places: PlaceControl, files: SystemFiles,
-                 gaming: Callable[[], bool] = lambda: False, *, explorer: Callable[[Path], bool] = lambda folder: False, clock: Callable[[], float] = time.monotonic) -> None:
+                 gaming: Callable[[], bool] = lambda: False, *, explorer: Callable[[Path], object] = lambda folder: False, clock: Callable[[], float] = time.monotonic) -> None:
         """``chosen`` are the user's code folders, ``explorer`` shows a folder in Windows."""
         self._projects, self._written, self._chosen, self._code, self._places, self._files = projects, programs, chosen, code, places, files
         self._gaming, self._explorer, self._clock = gaming, explorer, clock
         self._guard = threading.Lock()
         self._question: tuple[int, float] | None = None  # the project that waits for a yes to be taken off the list
+        self.recordings_of: Callable[[int], int] = lambda _: 0  # how many recordings a project has (CR-30)
         self._out: tuple[int, tuple[str, str]] | None = None  # the file that was taken out last, and from which project
         self._talked = -TALK_SECONDS  # when the talk was about a project
         self.open_note: Callable[[], Found | None] = lambda: None  # the file of the note that is open
@@ -389,7 +390,7 @@ class ProjectControl:
         there = self._written.names()
         return {"number": card.number, "goal": card.goal, "made": card.made, "steps": [{"what": one.what, "where": one.where, "state": one.state} for one in card.steps],
                 "programs": [{"name": name, "there": name in there} for name in card.programs] + [{"name": Path(folder).name, "there": Path(folder).is_dir()} for folder in card.folders],
-                "files": files, "places": len(self._projects.places(card))}
+                "files": files, "places": len(self._projects.places(card)), "recordings": self.recordings_of(card.number)}
 
 
 def state_of(card: Card) -> str:

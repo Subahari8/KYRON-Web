@@ -8,6 +8,7 @@ sets a mark, is taken, and only while something is recorded and OBS does not use
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -19,7 +20,10 @@ from eren.conversation.recording import RecordingWish, understand
 from eren.core.contracts import ResultStatus
 from eren.core.web_apps import NO, TO_EREN, YES, AppAnswer, AppControl, AppNow
 from eren.core.web_missions import result_of
+from eren.core.web_offers import is_command
+from eren.engines.projects import NotSaved, UserProjects
 from eren.engines.recorder import ALREADY, DONE, ENGINE, KEY, MARK, NOT_REACHED, PRIVATE, PUBLIC, START, Recorder, RecorderProblem, Recording
+from eren.engines.recording_files import LONGEST_NAME, safe_name
 from eren.execution.mission_manager import MissionManager, MissionUnavailableError
 from eren.execution.models import ActionStatus
 from eren.planning.plan import Action, Plan, Step
@@ -32,11 +36,13 @@ OBS = "obs"
 LITTLE = 10 * 2 ** 30
 READY_SECONDS = 900.0  # so long the next "start recording" starts
 MOST_NAMED, MOST_SHOWN = 5, 20
+MOST_WAYS = 3
+_CALLED = re.compile(r"(?:(?:the )?(?:name|project) is|it is|it's|call it|(?:the )?project)\s+(?=\S)", re.IGNORECASE)
 
 ASK_ON = "OBS Studio is OFF for me. Shall I turn it ON{open} and make it ready for recording? Please answer yes or no."
 ASK_OPEN = "OBS Studio is not open. Shall I start it in the background and make it ready for recording? Please answer yes or no."
 ASK_LITTLE = "Only {free} are free on the drive for recordings. Shall I start all the same? Please answer yes or no."
-READY = "Ready for recording{scene}. {how}"
+READY = "Ready for recording{project}{scene}. {how}"
 PRESS = "Press {start} to start{again}. It works in every program."
 NO_KEY = "OBS has no key for it, so please say \"start recording\" once more or press the button on the page."
 MARK_KEY = " {key} sets a mark."
@@ -45,7 +51,14 @@ NOT_READY = "All right, nothing is recorded."
 STARTED = "Recording now{scene}. I am silent until it ends."
 PAUSED = "The recording is paused. Say \"resume recording\" to go on."
 GOES_ON = "The recording goes on."
-SAVED = "The recording is saved: {time}, {size}{marks}. OBS has put it into its own folder."
+SAVED = "The recording is saved: {time}, {size}{marks}. "
+AS = "Its name is \"{name}\"."
+AS_OBS = "It has the name that OBS gave it. Say \"save the last recording as\" and the name of a project to change that."
+WHICH = "What is the name of the project?{known} To record without one, say \"record without a project\"."
+KNOWN = " Tell me a name, or say {names}."
+NEW_NAME = " Just tell me a name, and I make the project."
+NO_NAME = "I cannot use this as a name. Please tell me another one."
+SAVED_AS = "The last recording is \"{name}\" now."
 NOT_FOUND = "The recording has ended after {time}, but I do not find its file. Please look at OBS."
 MARKED = "Marked at {time}{note}."
 IS_PRIVATE = "Private from {time}. Say \"private end\" when others may see it again. It is only a mark: the recording goes on."
@@ -55,7 +68,8 @@ PAUSES = "The recording is paused at {time}."
 NOT_NOW_RECORDING = "No, nothing is being recorded now."
 NONE_YET = "I know of no recordings yet. Say \"start recording\" to make one."
 LIST = "Your newest recordings:\n{names}"
-FOLDER = "The folder with your newest recording is open now."
+FOLDER = "The folder of this recording is open now."
+FOLDER_BEHIND = "The folder is open, but behind this window: Windows did not let me put it in front. Please click it in the taskbar."
 NO_FOLDER = "I do not find the folder of this recording any more."
 KEPT = "All right, nothing is recorded."
 NOT_NOW = "This is not possible now, because KYRON is starting or stopping."
@@ -65,14 +79,15 @@ STILL = "I am still waiting for OBS. Please look at OBS."
 class RecordControl:
     """``answer`` is called on EREN's request worker, ``do`` on the threads of the page's server."""
 
-    def __init__(self, recorder: Recorder, apps: AppControl, missions: MissionManager, *, project_name: Callable[[int], str] = lambda _: "", explorer: Callable[[Path], bool] = lambda _: False,
+    def __init__(self, recorder: Recorder, apps: AppControl, missions: MissionManager, *, projects: UserProjects | None = None, explorer: Callable[[Path], str] = lambda _: "",
                  clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> None:
-        self._recorder, self._apps, self._missions, self._project_name, self._explorer = recorder, apps, missions, project_name, explorer
+        self._recorder, self._apps, self._missions, self._projects, self._explorer = recorder, apps, missions, projects, explorer
         self._clock, self._sleep = clock, sleep
         self._question: tuple[str, float] | None = None  # what a yes allows ("open" or "all"), and when it was asked
         self._closing = threading.Event()
         self._one = threading.Lock()  # one start at a time
         self._until = float("-inf")  # so long it is ready
+        self._without = float("-inf")  # so long the user wants to record without a project
         self._room = False  # the user has agreed to little room
         self._changed: Callable[[], None] = lambda: None
         self.tell: Callable[[str, bool], None] = lambda _text, _good: None  # what a key has led to, for a notification
@@ -91,6 +106,7 @@ class RecordControl:
         """KYRON starts; ``changed`` is called after every change."""
         self._changed, self._recorder.changed = changed, self._look_changed
         self._recorder.key.pressed = self._key
+        self._recorder.project, self._recorder.project_name = self._project, self._project_name
         self._recorder.expecting, self._recorder.over = lambda: self.ready, self._over
         self._recorder.begin()
 
@@ -112,13 +128,22 @@ class RecordControl:
             short = TO_EREN.sub("", " ".join(text.split())).strip(" .!?")
             if NO.fullmatch(short):
                 return _said(KEPT, "declined")
-            if YES.fullmatch(short):
+            if question[0] == "name" and not is_command(text) and understand(text) is None and not short.endswith("?") and "?" not in text:
+                return self._take(_CALLED.sub("", short, count=1))
+            if question[0] != "name" and YES.fullmatch(short):
                 return self._begin(question[0])
         wish = understand(text)
         if wish is None:
             return None
         if wish.what == "start":
             return self._begin("")
+        if wish.what == "for":
+            return self._take(wish.note)
+        if wish.what == "without":
+            self._without = self._clock() + READY_SECONDS
+            return self._begin("")
+        if wish.what == "save as":
+            return self._save_as(wish.note)
         if wish.what == "cancel":
             if not self.ready:
                 return None
@@ -153,6 +178,8 @@ class RecordControl:
             state = self._apps.state(OBS)
             if state.obstacle:
                 return state.obstacle, ""
+            if not self.ready and not self._project() and not self._nameless and self._projects is not None:
+                return self._which(), "name"
             if not state.on or state.closed:
                 if not allowed:
                     return (ASK_OPEN if state.on else ASK_ON.format(open=", start it in the background" if state.closed else "")), "open"
@@ -185,6 +212,60 @@ class RecordControl:
             self._until = float("-inf")
         return STARTED.format(scene=self._scene()), ""
 
+    # -- the project ---------------------------------------------------------------------------------------------------
+
+    @property
+    def _nameless(self) -> bool:
+        return self._clock() < self._without
+
+    def _project(self) -> int:
+        """Return the number of the project to which a recording belongs now, or 0."""
+        present = self._projects.present() if self._projects is not None and not self._nameless else None
+        return present.number if present is not None else 0
+
+    def _project_name(self, number: int) -> str:
+        card = self._projects.card(number) if self._projects is not None and number else None
+        return card.name if card is not None else ""
+
+    def recordings_of(self, project: int) -> int:
+        """Return how many finished recordings a project has whose file was found."""
+        return sum(one.project == project and one.state == DONE for one in self._recorder.recordings())
+
+    def _which(self) -> str:
+        names = [f"\"record for {card.name}\"" for card in self._projects.cards()[:MOST_WAYS]] if self._projects is not None else []
+        return WHICH.format(known=KNOWN.format(names=", or ".join(names)) if names else NEW_NAME)
+
+    def _open(self, name: str) -> str:
+        """Make the project with this name the present one, or a new one; return why that did not work, or an empty text."""
+        name = " ".join(name.strip(" \"'").split())
+        if self._projects is None or not safe_name(name) or len(name) > LONGEST_NAME:
+            return NO_NAME
+        try:
+            if (card := self._projects.named(name)) is not None:
+                self._projects.use(card.number)
+            else:
+                self._projects.add(name)
+        except (NotSaved, OSError):
+            return NO_NAME
+        self._without = float("-inf")
+        return ""
+
+    def _take(self, name: str) -> AppAnswer:
+        """The user has named the project: go on with the start."""
+        if problem := self._open(name):
+            self._question = ("name", self._clock())
+            return _no(problem, "no name")
+        return self._begin("")
+
+    def _save_as(self, name: str) -> AppAnswer:
+        """Give the last recording to a project, which becomes the present one."""
+        if problem := self._open(name):
+            return _no(problem, "no name")
+        try:
+            return _said(SAVED_AS.format(name=self._recorder.name_last(self._project()).name), "named")
+        except RecorderProblem as problem:
+            return _no(str(problem), "not named")
+
     # -- the keys ------------------------------------------------------------------------------------------------------
 
     @property
@@ -197,17 +278,18 @@ class RecordControl:
         self._changed_too()
         keys = self._recorder.keys
         how = PRESS.format(start=keys.start, again=f", and {keys.stop} again to stop" if keys.stop == keys.start else f", and {keys.stop} to stop" if keys.stop else "") if keys.start else NO_KEY
-        return READY.format(scene=self._scene(), how=how) + (MARK_KEY.format(key=KEY) if KEY not in keys.used else "") + (LIVE.format(key=keys.stream) if keys.stream else "")
+        name = self._project_name(self._project())
+        return READY.format(project=f" \"{name}\"" if name else "", scene=self._scene(), how=how) + (MARK_KEY.format(key=KEY) if KEY not in keys.used else "") + (LIVE.format(key=keys.stream) if keys.stream else "")
 
     def _not_ready(self) -> None:
-        self._until = float("-inf")
+        self._until = self._without = float("-inf")
         self._changed_too()
 
     def _look_changed(self) -> None:
         """Something about recording has changed: the key for marks belongs to KYRON exactly while something is recorded."""
         recording = self._recorder.recording
         if recording:
-            self._until = float("-inf")
+            self._until = self._without = float("-inf")  # it was for this one recording, whose project is noted now
         self._recorder.key.turn(recording and KEY not in self._recorder.keys.used)
         self._changed_too()
 
@@ -249,7 +331,7 @@ class RecordControl:
     @staticmethod
     def _saved(done: Recording) -> str:
         marks = sum(mark.kind == MARK for mark in done.marks)
-        return SAVED.format(time=_time(done.milliseconds), size=_amount(done.size), marks=f", {marks} mark{'s' if marks != 1 else ''}" if marks else "") if done.state == DONE else NOT_FOUND.format(time=_time(done.milliseconds))
+        return SAVED.format(time=_time(done.milliseconds), size=_amount(done.size), marks=f", {marks} mark{'s' if marks != 1 else ''}" if marks else "") + (AS.format(name=done.name) if done.name else AS_OBS) if done.state == DONE else NOT_FOUND.format(time=_time(done.milliseconds))
 
     def _state(self) -> AppAnswer:
         seen = self._recorder.look(now=True)
@@ -276,28 +358,36 @@ class RecordControl:
 
     def _line(self, one: Recording) -> str:
         day, project, marks = datetime.fromisoformat(one.started), self._project_name(one.project) if one.project else "", sum(mark.kind == MARK for mark in one.marks)
-        return ", ".join(filter(None, (f"{day.day} {day:%B, %H:%M}", _time(one.milliseconds), f"project \"{project}\"" if project else "", f"{marks} mark{'s' if marks != 1 else ''}" if marks else "",
+        if one.name:
+            project = ""
+        return ", ".join(filter(None, (f"\"{one.name}\"" if one.name else "", f"{day.day} {day:%B, %H:%M}", _time(one.milliseconds), f"project \"{project}\"" if project else "", f"{marks} mark{'s' if marks != 1 else ''}" if marks else "",
                                        "" if one.state == DONE else "file not found")))
 
     def _folder(self, number: int) -> tuple[str, bool]:
         one = next((one for one in self._finished() if one.file and number in (0, one.number)), None)
         if one is None:
             return NONE_YET if not number else NO_FOLDER, False
-        worked = self._explorer(Path(one.file).parent)
-        return (FOLDER if worked else NO_FOLDER), worked
+        shown = self._explorer(Path(one.file).parent)
+        return (FOLDER if shown == "front" else FOLDER_BEHIND if shown else NO_FOLDER), bool(shown)
 
     # -- the page ------------------------------------------------------------------------------------------------------
 
     def do(self, what: str) -> dict[str, object]:
         """``show``; ``cancel`` what was made ready; ``start`` with what the user has allowed (nothing, ``open`` or ``all``); ``pause``, ``go on``, ``stop``, ``mark`` with a note, ``private``,
-        ``public``; ``folder`` and the number of a recording.
+        ``public``; ``for`` and the name of a project or ``without`` one; ``folder`` and the number of a recording.
 
         Raises:
             ValueError: If ``what`` is nothing of that.
         """
         word, _, rest = what.partition(" ")
         told = ask = ""
-        if word == "start" and rest in ("", "open", "all"):
+        if word == "for" and rest.strip() and len(rest) <= 200:
+            told = self._open(rest)
+            told, ask = (told, "name") if told else self._start("")
+        elif what == "without":
+            self._without = self._clock() + READY_SECONDS
+            told, ask = self._start("")
+        elif word == "start" and rest in ("", "open", "all"):
             told, ask = self._start(rest)
         elif what in ("pause", "go on", "stop", "private", "public") or word == "mark" and len(rest) <= 200:
             try:
@@ -314,8 +404,8 @@ class RecordControl:
         seen, present, keys = self._recorder.wanted(), self._recorder.present(), self._recorder.keys
         state = self._apps.state(OBS) if seen.status is None else AppNow(on=True, closed=False)  # with an answer of OBS it is clear
         return {"told": told, "ask": ask, "ready": self.ready, "keys": {"start": keys.start, "stop": keys.stop, "stream": keys.stream, "mark": KEY if KEY not in keys.used else ""}, "on": state.on, "open": not state.closed, "problem": seen.problem or state.obstacle, "status": asdict(seen.status) if seen.status is not None else None,
-                "project": self._project_name(present.project) if present is not None and present.project else "", "marks": [asdict(mark) for mark in present.marks] if present is not None else [],
-                "recordings": [{"number": one.number, "started": one.started, "milliseconds": one.milliseconds, "size": one.size, "found": one.state == DONE, "project": self._project_name(one.project) if one.project else "",
+                "project": self._project_name(present.project if present is not None else self._project()), "marks": [asdict(mark) for mark in present.marks] if present is not None else [],
+                "recordings": [{"number": one.number, "name": one.name, "started": one.started, "milliseconds": one.milliseconds, "size": one.size, "found": one.state == DONE, "project": self._project_name(one.project) if one.project else "",
                                 "marks": sum(mark.kind == MARK for mark in one.marks)} for one in self._finished()[:MOST_SHOWN]]}
 
 
